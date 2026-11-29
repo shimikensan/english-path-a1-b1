@@ -456,9 +456,45 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidLuckyWheelState(lw) {
+      return lw is map
+        && lw.keys().hasOnly([
+          'lastDailySpinDate', 'extraSpins', 'totalSpins', 'totalGemsWon', 'lastRewardLabel', 'recentHistory'
+        ])
+        && lw.keys().hasAll([
+          'lastDailySpinDate', 'extraSpins', 'totalSpins', 'totalGemsWon', 'lastRewardLabel', 'recentHistory'
+        ])
+        && lw.lastDailySpinDate is string
+        && lw.lastDailySpinDate.size() <= 10
+        && lw.lastDailySpinDate.matches('^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && lw.extraSpins is int && lw.extraSpins >= 0 && lw.extraSpins <= 50
+        && lw.totalSpins is int && lw.totalSpins >= 0 && lw.totalSpins <= 100000
+        && lw.totalGemsWon is int && lw.totalGemsWon >= 0 && lw.totalGemsWon <= 1000000
+        && lw.lastRewardLabel is string && lw.lastRewardLabel.size() <= 80
+        && lw.recentHistory is list
+        && lw.recentHistory.size() <= 8
+        && (lw.recentHistory.size() == 0 || (
+          lw.recentHistory[0] is map
+          && lw.recentHistory[0].keys().hasOnly([
+            'segmentId', 'label', 'gemsWon', 'extraSpinsWon', 'dateKey', 'spunAtMs'
+          ])
+          && lw.recentHistory[0].keys().hasAll([
+            'segmentId', 'label', 'gemsWon', 'extraSpinsWon', 'dateKey', 'spunAtMs'
+          ])
+          && isValidId(lw.recentHistory[0].segmentId)
+          && lw.recentHistory[0].label is string && lw.recentHistory[0].label.size() <= 80
+          && lw.recentHistory[0].gemsWon is int && lw.recentHistory[0].gemsWon >= 0 && lw.recentHistory[0].gemsWon <= 1000
+          && lw.recentHistory[0].extraSpinsWon is int && lw.recentHistory[0].extraSpinsWon >= 0 && lw.recentHistory[0].extraSpinsWon <= 3
+          && lw.recentHistory[0].dateKey is string
+          && lw.recentHistory[0].dateKey.size() == 10
+          && lw.recentHistory[0].dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && lw.recentHistory[0].spunAtMs is int && lw.recentHistory[0].spunAtMs >= 0
+        ));
+    }
+
     function isValidPilotHangar(data) {
       return data.keys().hasOnly([
-          'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'updatedAt'
+          'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
         ])
         && data.keys().hasAll([
           'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'updatedAt'
@@ -479,6 +515,7 @@ service cloud.firestore {
         && (!('aircraft' in data.equipped) || isValidId(data.equipped.aircraft))
         && data.spentGems is int && data.spentGems >= 0 && data.spentGems <= 1000000
         && data.bonusGems is int && data.bonusGems >= 0 && data.bonusGems <= 1000000
+        && (!('luckyWheel' in data) || isValidLuckyWheelState(data.luckyWheel))
         && data.updatedAt is timestamp;
     }
 
@@ -1058,9 +1095,14 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().spentGems >= existing().spentGems
         && incoming().bonusGems >= existing().bonusGems
+        && (!('luckyWheel' in existing()) || (
+          'luckyWheel' in incoming()
+          && incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins
+          && incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon
+        ))
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'updatedAt'
+          'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
         ]);
       allow delete: if isValidId(userId) && isAdmin();
     }

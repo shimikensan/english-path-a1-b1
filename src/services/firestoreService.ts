@@ -30,6 +30,7 @@ import {
   computeGemBreakdown,
   DEFAULT_EQUIPPED_GEAR,
   DEFAULT_HANGAR_STATE,
+  DEFAULT_LUCKY_WHEEL_STATE,
   DEFAULT_OWNED_ITEMS,
   PILOT_GEAR_CATALOG,
   type PilotHangarState,
@@ -69,6 +70,8 @@ import type {
   LessonDoc,
   LevelBadgeId,
   LevelDoc,
+  LuckyWheelSpinRecord,
+  LuckyWheelState,
   PilotHangarDoc,
   QuizRating,
   QuizResultDoc,
@@ -2731,6 +2734,87 @@ export async function adminSaveClubMusicConfig(params: {
 
 const VALID_GEAR_ID_SET = new Set(PILOT_GEAR_CATALOG.map((item) => item.id));
 
+const DATE_KEY_REGEX = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
+
+export function normalizeLuckyWheelState(raw?: Partial<LuckyWheelState> | null): LuckyWheelState {
+  if (!raw || typeof raw !== 'object') {
+    return { ...DEFAULT_LUCKY_WHEEL_STATE, recentHistory: [] };
+  }
+
+  const rawDate = typeof raw.lastDailySpinDate === 'string' ? raw.lastDailySpinDate.trim() : '';
+  const lastDailySpinDate = DATE_KEY_REGEX.test(rawDate) ? rawDate : '';
+  const extraSpins = Math.max(0, Math.min(50, Math.floor(Number(raw.extraSpins ?? 0) || 0)));
+  const totalSpins = Math.max(0, Math.min(100000, Math.floor(Number(raw.totalSpins ?? 0) || 0)));
+  const totalGemsWon = Math.max(
+    0,
+    Math.min(1000000, Math.floor(Number(raw.totalGemsWon ?? 0) || 0))
+  );
+  const lastRewardLabel = truncate(
+    typeof raw.lastRewardLabel === 'string' ? raw.lastRewardLabel.trim() : '',
+    80
+  );
+
+  const recentHistory: LuckyWheelSpinRecord[] = [];
+  if (Array.isArray(raw.recentHistory)) {
+    for (const entry of raw.recentHistory) {
+      if (recentHistory.length >= 8) break;
+      if (!entry || typeof entry !== 'object') continue;
+      const e = entry as Partial<LuckyWheelSpinRecord>;
+      const segId = sanitizeId(typeof e.segmentId === 'string' ? e.segmentId : '');
+      const dateKey = typeof e.dateKey === 'string' && DATE_KEY_REGEX.test(e.dateKey) ? e.dateKey : '';
+      if (!segId || !dateKey) continue;
+      recentHistory.push({
+        segmentId: segId,
+        label: truncate(typeof e.label === 'string' ? e.label.trim() : segId, 80),
+        gemsWon: Math.max(0, Math.min(1000, Math.floor(Number(e.gemsWon ?? 0) || 0))),
+        extraSpinsWon: Math.max(0, Math.min(3, Math.floor(Number(e.extraSpinsWon ?? 0) || 0))),
+        dateKey,
+        spunAtMs: Math.max(0, Math.floor(Number(e.spunAtMs ?? 0) || 0)),
+      });
+    }
+  }
+
+  return {
+    lastDailySpinDate,
+    extraSpins,
+    totalSpins,
+    totalGemsWon,
+    lastRewardLabel,
+    recentHistory,
+  };
+}
+
+export function mergeLuckyWheelStates(
+  localState: LuckyWheelState,
+  remoteState: LuckyWheelState
+): LuckyWheelState {
+  const local = normalizeLuckyWheelState(localState);
+  const remote = normalizeLuckyWheelState(remoteState);
+
+  const latestDate =
+    local.lastDailySpinDate >= remote.lastDailySpinDate
+      ? local.lastDailySpinDate
+      : remote.lastDailySpinDate;
+
+  // Prefer the fresher state (higher totalSpins, or higher totalGemsWon / history on tie)
+  const localNewer =
+    local.totalSpins > remote.totalSpins ||
+    (local.totalSpins === remote.totalSpins &&
+      (local.totalGemsWon > remote.totalGemsWon ||
+        local.recentHistory.length > remote.recentHistory.length));
+
+  const primary = localNewer ? local : remote;
+
+  return {
+    lastDailySpinDate: latestDate,
+    extraSpins: primary.extraSpins,
+    totalSpins: Math.max(local.totalSpins, remote.totalSpins),
+    totalGemsWon: Math.max(local.totalGemsWon, remote.totalGemsWon),
+    lastRewardLabel: primary.lastRewardLabel || (localNewer ? remote.lastRewardLabel : local.lastRewardLabel),
+    recentHistory: primary.recentHistory.length > 0 ? primary.recentHistory : (localNewer ? remote.recentHistory : local.recentHistory),
+  };
+}
+
 function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangarState {
   if (!raw) return DEFAULT_HANGAR_STATE;
 
@@ -2763,6 +2847,7 @@ function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangar
     },
     spentGems: Math.max(0, Math.min(1000000, Math.floor(Number(raw.spentGems ?? 0) || 0))),
     bonusGems: Math.max(0, Math.min(1000000, Math.floor(Number(raw.bonusGems ?? 0) || 0))),
+    luckyWheel: normalizeLuckyWheelState(raw.luckyWheel),
   };
 }
 
@@ -2805,6 +2890,7 @@ export async function savePilotHangarState(
     equipped: safe.equipped,
     spentGems: safe.spentGems,
     bonusGems: safe.bonusGems,
+    luckyWheel: safe.luckyWheel,
     updatedAt: serverTimestamp(),
   };
 
@@ -2820,17 +2906,23 @@ export async function savePilotHangarState(
         safe.bonusGems,
         Math.floor(Number(existingData.bonusGems ?? 0) || 0)
       );
+      const mergedWheel = mergeLuckyWheelStates(
+        safe.luckyWheel,
+        normalizeLuckyWheelState(existingData.luckyWheel)
+      );
       await updateDoc(ref, {
         ownedItemIds: safe.ownedItemIds,
         equipped: safe.equipped,
         spentGems: mergedSpent,
         bonusGems: mergedBonus,
+        luckyWheel: mergedWheel,
         updatedAt: serverTimestamp(),
       });
       return {
         ...safe,
         spentGems: mergedSpent,
         bonusGems: mergedBonus,
+        luckyWheel: mergedWheel,
       };
     }
 

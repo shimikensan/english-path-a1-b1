@@ -251,10 +251,10 @@ export function GemLeaderboardFlight({ onOpenLeaderboard }: GemLeaderboardFlight
               animate={{
                 opacity: 1,
                 y: 0,
-                scale: impactActive ? [1, 1.07, 1] : 1,
+                scale: impactActive && !prefersReducedMotion ? [1, 1.07, 1] : 1,
               }}
               exit={{ opacity: 0, y: -14, scale: 0.94 }}
-              transition={{ type: 'spring', stiffness: 360, damping: 24 }}
+              transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
               className="pointer-events-auto fixed top-16 right-4 flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#0B1728]/95 border border-sky-400/50 shadow-xl text-white cursor-pointer"
             >
               <span className="w-8 h-8 rounded-lg bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-300 shrink-0">

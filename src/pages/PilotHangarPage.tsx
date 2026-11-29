@@ -20,6 +20,7 @@ import {
   Sparkles,
   Timer,
 } from 'lucide-react';
+import { LuckyWheelModal } from '../components/LuckyWheelModal';
 import { AircraftPurchaseAnimation } from '../components/pilot3d/AircraftPurchaseAnimation';
 import { HangarLofiPlayer } from '../components/pilot3d/HangarLofiPlayer';
 import {
@@ -27,6 +28,7 @@ import {
   type HangarCameraPresetId,
 } from '../components/pilot3d/Pilot3DCanvas';
 import { useApp } from '../context/AppContext';
+import { getLuckyWheelAvailability } from '../data/luckyWheel';
 import {
   AIRCRAFT_CATEGORY_LABELS,
   getLessonGemReward,
@@ -100,6 +102,12 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     key: number;
   } | null>(null);
   const [questLevelFilter, setQuestLevelFilter] = useState<string>('ALL');
+  const [luckyWheelOpen, setLuckyWheelOpen] = useState(false);
+
+  const wheelAvailability = useMemo(
+    () => getLuckyWheelAvailability(hangarState.luckyWheel),
+    [hangarState.luckyWheel]
+  );
 
   const clearPurchaseAnimation = useCallback(() => {
     setPurchasedAircraftEvent(null);
@@ -527,8 +535,18 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
             <div className="flex sm:flex-col gap-2">
               <button
                 type="button"
+                onClick={() => setLuckyWheelOpen(true)}
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#FF6B00] hover:from-amber-400 hover:to-[#FF7E1F] text-white text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+              >
+                <Sparkles className="w-4 h-4" />
+                {wheelAvailability.totalAvailableSpins > 0
+                  ? `Vòng quay Ngọc (${wheelAvailability.totalAvailableSpins} lượt)`
+                  : 'Vòng quay may mắn'}
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate('roadmap')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#FF6B00]/50 bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 text-[#FF9A3C] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
               >
                 <GraduationCap className="w-4 h-4" />
                 Học bài kiếm Ngọc
@@ -973,6 +991,8 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
           </div>
         </div>
       </section>
+
+      <LuckyWheelModal open={luckyWheelOpen} onClose={() => setLuckyWheelOpen(false)} />
     </div>
   );
 }

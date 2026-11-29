@@ -16,6 +16,10 @@ import {
 import { ALL_DEFAULT_LESSONS, DEFAULT_LEVELS, DEFAULT_READING_PASSAGES } from '../data';
 import { computeEarnedLevelBadgeIds } from '../data/levelBadges';
 import {
+  getLuckyWheelAvailability,
+  type LuckyWheelSegment,
+} from '../data/luckyWheel';
+import {
   calculateWeeklyActivityGems,
   computeGemBreakdown,
   DEFAULT_HANGAR_STATE,
@@ -52,6 +56,8 @@ import {
   fetchPublicLeaderboardOnce,
   fetchReadingPassagesOnce,
   getCachedLeaderboardSnapshot,
+  mergeLuckyWheelStates,
+  normalizeLuckyWheelState,
   savePilotHangarState,
   seedCurriculumToFirestore,
   subscribePilotHangar,
@@ -212,6 +218,8 @@ interface AppContextValue {
   purchasePilotGear: (itemId: string) => Promise<boolean>;
   equipPilotGear: (slot: PilotGearSlot, itemId: string) => Promise<void>;
   awardBonusGems: (amount: number, reason?: string) => void;
+  consumeLuckyWheelTurn: () => boolean;
+  grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -604,6 +612,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   equipped: remoteHangar.equipped,
                   spentGems: Math.max(prev.spentGems, remoteHangar.spentGems),
                   bonusGems: Math.max(prev.bonusGems, remoteHangar.bonusGems),
+                  luckyWheel: mergeLuckyWheelStates(prev.luckyWheel, remoteHangar.luckyWheel),
                 };
                 try {
                   window.localStorage.setItem(
@@ -647,6 +656,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             },
             spentGems: Math.max(0, Math.floor(Number(parsed.spentGems ?? 0) || 0)),
             bonusGems: Math.max(0, Math.floor(Number(parsed.bonusGems ?? 0) || 0)),
+            luckyWheel: normalizeLuckyWheelState(parsed.luckyWheel),
           });
         } else {
           setHangarState(DEFAULT_HANGAR_STATE);
@@ -1411,7 +1421,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const awardBonusGems = useCallback(
     (amount: number, reason?: string) => {
       const uid = profile?.uid || firebaseUser?.uid;
-      const safeAdd = Math.max(0, Math.min(200, Math.floor(amount)));
+      const safeAdd = Math.max(0, Math.min(1000, Math.floor(amount)));
       if (!uid || safeAdd <= 0) return;
       const current = hangarStateRef.current;
       const next: PilotHangarState = {
@@ -1424,6 +1434,84 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
     },
     [profile?.uid, firebaseUser?.uid, persistHangar, addToast]
+  );
+
+  const consumeLuckyWheelTurn = useCallback((): boolean => {
+    const uid = profile?.uid || firebaseUser?.uid;
+    if (!uid) return false;
+    const current = hangarStateRef.current;
+    const lw = normalizeLuckyWheelState(current.luckyWheel);
+    const availability = getLuckyWheelAvailability(lw);
+    if (availability.totalAvailableSpins <= 0) {
+      return false;
+    }
+
+    const nextLuckyWheel = {
+      ...lw,
+      lastDailySpinDate: availability.hasDailyFreeSpin
+        ? availability.todayKey
+        : lw.lastDailySpinDate,
+      extraSpins: availability.hasDailyFreeSpin
+        ? lw.extraSpins
+        : Math.max(0, lw.extraSpins - 1),
+      totalSpins: lw.totalSpins + 1,
+    };
+
+    const next: PilotHangarState = {
+      ...current,
+      luckyWheel: nextLuckyWheel,
+    };
+    hangarStateRef.current = next;
+    void persistHangar(uid, next);
+    return true;
+  }, [profile?.uid, firebaseUser?.uid, persistHangar]);
+
+  const grantLuckyWheelReward = useCallback(
+    (segment: LuckyWheelSegment) => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return;
+      const current = hangarStateRef.current;
+      const lw = normalizeLuckyWheelState(current.luckyWheel);
+      const availability = getLuckyWheelAvailability(lw);
+      const safeGems = Math.max(0, Math.min(1000, Math.floor(segment.gems)));
+      const safeExtra = Math.max(0, Math.min(3, Math.floor(segment.extraSpins)));
+
+      const newRecord = {
+        segmentId: segment.id,
+        label: segment.label,
+        gemsWon: safeGems,
+        extraSpinsWon: safeExtra,
+        dateKey: availability.todayKey,
+        spunAtMs: Date.now(),
+      };
+
+      const nextLuckyWheel = {
+        ...lw,
+        extraSpins: Math.min(50, lw.extraSpins + safeExtra),
+        totalGemsWon: Math.min(1000000, lw.totalGemsWon + safeGems),
+        lastRewardLabel: segment.label,
+        recentHistory: [newRecord, ...lw.recentHistory].slice(0, 8),
+      };
+
+      const next: PilotHangarState = {
+        ...current,
+        bonusGems: Math.min(1000000, current.bonusGems + safeGems),
+        luckyWheel: nextLuckyWheel,
+      };
+      hangarStateRef.current = next;
+      void persistHangar(uid, next);
+
+      if (safeGems > 0) {
+        triggerGemFlight({
+          amount: safeGems,
+          lessonCompleted: segment.tier === 'jackpot',
+          label: `Vòng quay may mắn · +${safeGems.toLocaleString('vi-VN')} Ngọc`,
+        });
+      } else if (safeExtra > 0) {
+        addToast('success', `Vòng quay may mắn: Bạn được quay thêm ${safeExtra} lượt miễn phí!`);
+      }
+    },
+    [profile?.uid, firebaseUser?.uid, persistHangar, triggerGemFlight, addToast]
   );
 
   const saveQuizAttempt = useCallback(
@@ -1560,6 +1648,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
         spentGems: current.spentGems + item.priceGems,
         bonusGems: current.bonusGems,
+        luckyWheel: current.luckyWheel,
       };
       await persistHangar(uid, next);
       addToast(
@@ -1645,6 +1734,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         purchasePilotGear,
         equipPilotGear,
         awardBonusGems,
+        consumeLuckyWheelTurn,
+        grantLuckyWheelReward,
       }}
     >
       {children}

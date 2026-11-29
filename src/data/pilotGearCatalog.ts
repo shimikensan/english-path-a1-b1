@@ -1,5 +1,6 @@
 import type {
   LessonDoc,
+  LuckyWheelState,
   QuizResultDoc,
   UserProfile,
   UserProgressDoc,
@@ -54,7 +55,17 @@ export interface PilotHangarState {
   equipped: EquippedPilotGear;
   spentGems: number;
   bonusGems: number;
+  luckyWheel: LuckyWheelState;
 }
+
+export const DEFAULT_LUCKY_WHEEL_STATE: LuckyWheelState = {
+  lastDailySpinDate: '',
+  extraSpins: 0,
+  totalSpins: 0,
+  totalGemsWon: 0,
+  lastRewardLabel: '',
+  recentHistory: [],
+};
 
 export interface GemBreakdown {
   fromLessons: number;
@@ -98,6 +109,7 @@ export const DEFAULT_HANGAR_STATE: PilotHangarState = {
   equipped: { ...DEFAULT_EQUIPPED_GEAR },
   spentGems: 0,
   bonusGems: 0,
+  luckyWheel: { ...DEFAULT_LUCKY_WHEEL_STATE, recentHistory: [] },
 };
 
 export const PILOT_GEAR_SLOT_LABELS: Record<PilotGearSlot, string> = {

@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import confetti from 'canvas-confetti';
 import {
   ArrowRight,
   Award,
@@ -28,12 +29,18 @@ import {
 import { DailyChallengesWidget } from '../components/DailyChallengesWidget';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { calculateLessonCompletion, LessonMiniProgress } from '../components/LessonMiniProgress';
+import {
+  DailyLuckyWheelBanner,
+  LuckyWheelFloatingButton,
+  LuckyWheelModal,
+} from '../components/LuckyWheelModal';
 import { PilotHallOfFame } from '../components/PilotHallOfFame';
 import { StudyStreakWidget } from '../components/StudyStreakWidget';
 import { WordOfTheDayCard } from '../components/WordOfTheDayCard';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { AUTH_HERO_IMAGE, PILOT_RANKS } from '../data';
+import type { LuckyWheelSegment } from '../data/luckyWheel';
 import type { AppRoute, LessonDoc } from '../types';
 import { formatAccessDurationVi, formatShortDateVi, getLocalDateString } from '../utils/helpers';
 
@@ -52,7 +59,113 @@ export function DashboardPage({
   const { theme } = useTheme();
   const [pilotAvatarFailed, setPilotAvatarFailed] = useState(false);
   const [selectedCardLevel, setSelectedCardLevel] = useState<string | null>(null);
+  const [luckyWheelOpen, setLuckyWheelOpen] = useState(false);
+  const confettiTimersRef = useRef<number[]>([]);
   const isDark = theme === 'dark';
+
+  useEffect(() => {
+    return () => {
+      confettiTimersRef.current.forEach((id) => window.clearTimeout(id));
+      confettiTimersRef.current = [];
+    };
+  }, []);
+
+  const handleLuckyWheelRewardLanded = useCallback((segment: LuckyWheelSegment) => {
+    const isJackpot = segment.gems >= 750;
+    const isBigWin = segment.gems >= 500 || segment.extraSpins >= 3;
+    if (!isBigWin) return;
+
+    // Clear any previously queued salvos before launching the new celebration
+    confettiTimersRef.current.forEach((id) => window.clearTimeout(id));
+    confettiTimersRef.current = [];
+
+    const palette = isJackpot
+      ? ['#F59E0B', '#FDE047', '#FF6B00', '#38BDF8', '#FFFFFF', '#F43F5E']
+      : ['#FF6B00', '#F59E0B', '#38BDF8', '#10B981', '#A855F7'];
+
+    const queueBurst = (delayMs: number, options: confetti.Options) => {
+      const id = window.setTimeout(() => {
+        void confetti({
+          disableForReducedMotion: true,
+          zIndex: 120,
+          colors: palette,
+          ...options,
+        });
+      }, delayMs);
+      confettiTimersRef.current.push(id);
+    };
+
+    if (isJackpot) {
+      // Grand 4-wave firework finale for 750–1.000 Ngọc Jackpot
+      queueBurst(0, {
+        particleCount: 110,
+        spread: 85,
+        startVelocity: 48,
+        origin: { x: 0.5, y: 0.52 },
+        scalar: 1.15,
+      });
+      queueBurst(180, {
+        particleCount: 65,
+        angle: 60,
+        spread: 62,
+        startVelocity: 52,
+        origin: { x: 0.08, y: 0.72 },
+      });
+      queueBurst(180, {
+        particleCount: 65,
+        angle: 120,
+        spread: 62,
+        startVelocity: 52,
+        origin: { x: 0.92, y: 0.72 },
+      });
+      queueBurst(460, {
+        particleCount: 85,
+        spread: 110,
+        startVelocity: 38,
+        ticks: 220,
+        gravity: 0.85,
+        origin: { x: 0.5, y: 0.34 },
+        scalar: 1.05,
+      });
+      queueBurst(780, {
+        particleCount: 55,
+        angle: 70,
+        spread: 58,
+        startVelocity: 46,
+        origin: { x: 0.2, y: 0.65 },
+      });
+      queueBurst(780, {
+        particleCount: 55,
+        angle: 110,
+        spread: 58,
+        startVelocity: 46,
+        origin: { x: 0.8, y: 0.65 },
+      });
+    } else {
+      // Energetic 2-wave twin cannon celebration for 500 Ngọc & +3 lượt quay
+      queueBurst(0, {
+        particleCount: 75,
+        spread: 76,
+        startVelocity: 42,
+        origin: { x: 0.5, y: 0.55 },
+        scalar: 1.05,
+      });
+      queueBurst(220, {
+        particleCount: 45,
+        angle: 62,
+        spread: 55,
+        startVelocity: 46,
+        origin: { x: 0.12, y: 0.7 },
+      });
+      queueBurst(220, {
+        particleCount: 45,
+        angle: 118,
+        spread: 55,
+        startVelocity: 46,
+        origin: { x: 0.88, y: 0.7 },
+      });
+    }
+  }, []);
 
   const stats = useMemo(() => {
     const learnedVocabCount = Object.values(vocabMap).filter((v) => v.isLearned).length;
@@ -237,6 +350,9 @@ export function DashboardPage({
           </div>
         </div>
       </section>
+
+      {/* Daily Lucky Wheel Banner (1 Free Spin Every Study Day) */}
+      <DailyLuckyWheelBanner onOpenWheel={() => setLuckyWheelOpen(true)} />
 
       {/* Daily Study Reminder Banner (only if enabled & not yet studied today) */}
       {profile?.reminderEnabled && !studiedToday && (
@@ -730,6 +846,19 @@ export function DashboardPage({
         compact
         maxRows={5}
         onViewAll={() => onNavigate('leaderboard')}
+      />
+
+      {/* Floating Quick-Access Lucky Wheel Icon (Always 1-Tap Visible on Dashboard) */}
+      <LuckyWheelFloatingButton
+        onOpenWheel={() => setLuckyWheelOpen(true)}
+        hidden={luckyWheelOpen}
+      />
+
+      {/* Interactive 10-Tier Daily Lucky Wheel Modal */}
+      <LuckyWheelModal
+        open={luckyWheelOpen}
+        onClose={() => setLuckyWheelOpen(false)}
+        onRewardLanded={handleLuckyWheelRewardLanded}
       />
     </div>
   );

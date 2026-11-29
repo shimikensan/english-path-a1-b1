@@ -399,6 +399,24 @@ export interface EnglishStory {
   quiz: StoryComprehensionQuestion[];
 }
 
+export interface LuckyWheelSpinRecord {
+  segmentId: string;
+  label: string;
+  gemsWon: number;
+  extraSpinsWon: number;
+  dateKey: string;
+  spunAtMs: number;
+}
+
+export interface LuckyWheelState {
+  lastDailySpinDate: string;
+  extraSpins: number;
+  totalSpins: number;
+  totalGemsWon: number;
+  lastRewardLabel: string;
+  recentHistory: LuckyWheelSpinRecord[];
+}
+
 export interface PilotHangarDoc {
   uid: string;
   ownedItemIds: string[];
@@ -413,6 +431,7 @@ export interface PilotHangarDoc {
   };
   spentGems: number;
   bonusGems: number;
+  luckyWheel?: LuckyWheelState;
   updatedAt: unknown;
 }
 

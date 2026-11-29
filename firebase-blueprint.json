@@ -1098,7 +1098,11 @@
         },
         "bonusGems": {
           "type": "number",
-          "description": "Additional gems earned from mini-games and special activities."
+          "description": "Additional gems earned from mini-games, daily lucky wheel spins, and special activities."
+        },
+        "luckyWheel": {
+          "type": "object",
+          "description": "Per-user Daily Lucky Wheel state (lastDailySpinDate YYYY-MM-DD, extraSpins 0..50, totalSpins, totalGemsWon, lastRewardLabel, recentHistory bounded to 8 items)."
         },
         "updatedAt": {
           "type": "string",

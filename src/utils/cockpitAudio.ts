@@ -695,3 +695,300 @@ export function playFireworkSalvoSfx(options?: { forcePlay?: boolean }): void {
     // Ignore synthesis failures
   }
 }
+
+/**
+ * Dramatic rising cockpit suspense bed + ignition whoosh + heartbeat bass pulse
+ * played while the Daily Lucky Wheel is spinning. Returns a clean stop() handle.
+ */
+export function startWheelSpinTensionAudio(durationSec = 4.5): () => void {
+  if (!audioEnabledState) return () => {};
+  const ctx = getAudioContext();
+  if (!ctx) return () => {};
+
+  const stopCallbacks: Array<() => void> = [];
+  let stopped = false;
+
+  try {
+    const now = ctx.currentTime + 0.01;
+    const safeDur = Math.max(0.5, Math.min(8, durationSec));
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.setValueAtTime(0.0001, now);
+    masterGain.gain.linearRampToValueAtTime(0.75, now + 0.14);
+    masterGain.gain.setValueAtTime(0.85, now + Math.max(0.2, safeDur - 0.12));
+    masterGain.gain.exponentialRampToValueAtTime(0.0001, now + safeDur + 0.08);
+    masterGain.connect(ctx.destination);
+
+    // 1. Ignition jet-turbine whoosh at spin launch (t = 0 -> 0.55s)
+    const whooshSrc = ctx.createBufferSource();
+    whooshSrc.buffer = createNoiseBuffer(ctx, 0.6);
+    const whooshFilter = ctx.createBiquadFilter();
+    whooshFilter.type = 'bandpass';
+    whooshFilter.Q.setValueAtTime(1.8, now);
+    whooshFilter.frequency.setValueAtTime(220, now);
+    whooshFilter.frequency.exponentialRampToValueAtTime(1850, now + 0.24);
+    whooshFilter.frequency.exponentialRampToValueAtTime(420, now + 0.54);
+
+    const whooshGain = ctx.createGain();
+    whooshGain.gain.setValueAtTime(0.0001, now);
+    whooshGain.gain.linearRampToValueAtTime(0.16, now + 0.08);
+    whooshGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.56);
+
+    whooshSrc.connect(whooshFilter);
+    whooshFilter.connect(whooshGain);
+    whooshGain.connect(masterGain);
+    whooshSrc.start(now);
+    whooshSrc.stop(now + 0.58);
+    stopCallbacks.push(() => {
+      try {
+        whooshSrc.stop();
+      } catch {
+        // Already stopped
+      }
+    });
+
+    // 2. Cinematic rising suspense riser (detuned low sawtooth + triangle through rising lowpass)
+    const riserFilter = ctx.createBiquadFilter();
+    riserFilter.type = 'lowpass';
+    riserFilter.Q.setValueAtTime(2.6, now);
+    riserFilter.frequency.setValueAtTime(180, now);
+    riserFilter.frequency.exponentialRampToValueAtTime(1650, now + safeDur);
+
+    const riserGain = ctx.createGain();
+    riserGain.gain.setValueAtTime(0.0001, now);
+    riserGain.gain.linearRampToValueAtTime(0.032, now + 0.45);
+    riserGain.gain.exponentialRampToValueAtTime(0.095, now + Math.max(0.6, safeDur - 0.15));
+    riserGain.gain.exponentialRampToValueAtTime(0.0001, now + safeDur + 0.05);
+
+    const oscA = ctx.createOscillator();
+    oscA.type = 'sawtooth';
+    oscA.frequency.setValueAtTime(98, now); // G2
+    oscA.frequency.exponentialRampToValueAtTime(196, now + safeDur); // rises 1 octave -> G3
+
+    const oscB = ctx.createOscillator();
+    oscB.type = 'triangle';
+    oscB.frequency.setValueAtTime(146.83, now); // D3 fifth harmony
+    oscB.frequency.exponentialRampToValueAtTime(293.66, now + safeDur); // rises -> D4
+
+    oscA.connect(riserFilter);
+    oscB.connect(riserFilter);
+    riserFilter.connect(riserGain);
+    riserGain.connect(masterGain);
+
+    oscA.start(now);
+    oscB.start(now);
+    oscA.stop(now + safeDur + 0.08);
+    oscB.stop(now + safeDur + 0.08);
+
+    stopCallbacks.push(() => {
+      try {
+        oscA.stop();
+        oscB.stop();
+      } catch {
+        // Already stopped
+      }
+    });
+
+    // 3. Dramatic rhythmic drum/heartbeat thumps building tension into the final crawl
+    const pulseTimes = [0.05, 0.55, 1.05, 1.55, 2.02, 2.48, 2.9, 3.28, 3.62, 3.92, 4.18];
+    pulseTimes.forEach((offset, idx) => {
+      if (offset >= safeDur - 0.12) return;
+      const tBeat = now + offset;
+      const intensity = 0.075 + (idx / pulseTimes.length) * 0.085;
+      const drumOsc = ctx.createOscillator();
+      const drumEnv = ctx.createGain();
+      drumOsc.type = 'sine';
+      drumOsc.frequency.setValueAtTime(125 + idx * 4, tBeat);
+      drumOsc.frequency.exponentialRampToValueAtTime(48, tBeat + 0.13);
+
+      drumEnv.gain.setValueAtTime(0.0001, tBeat);
+      drumEnv.gain.linearRampToValueAtTime(intensity, tBeat + 0.008);
+      drumEnv.gain.exponentialRampToValueAtTime(0.0001, tBeat + 0.16);
+
+      drumOsc.connect(drumEnv);
+      drumEnv.connect(masterGain);
+      drumOsc.start(tBeat);
+      drumOsc.stop(tBeat + 0.18);
+
+      stopCallbacks.push(() => {
+        try {
+          drumOsc.stop();
+        } catch {
+          // Already stopped
+        }
+      });
+    });
+
+    stopCallbacks.push(() => {
+      try {
+        const stopAt = ctx.currentTime;
+        masterGain.gain.cancelScheduledValues(stopAt);
+        masterGain.gain.setValueAtTime(Math.max(0.0001, masterGain.gain.value), stopAt);
+        masterGain.gain.exponentialRampToValueAtTime(0.0001, stopAt + 0.06);
+      } catch {
+        // Ignore cleanup errors
+      }
+    });
+  } catch {
+    // Ignore synthesis failures
+  }
+
+  return () => {
+    if (stopped) return;
+    stopped = true;
+    stopCallbacks.forEach((fn) => fn());
+  };
+}
+
+/**
+ * Crisp mechanical wooden/metallic peg click + dramatic low thud as the wheel slows down.
+ */
+export function playWheelTickSfx(speedRatio = 0.5): void {
+  if (!audioEnabledState) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+
+  try {
+    const now = ctx.currentTime;
+    const clamped = Math.max(0, Math.min(1, speedRatio));
+    const baseFreq = 680 + clamped * 440;
+
+    // Crisp upper click
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(baseFreq, now);
+    osc.frequency.exponentialRampToValueAtTime(220, now + 0.028);
+
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.075 + (1 - clamped) * 0.03, now + 0.003);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.036);
+
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(now);
+    osc.stop(now + 0.04);
+
+    // Weighty suspenseful mechanical body thump when decelerating into the final stretch
+    if (clamped < 0.45) {
+      const thud = ctx.createOscillator();
+      const thudGain = ctx.createGain();
+      thud.type = 'sine';
+      thud.frequency.setValueAtTime(190, now);
+      thud.frequency.exponentialRampToValueAtTime(62, now + 0.065);
+
+      thudGain.gain.setValueAtTime(0.0001, now);
+      thudGain.gain.linearRampToValueAtTime(0.08 * (1 - clamped), now + 0.005);
+      thudGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.075);
+
+      thud.connect(thudGain);
+      thudGain.connect(ctx.destination);
+      thud.start(now);
+      thud.stop(now + 0.085);
+    }
+  } catch {
+    // Ignore synthesis failures
+  }
+}
+
+/**
+ * Dramatic landing impact boom + celebratory fanfare when stopping on a Knowledge Gem tier.
+ * Scales impact weight & harmonic richness for regular gems (100-400), big gems (500), and Jackpot (750-1.000 Ngọc).
+ */
+export function playWheelWinFanfare(isJackpot: boolean, gemsAmount = 100): void {
+  if (!audioEnabledState) return;
+  const ctx = getAudioContext();
+
+  // Dramatic sub-bass landing impact boom + metallic shimmer crash synchronized with CSS screen-shake
+  if (ctx) {
+    try {
+      const now = ctx.currentTime + 0.005;
+      const isBig = isJackpot || gemsAmount >= 500;
+
+      const boom = ctx.createOscillator();
+      const boomEnv = ctx.createGain();
+      boom.type = 'sine';
+      boom.frequency.setValueAtTime(isBig ? 170 : 145, now);
+      boom.frequency.exponentialRampToValueAtTime(42, now + (isBig ? 0.34 : 0.22));
+      boomEnv.gain.setValueAtTime(0.0001, now);
+      boomEnv.gain.linearRampToValueAtTime(isBig ? 0.28 : 0.19, now + 0.01);
+      boomEnv.gain.exponentialRampToValueAtTime(0.0001, now + (isBig ? 0.42 : 0.28));
+      boom.connect(boomEnv);
+      boomEnv.connect(ctx.destination);
+      boom.start(now);
+      boom.stop(now + 0.45);
+
+      // Shimmering crash burst on landing
+      const crashSrc = ctx.createBufferSource();
+      crashSrc.buffer = createNoiseBuffer(ctx, isBig ? 0.45 : 0.24);
+      const crashFilter = ctx.createBiquadFilter();
+      crashFilter.type = 'highpass';
+      crashFilter.frequency.setValueAtTime(3200, now);
+      const crashEnv = ctx.createGain();
+      crashEnv.gain.setValueAtTime(0.0001, now);
+      crashEnv.gain.linearRampToValueAtTime(isBig ? 0.11 : 0.065, now + 0.012);
+      crashEnv.gain.exponentialRampToValueAtTime(0.0001, now + (isBig ? 0.42 : 0.22));
+      crashSrc.connect(crashFilter);
+      crashFilter.connect(crashEnv);
+      crashEnv.connect(ctx.destination);
+      crashSrc.start(now);
+      crashSrc.stop(now + (isBig ? 0.46 : 0.25));
+    } catch {
+      // Ignore synthesis failures
+    }
+  }
+
+  if (isJackpot) {
+    playFireworkSalvoSfx();
+  }
+
+  const notes = isJackpot
+    ? [
+        { startFreq: 523.25, delaySec: 0, durationSec: 0.12, gain: 0.1, type: 'sawtooth' as OscillatorType },
+        { startFreq: 659.25, delaySec: 0.07, durationSec: 0.13, gain: 0.1, type: 'triangle' as OscillatorType },
+        { startFreq: 783.99, delaySec: 0.14, durationSec: 0.14, gain: 0.11, type: 'triangle' as OscillatorType },
+        { startFreq: 1046.5, delaySec: 0.22, durationSec: 0.24, gain: 0.125, type: 'sine' as OscillatorType },
+        { startFreq: 1318.51, delaySec: 0.34, durationSec: 0.26, gain: 0.115, type: 'sine' as OscillatorType },
+        { startFreq: 1567.98, delaySec: 0.46, durationSec: 0.42, gain: 0.125, type: 'sine' as OscillatorType },
+        { startFreq: 2093.0, delaySec: 0.58, durationSec: 0.46, gain: 0.1, type: 'sine' as OscillatorType },
+      ]
+    : gemsAmount >= 500
+      ? [
+          { startFreq: 587.33, delaySec: 0, durationSec: 0.1, gain: 0.09, type: 'triangle' as OscillatorType },
+          { startFreq: 783.99, delaySec: 0.075, durationSec: 0.12, gain: 0.095, type: 'triangle' as OscillatorType },
+          { startFreq: 1046.5, delaySec: 0.15, durationSec: 0.16, gain: 0.105, type: 'sine' as OscillatorType },
+          { startFreq: 1318.51, delaySec: 0.24, durationSec: 0.22, gain: 0.11, type: 'sine' as OscillatorType },
+          { startFreq: 1567.98, delaySec: 0.35, durationSec: 0.34, gain: 0.11, type: 'sine' as OscillatorType },
+        ]
+      : [
+          { startFreq: 659.25, delaySec: 0, durationSec: 0.09, gain: 0.08, type: 'triangle' as OscillatorType },
+          { startFreq: 880, delaySec: 0.075, durationSec: 0.11, gain: 0.09, type: 'sine' as OscillatorType },
+          { startFreq: 1174.66, delaySec: 0.155, durationSec: 0.15, gain: 0.095, type: 'sine' as OscillatorType },
+          { startFreq: 1318.51, delaySec: 0.24, durationSec: 0.3, gain: 0.105, type: 'sine' as OscillatorType },
+        ];
+
+  playSequence(notes);
+}
+
+/**
+ * Energetic power-up rising chime when landing on +2 or +3 extra spins.
+ */
+export function playWheelExtraSpinSfx(): void {
+  playSequence([
+    { startFreq: 493.88, delaySec: 0, durationSec: 0.08, gain: 0.08, type: 'triangle' },
+    { startFreq: 659.25, delaySec: 0.07, durationSec: 0.09, gain: 0.088, type: 'triangle' },
+    { startFreq: 987.77, delaySec: 0.14, durationSec: 0.13, gain: 0.098, type: 'sine' },
+    { startFreq: 1318.51, delaySec: 0.23, durationSec: 0.26, gain: 0.105, type: 'sine' },
+  ]);
+}
+
+/**
+ * Playful gentle descending tone when landing on "Chúc may mắn lần sau".
+ */
+export function playWheelTryAgainSfx(): void {
+  playSequence([
+    { startFreq: 440, endFreq: 392, delaySec: 0, durationSec: 0.14, gain: 0.06, type: 'sine' },
+    { startFreq: 370, endFreq: 311, delaySec: 0.15, durationSec: 0.22, gain: 0.055, type: 'triangle' },
+  ]);
+}
+
