@@ -122,8 +122,8 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     hangarState,
     gemBreakdown,
     consumeLuckyWheelTurn,
+    consumePaidLuckyWheelTurn,
     grantLuckyWheelReward,
-    buyLuckyWheelSpinWithGems,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
 
@@ -137,7 +137,6 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
   const [landedSegment, setLandedSegment] = useState<LuckyWheelSegment | null>(null);
   const [sparks, setSparks] = useState<SparkParticle[]>([]);
   const [sparkKey, setSparkKey] = useState<number>(0);
-  const [exchangingSpin, setExchangingSpin] = useState<boolean>(false);
 
   const rotationRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
@@ -267,15 +266,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     [grantLuckyWheelReward, onRewardLanded]
   );
 
-  const handleSpin = useCallback(() => {
-    if (phaseRef.current === 'SPINNING') return;
-    if (availability.totalAvailableSpins <= 0) return;
-
-    unlockCockpitAudio();
-    prepareLuckyWheelSoundLib();
-    const consumed = consumeLuckyWheelTurn();
-    if (!consumed) return;
-
+  const launchWheelSpinAnimation = useCallback(() => {
     const { segment, index } = pickWeightedWheelSegment();
     pendingRewardRef.current = segment;
     setLandedSegment(null);
@@ -348,22 +339,29 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     };
 
     rafRef.current = requestAnimationFrame(step);
-  }, [availability.totalAvailableSpins, consumeLuckyWheelTurn, finishSpin]);
+  }, [finishSpin]);
 
-  const handleBuySpinWithGems = useCallback(async () => {
-    if (phaseRef.current === 'SPINNING' || exchangingSpin) return;
+  const handleSpin = useCallback(() => {
+    if (phaseRef.current === 'SPINNING') return;
+    if (availability.totalAvailableSpins <= 0) return;
+
     unlockCockpitAudio();
     prepareLuckyWheelSoundLib();
-    setExchangingSpin(true);
-    try {
-      const ok = await buyLuckyWheelSpinWithGems();
-      if (ok) {
-        playLuckyWheelExtraSpinBell();
-      }
-    } finally {
-      setExchangingSpin(false);
-    }
-  }, [exchangingSpin, buyLuckyWheelSpinWithGems]);
+    const consumed = consumeLuckyWheelTurn();
+    if (!consumed) return;
+
+    launchWheelSpinAnimation();
+  }, [availability.totalAvailableSpins, consumeLuckyWheelTurn, launchWheelSpinAnimation]);
+
+  const handleBuySpinWithGems = useCallback(() => {
+    if (phaseRef.current === 'SPINNING') return;
+    unlockCockpitAudio();
+    prepareLuckyWheelSoundLib();
+    const consumed = consumePaidLuckyWheelTurn();
+    if (!consumed) return;
+
+    launchWheelSpinAnimation();
+  }, [consumePaidLuckyWheelTurn, launchWheelSpinAnimation]);
 
   if (!open) return null;
 
@@ -723,16 +721,12 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               {/* Center Interactive Spin / Exchange Hub Button */}
               <button
                 type="button"
-                disabled={
-                  isSpinning ||
-                  exchangingSpin ||
-                  (!canSpin && !canAffordExtraSpin)
-                }
-                onClick={canSpin ? handleSpin : () => void handleBuySpinWithGems()}
+                disabled={isSpinning || (!canSpin && !canAffordExtraSpin)}
+                onClick={canSpin ? handleSpin : handleBuySpinWithGems}
                 aria-label={
                   canSpin
                     ? 'Quay vòng quay may mắn ngay'
-                    : `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy 1 lượt quay tiếp`
+                    : `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc và quay tiếp ngay`
                 }
                 className={`absolute z-20 w-[88px] h-[88px] rounded-full flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
                   canSpin
@@ -744,11 +738,11 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               >
                 {isOutOfSpins && canAffordExtraSpin ? (
                   <>
-                    <Gem className={`w-4 h-4 mb-0.5 text-amber-200 ${exchangingSpin ? 'animate-pulse' : ''}`} />
+                    <Gem className="w-4 h-4 mb-0.5 text-amber-200" />
                     <span className="text-[11px] font-black tracking-wide leading-none">
-                      {exchangingSpin ? 'ĐANG ĐỔI' : `ĐỔI ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS}`}
+                      ĐỔI {LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS}
                     </span>
-                    <span className="text-[10px] font-bold text-sky-100 mt-0.5">+1 LƯỢT</span>
+                    <span className="text-[10px] font-bold text-sky-100 mt-0.5">QUAY NGAY</span>
                   </>
                 ) : (
                   <>
@@ -804,8 +798,8 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                 <>
                   <button
                     type="button"
-                    disabled={!canAffordExtraSpin || exchangingSpin}
-                    onClick={() => void handleBuySpinWithGems()}
+                    disabled={!canAffordExtraSpin}
+                    onClick={handleBuySpinWithGems}
                     className={`w-full inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-center tabular-nums ${
                       canAffordExtraSpin
                         ? 'bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:via-blue-500 hover:to-indigo-500 text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] cursor-pointer'
@@ -814,11 +808,9 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                   >
                     <Gem className={`w-4 h-4 shrink-0 ${canAffordExtraSpin ? 'text-amber-300' : 'text-slate-500'}`} />
                     <span>
-                      {exchangingSpin
-                        ? 'Đang đổi 300 Ngọc...'
-                        : canAffordExtraSpin
-                          ? `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc lấy +1 lượt quay tiếp`
-                          : `Cần ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc để đổi lượt (thiếu ${missingGemsForSpin.toLocaleString('vi-VN')} Ngọc)`}
+                      {canAffordExtraSpin
+                        ? `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc & Quay tiếp ngay`
+                        : `Cần ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc để quay tiếp (thiếu ${missingGemsForSpin.toLocaleString('vi-VN')} Ngọc)`}
                     </span>
                   </button>
                   <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 tabular-nums">

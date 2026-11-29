@@ -2796,22 +2796,44 @@ export function mergeLuckyWheelStates(
       ? local.lastDailySpinDate
       : remote.lastDailySpinDate;
 
-  // Prefer the fresher state (higher totalSpins, or higher totalGemsWon / history on tie)
-  const localNewer =
-    local.totalSpins > remote.totalSpins ||
-    (local.totalSpins === remote.totalSpins &&
-      (local.totalGemsWon > remote.totalGemsWon ||
-        local.recentHistory.length > remote.recentHistory.length));
+  // Compare freshness:
+  // 1) Strictly higher totalSpins always wins (consuming a turn increments totalSpins and may decrement extraSpins).
+  // 2) On equal totalSpins, extraSpins can ONLY increase (from buying spins or winning +2/+3 spins),
+  //    so Math.max(local.extraSpins, remote.extraSpins) guarantees bought/won spins are never wiped out.
+  const localLatestSpunMs = local.recentHistory[0]?.spunAtMs ?? 0;
+  const remoteLatestSpunMs = remote.recentHistory[0]?.spunAtMs ?? 0;
+
+  let extraSpins: number;
+  let localNewer: boolean;
+
+  if (local.totalSpins !== remote.totalSpins) {
+    localNewer = local.totalSpins > remote.totalSpins;
+    extraSpins = localNewer ? local.extraSpins : remote.extraSpins;
+  } else {
+    extraSpins = Math.max(local.extraSpins, remote.extraSpins);
+    localNewer =
+      localLatestSpunMs > remoteLatestSpunMs ||
+      (localLatestSpunMs === remoteLatestSpunMs &&
+        (local.totalGemsWon > remote.totalGemsWon ||
+          local.recentHistory.length > remote.recentHistory.length ||
+          local.extraSpins >= remote.extraSpins));
+  }
 
   const primary = localNewer ? local : remote;
 
   return {
     lastDailySpinDate: latestDate,
-    extraSpins: primary.extraSpins,
+    extraSpins,
     totalSpins: Math.max(local.totalSpins, remote.totalSpins),
     totalGemsWon: Math.max(local.totalGemsWon, remote.totalGemsWon),
-    lastRewardLabel: primary.lastRewardLabel || (localNewer ? remote.lastRewardLabel : local.lastRewardLabel),
-    recentHistory: primary.recentHistory.length > 0 ? primary.recentHistory : (localNewer ? remote.recentHistory : local.recentHistory),
+    lastRewardLabel:
+      primary.lastRewardLabel || (localNewer ? remote.lastRewardLabel : local.lastRewardLabel),
+    recentHistory:
+      primary.recentHistory.length > 0
+        ? primary.recentHistory
+        : localNewer
+          ? remote.recentHistory
+          : local.recentHistory,
   };
 }
 

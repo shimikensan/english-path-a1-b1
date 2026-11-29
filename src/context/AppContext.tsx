@@ -220,6 +220,7 @@ interface AppContextValue {
   equipPilotGear: (slot: PilotGearSlot, itemId: string) => Promise<void>;
   awardBonusGems: (amount: number, reason?: string) => void;
   consumeLuckyWheelTurn: () => boolean;
+  consumePaidLuckyWheelTurn: () => boolean;
   grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
   buyLuckyWheelSpinWithGems: () => Promise<boolean>;
 }
@@ -1554,6 +1555,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, addToast]);
 
+  const consumePaidLuckyWheelTurn = useCallback((): boolean => {
+    const uid = profile?.uid || firebaseUser?.uid;
+    if (!uid) return false;
+    const current = hangarStateRef.current;
+    const lw = normalizeLuckyWheelState(current.luckyWheel);
+    const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
+
+    if (liveAvailableGems < LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS) {
+      const shortage = LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS - liveAvailableGems;
+      addToast(
+        'info',
+        `Bạn cần thêm ${shortage.toLocaleString('vi-VN')} Ngọc để đổi 1 lượt quay tiếp (cần ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc).`
+      );
+      return false;
+    }
+
+    const next: PilotHangarState = {
+      ...current,
+      spentGems: Math.min(1000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
+      luckyWheel: {
+        ...lw,
+        totalSpins: lw.totalSpins + 1,
+      },
+    };
+    hangarStateRef.current = next;
+    void persistHangar(uid, next);
+    addToast(
+      'info',
+      `Đã đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc lấy lượt quay tiếp — chúc bạn may mắn!`
+    );
+    return true;
+  }, [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, addToast]);
+
   const saveQuizAttempt = useCallback(
     async (params: {
       lesson: LessonDoc;
@@ -1775,6 +1809,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         equipPilotGear,
         awardBonusGems,
         consumeLuckyWheelTurn,
+        consumePaidLuckyWheelTurn,
         grantLuckyWheelReward,
         buyLuckyWheelSpinWithGems,
       }}
