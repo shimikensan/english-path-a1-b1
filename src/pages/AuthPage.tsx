@@ -34,7 +34,6 @@ export function AuthPage() {
     needsEmailVerification,
     revokedNotice,
     clearRevokedNotice,
-    signInWithGoogle,
     signInWithEmail,
     signUpWithEmail,
     sendResetPasswordEmail,
@@ -79,19 +78,6 @@ export function AuthPage() {
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Đã xảy ra lỗi. Vui lòng thử lại.');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleGoogleLogin = async () => {
-    setErrorMsg(null);
-    clearRevokedNotice();
-    setSubmitting(true);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Không thể đăng nhập bằng Google.');
     } finally {
       setSubmitting(false);
     }
@@ -308,59 +294,6 @@ export function AuthPage() {
               Quên mật khẩu
             </button>
           </div>
-
-          <div className="mb-6">
-            <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
-              {mode === 'login' && 'Chào mừng trở lại'}
-              {mode === 'register' && 'Tạo tài khoản học tập'}
-              {mode === 'reset' && 'Khôi phục mật khẩu'}
-            </h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-              {mode === 'login' && 'Đăng nhập để đồng bộ lộ trình, từ vựng đã lưu và điểm kiểm tra trên mọi thiết bị.'}
-              {mode === 'register' && 'Bắt đầu hành trình chinh phục tiếng Anh từ A1 đến C1 & Chuyên ngành ngay hôm nay.'}
-              {mode === 'reset' && 'Nhập email đã đăng ký để nhận liên kết đặt lại mật khẩu từ Firebase.'}
-            </p>
-          </div>
-
-          {/* Primary Google Sign-In */}
-          {mode !== 'reset' && (
-            <div className="mb-6">
-              <button
-                type="button"
-                disabled={submitting}
-                onClick={handleGoogleLogin}
-                className="w-full flex items-center justify-center gap-3 px-4 py-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-60"
-              >
-                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.745 12.27c0-.79-.07-1.54-.19-2.27h-11.3v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12.255 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96h-3.98v3.09C3.515 21.3 7.565 24 12.255 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.525 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62h-3.98a11.86 11.86 0 000 10.76l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12.255 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C18.205 1.19 15.495 0 12.255 0c-4.69 0-8.74 2.7-10.71 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-                Tiếp tục nhanh bằng Google
-              </button>
-
-              <div className="relative my-5 flex items-center">
-                <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
-                <span className="px-3 text-xs text-slate-400 dark:text-slate-500">
-                  hoặc bằng Email & mật khẩu
-                </span>
-                <div className="flex-1 border-t border-slate-200 dark:border-slate-800" />
-              </div>
-            </div>
-          )}
 
           {(errorMsg || revokedNotice) && (
             <div
