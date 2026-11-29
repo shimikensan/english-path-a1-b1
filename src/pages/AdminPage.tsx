@@ -7,6 +7,7 @@ import {
   ClipboardCheck,
   Database,
   Edit3,
+  Gem,
   KeyRound,
   Layers,
   Lock,
@@ -1073,6 +1074,14 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
                   ? 'Đang đồng bộ tất cả tài khoản...'
                   : `Đồng bộ BXH tất cả tài khoản (${lessons.filter((l) => l.isPublished !== false).length} bài)`}
               </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('users')}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold transition-colors"
+              >
+                <Gem className="w-4 h-4" />
+                Bổ sung Ngọc cho tài khoản
+              </button>
               {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP'] as const).map((lvl) => (
                 <button
                   key={lvl}
@@ -1459,6 +1468,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
           onToggleAdminRole={handleToggleAdminRole}
           onUserDeleted={handleUserDeleted}
           onRevokedUserRestored={handleRevokedUserRestored}
+          onGemsGranted={() => refreshLeaderboard(true)}
           addToast={addToast}
         />
       )}

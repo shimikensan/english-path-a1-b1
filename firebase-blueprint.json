@@ -1408,6 +1408,110 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RpsChallenge": {
+      "title": "RpsChallenge",
+      "description": "Real-time Rock-Paper-Scissors (Oan Tu Ti) gem wager duel initiated from the Leaderboard or 3D English Club.",
+      "type": "object",
+      "properties": {
+        "challengeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": {
+          "type": "array",
+          "description": "Bounded 2-element list [challengerUid, opponentUid] for secure participant-scoped queries."
+        },
+        "challengerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "challengerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opponentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "opponentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "source": {
+          "type": "string",
+          "enum": ["leaderboard", "club_3d"]
+        },
+        "betGems": {
+          "type": "number",
+          "description": "Gem wager amount in multiples of 20 (20 to 2000)."
+        },
+        "challengerMove": {
+          "type": "string",
+          "enum": ["rock", "paper", "scissors"]
+        },
+        "opponentMove": {
+          "type": "string",
+          "enum": ["", "rock", "paper", "scissors"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "resolved", "declined", "cancelled"]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["", "challenger_win", "opponent_win", "draw"]
+        },
+        "winnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "challengerSettled": {
+          "type": "boolean"
+        },
+        "opponentSettled": {
+          "type": "boolean"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "challengeId",
+        "participants",
+        "challengerUid",
+        "challengerName",
+        "opponentUid",
+        "opponentName",
+        "source",
+        "betGems",
+        "challengerMove",
+        "opponentMove",
+        "status",
+        "outcome",
+        "winnerUid",
+        "challengerSettled",
+        "opponentSettled",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1490,6 +1594,10 @@
     "/toeic_groups/{groupId}/challenges/{challengeId}": {
       "schema": { "$ref": "#/entities/ToeicGroupChallenge" },
       "description": "Real-time synchronized TOEIC quiz battle sessions scoped to group members."
+    },
+    "/rps_challenges/{challengeId}": {
+      "schema": { "$ref": "#/entities/RpsChallenge" },
+      "description": "Real-time Rock-Paper-Scissors (Oan Tu Ti) gem wager duels between two learners."
     }
   }
 }

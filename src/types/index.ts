@@ -563,6 +563,42 @@ export interface ToeicGroupChallengeDoc {
   updatedAt?: Timestamp | Date;
 }
 
+export type RpsMove = 'rock' | 'paper' | 'scissors';
+
+export type RpsChallengeStatus = 'pending' | 'resolved' | 'declined' | 'cancelled';
+
+export type RpsChallengeOutcome = '' | 'challenger_win' | 'opponent_win' | 'draw';
+
+export type RpsChallengeSource = 'leaderboard' | 'club_3d';
+
+export interface RpsChallengeDoc {
+  challengeId: string;
+  participants: [string, string];
+  challengerUid: string;
+  challengerName: string;
+  opponentUid: string;
+  opponentName: string;
+  source: RpsChallengeSource;
+  betGems: number;
+  challengerMove: RpsMove;
+  opponentMove: '' | RpsMove;
+  status: RpsChallengeStatus;
+  outcome: RpsChallengeOutcome;
+  winnerUid: string;
+  challengerSettled: boolean;
+  opponentSettled: boolean;
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface RpsDuelTarget {
+  opponentUid: string;
+  opponentName: string;
+  opponentGems?: number;
+  source: RpsChallengeSource;
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'pilot-hangar'

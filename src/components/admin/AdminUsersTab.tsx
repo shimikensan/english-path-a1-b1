@@ -1,7 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   CheckCircle2,
+  Gem,
   KeyRound,
   Mail,
   RefreshCw,
@@ -9,13 +11,16 @@ import {
   Search,
   ShieldCheck,
   ShieldOff,
+  Sparkles,
   Trash2,
   UserX,
   X,
 } from 'lucide-react';
+import { resolveLeaderboardCurrentGems } from '../../data/pilotGearCatalog';
 import { BOOTSTRAPPED_ADMIN_EMAIL, isFirestoreQuotaError } from '../../firebase';
 import {
   adminDeleteUserAccount,
+  adminGrantGemsToUser,
   adminRestoreRevokedUser,
   adminSendUserPasswordResetEmail,
 } from '../../services/firestoreService';
@@ -26,6 +31,8 @@ import type {
   UserProfile,
 } from '../../types';
 import { formatTimestampVi } from '../../utils/helpers';
+
+const GEM_GRANT_PRESETS = [100, 300, 500, 1000, 2000, 5000, 10000] as const;
 
 interface AdminUsersTabProps {
   usersList: UserProfile[];
@@ -42,6 +49,7 @@ interface AdminUsersTabProps {
   onToggleAdminRole: (target: UserProfile, currentlyAdmin: boolean) => void;
   onUserDeleted: (deletedUid: string, revokedRecord: RevokedUserDoc, deletedDocsCount: number) => void;
   onRevokedUserRestored: (restoredUid: string) => void;
+  onGemsGranted?: () => Promise<void> | void;
   addToast: (type: 'success' | 'error' | 'info' | 'reminder', message: string) => void;
 }
 
@@ -62,10 +70,20 @@ export function AdminUsersTab({
   onToggleAdminRole,
   onUserDeleted,
   onRevokedUserRestored,
+  onGemsGranted,
   addToast,
 }: AdminUsersTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+
+  // Grant Gems modal state
+  const [gemTarget, setGemTarget] = useState<UserProfile | null>(null);
+  const [gemAmountInput, setGemAmountInput] = useState('500');
+  const [gemSubmitting, setGemSubmitting] = useState(false);
+  const [gemError, setGemError] = useState<string | null>(null);
+  const [recentGrantedByUid, setRecentGrantedByUid] = useState<
+    Record<string, { addedTotal: number; latestAvailable: number | null }>
+  >({});
 
   // Password reset modal state
   const [resetTarget, setResetTarget] = useState<UserProfile | null>(null);
@@ -83,6 +101,17 @@ export function AdminUsersTab({
   // Restore revoked user modal state
   const [restoreTarget, setRestoreTarget] = useState<RevokedUserDoc | null>(null);
   const [restoreSubmitting, setRestoreSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!gemTarget) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !gemSubmitting) {
+        setGemTarget(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [gemTarget, gemSubmitting]);
 
   const adminUidSet = useMemo(() => new Set(adminsList.map((a) => a.uid)), [adminsList]);
   const leaderboardByUid = useMemo(() => {
@@ -111,6 +140,69 @@ export function AdminUsersTab({
       );
     });
   }, [usersList, adminUidSet, searchQuery, roleFilter]);
+
+  const openGrantGemsModal = (target: UserProfile) => {
+    setGemTarget(target);
+    setGemAmountInput('500');
+    setGemError(null);
+  };
+
+  const parsedGemAmount = useMemo(() => {
+    const cleaned = gemAmountInput.replace(/[^\d]/g, '');
+    if (!cleaned) return 0;
+    const n = Number.parseInt(cleaned, 10);
+    return Number.isFinite(n) ? n : 0;
+  }, [gemAmountInput]);
+
+  const isGemAmountValid = parsedGemAmount >= 1 && parsedGemAmount <= 100000;
+
+  const handleConfirmGrantGems = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!gemTarget || gemSubmitting) return;
+    if (!isGemAmountValid) {
+      setGemError('Vui lòng nhập số Ngọc nguyên từ 1 đến 100.000.');
+      return;
+    }
+
+    setGemSubmitting(true);
+    setGemError(null);
+    try {
+      const result = await adminGrantGemsToUser({
+        targetUid: gemTarget.uid,
+        amount: parsedGemAmount,
+      });
+
+      setRecentGrantedByUid((prev) => {
+        const cur = prev[gemTarget.uid];
+        return {
+          ...prev,
+          [gemTarget.uid]: {
+            addedTotal: (cur?.addedTotal ?? 0) + result.addedGems,
+            latestAvailable: result.updatedAvailableGems ?? cur?.latestAvailable ?? null,
+          },
+        };
+      });
+
+      addToast(
+        'success',
+        `Đã bổ sung +${result.addedGems.toLocaleString('vi-VN')} Ngọc cho ${gemTarget.fullName} (${gemTarget.email}).`
+      );
+      setGemTarget(null);
+      if (onGemsGranted) {
+        await onGemsGranted();
+      }
+    } catch (err) {
+      const msg = isFirestoreQuotaError(err)
+        ? 'Firestore đang tạm chạm giới hạn lượt đọc/ghi hôm nay. Vui lòng thử lại sau.'
+        : err instanceof Error
+          ? err.message
+          : 'Không thể bổ sung Ngọc lúc này. Vui lòng thử lại.';
+      setGemError(msg);
+      addToast('error', msg);
+    } finally {
+      setGemSubmitting(false);
+    }
+  };
 
   const openResetModal = (target: UserProfile) => {
     setResetTarget(target);
@@ -285,6 +377,7 @@ export function AdminUsersTab({
                 <th className="py-3 px-4">Học viên</th>
                 <th className="py-3 px-3">Trình độ</th>
                 <th className="py-3 px-3">Tiến độ BXH</th>
+                <th className="py-3 px-3">Ngọc hiện có</th>
                 <th className="py-3 px-3">Chuỗi học</th>
                 <th className="py-3 px-3">Vai trò</th>
                 <th className="py-3 px-3">Ngày tham gia</th>
@@ -300,6 +393,16 @@ export function AdminUsersTab({
                 const canModify = !isBootstrapped && !isSelf;
                 const canSendReset = !isBootstrapped || isSelf;
                 const lbEntry = leaderboardByUid.get(u.uid);
+                const recentGrant = recentGrantedByUid[u.uid];
+                const displayedGems =
+                  recentGrant?.latestAvailable !== undefined && recentGrant.latestAvailable !== null
+                    ? Math.max(
+                        recentGrant.latestAvailable,
+                        lbEntry ? resolveLeaderboardCurrentGems(lbEntry) : 0
+                      )
+                    : lbEntry
+                      ? resolveLeaderboardCurrentGems(lbEntry)
+                      : null;
 
                 return (
                   <tr
@@ -325,6 +428,21 @@ export function AdminUsersTab({
                         </span>
                       )}
                     </td>
+                    <td className="py-3 px-3 text-xs tabular-nums whitespace-nowrap">
+                      {displayedGems !== null ? (
+                        <span className="inline-flex items-center gap-1 font-bold text-cyan-700 dark:text-cyan-300">
+                          <Gem className="w-3.5 h-3.5 text-cyan-500" />
+                          {displayedGems.toLocaleString('vi-VN')}
+                        </span>
+                      ) : recentGrant ? (
+                        <span className="inline-flex items-center gap-1 font-semibold text-cyan-700 dark:text-cyan-300">
+                          <Gem className="w-3.5 h-3.5 text-cyan-500" />
+                          +{recentGrant.addedTotal.toLocaleString('vi-VN')} mới cộng
+                        </span>
+                      ) : (
+                        <span className="text-slate-400 dark:text-slate-500">—</span>
+                      )}
+                    </td>
                     <td className="py-3 px-3 text-xs text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                       {u.streakDays} ngày
                     </td>
@@ -343,6 +461,17 @@ export function AdminUsersTab({
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          disabled={busyUserUid === u.uid}
+                          onClick={() => openGrantGemsModal(u)}
+                          title="Bổ sung Ngọc thưởng cho tài khoản này"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-cyan-300 dark:border-cyan-800 bg-cyan-50/80 dark:bg-cyan-950/40 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-100 dark:hover:bg-cyan-950/70 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap"
+                        >
+                          <Gem className="w-3.5 h-3.5" />
+                          + Ngọc
+                        </button>
+
                         {canSendReset && (
                           <button
                             type="button"
@@ -404,7 +533,7 @@ export function AdminUsersTab({
               })}
               {filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                  <td colSpan={8} className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                     {usersList.length === 0
                       ? 'Chưa có dữ liệu học viên nào trên Firestore.'
                       : 'Không tìm thấy tài khoản nào khớp bộ lọc hiện tại.'}
@@ -725,6 +854,199 @@ export function AdminUsersTab({
           </div>
         </div>
       )}
+
+      {/* MODAL 4 (PORTALED): ADMIN GRANT BONUS GEMS TO ANY USER */}
+      {gemTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => {
+              if (!gemSubmitting) setGemTarget(null);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-grant-gems-title"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 border border-cyan-200 dark:border-cyan-900/70 rounded-2xl max-w-md w-full max-h-[90vh] flex flex-col overflow-hidden shadow-2xl"
+            >
+              {/* Header */}
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3 shrink-0">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-950/70 text-cyan-700 dark:text-cyan-300 flex items-center justify-center shrink-0">
+                    <Gem className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      id="admin-grant-gems-title"
+                      className="text-base font-bold text-slate-900 dark:text-white"
+                    >
+                      Bổ sung Ngọc cho tài khoản
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {gemTarget.fullName} · {gemTarget.email}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={gemSubmitting}
+                  onClick={() => setGemTarget(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                  aria-label="Đóng cửa sổ bổ sung Ngọc"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Body */}
+              <form
+                onSubmit={(e) => void handleConfirmGrantGems(e)}
+                className="p-5 space-y-4 overflow-y-auto"
+              >
+                {(() => {
+                  const targetLb = leaderboardByUid.get(gemTarget.uid);
+                  const recent = recentGrantedByUid[gemTarget.uid];
+                  const baseGems =
+                    recent?.latestAvailable !== undefined && recent.latestAvailable !== null
+                      ? Math.max(
+                          recent.latestAvailable,
+                          targetLb ? resolveLeaderboardCurrentGems(targetLb) : 0
+                        )
+                      : targetLb
+                        ? resolveLeaderboardCurrentGems(targetLb)
+                        : null;
+                  const projectedGems =
+                    baseGems !== null && isGemAmountValid ? baseGems + parsedGemAmount : null;
+
+                  return (
+                    <div className="p-3.5 rounded-xl bg-cyan-50/70 dark:bg-cyan-950/30 border border-cyan-200/80 dark:border-cyan-900/60 flex items-center justify-between gap-3">
+                      <div>
+                        <p className="text-[11px] font-semibold uppercase tracking-wide text-cyan-700 dark:text-cyan-300">
+                          Số Ngọc hiện có
+                        </p>
+                        <p className="text-lg font-extrabold text-slate-900 dark:text-white tabular-nums mt-0.5 flex items-center gap-1.5">
+                          <Gem className="w-4 h-4 text-cyan-500" />
+                          {baseGems !== null ? `${baseGems.toLocaleString('vi-VN')} Ngọc` : 'Chưa lên BXH'}
+                        </p>
+                      </div>
+                      {projectedGems !== null && (
+                        <div className="text-right">
+                          <p className="text-[11px] font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-400">
+                            Sau khi cộng
+                          </p>
+                          <p className="text-lg font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                            {projectedGems.toLocaleString('vi-VN')}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Quick presets */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                    Chọn nhanh mức Ngọc bổ sung
+                  </label>
+                  <div className="grid grid-cols-4 gap-2">
+                    {GEM_GRANT_PRESETS.map((preset) => {
+                      const active = parsedGemAmount === preset;
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          disabled={gemSubmitting}
+                          onClick={() => {
+                            setGemAmountInput(String(preset));
+                            setGemError(null);
+                          }}
+                          className={`px-2.5 py-2 rounded-xl border text-xs font-bold tabular-nums transition-colors ${
+                            active
+                              ? 'border-cyan-500 bg-cyan-600 text-white shadow-xs'
+                              : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/70 text-slate-700 dark:text-slate-200 hover:border-cyan-400 dark:hover:border-cyan-600'
+                          }`}
+                        >
+                          +{preset.toLocaleString('vi-VN')}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom amount input */}
+                <div>
+                  <label
+                    htmlFor="admin-grant-gems-input"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5"
+                  >
+                    Hoặc nhập số Ngọc tùy chỉnh (1 – 100.000)
+                  </label>
+                  <div className="relative">
+                    <Gem className="w-4 h-4 text-cyan-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      id="admin-grant-gems-input"
+                      type="number"
+                      min={1}
+                      max={100000}
+                      step={1}
+                      inputMode="numeric"
+                      disabled={gemSubmitting}
+                      value={gemAmountInput}
+                      onChange={(e) => {
+                        setGemAmountInput(e.target.value);
+                        setGemError(null);
+                      }}
+                      placeholder="Nhập số Ngọc cần cộng..."
+                      className="w-full pl-10 pr-16 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-bold tabular-nums text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+                    />
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 pointer-events-none">
+                      Ngọc
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                    Ngọc được cộng thẳng vào quỹ thưởng của học viên và đồng bộ trực tiếp lên Bảng
+                    xếp hạng ngay lập tức (kể cả khi người dùng đang trực tuyến).
+                  </p>
+                </div>
+
+                {gemError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300"
+                  >
+                    {gemError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    disabled={gemSubmitting}
+                    onClick={() => setGemTarget(null)}
+                    className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!isGemAmountValid || gemSubmitting}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold text-white transition-colors tabular-nums"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    {gemSubmitting
+                      ? 'Đang bổ sung...'
+                      : isGemAmountValid
+                        ? `Bổ sung +${parsedGemAmount.toLocaleString('vi-VN')} Ngọc`
+                        : 'Xác nhận bổ sung'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

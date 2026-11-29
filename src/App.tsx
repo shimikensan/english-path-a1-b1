@@ -18,6 +18,7 @@ import {
   ToeicQuickChallengeNotifier,
   type ToeicChallengeNavTarget,
 } from './components/ToeicQuickChallengeNotifier';
+import { RpsDuelManager } from './components/RpsDuelManager';
 import { TooltipDictionary } from './components/TooltipDictionary';
 import { AppProvider, useApp } from './context/AppContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -532,6 +533,7 @@ function AppShell() {
           handleNavigate('toeic');
         }}
       />
+      <RpsDuelManager />
       <OfflineIndicator
         showSavedShortcut={route !== 'saved'}
         onOpenSavedWords={() => handleNavigate('saved')}

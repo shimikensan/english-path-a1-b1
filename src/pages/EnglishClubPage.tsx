@@ -16,6 +16,7 @@ import {
   Smile,
   Sparkles,
   Sun,
+  Swords,
   Users,
   Volume2,
   VolumeX,
@@ -42,6 +43,11 @@ import {
   subscribeUserClubMessages,
   upsertClubMemberPresence,
 } from '../services/firestoreService';
+import {
+  openRpsChallengeComposer,
+  openRpsDuelHub,
+  subscribeRpsChallengeSent,
+} from '../services/rpsService';
 import type {
   AppRoute,
   ClubAvatarGender,
@@ -697,6 +703,21 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     [currentUid]
   );
 
+  // Pop a lively 3D speech bubble & emoji above the local 3D Pilot whenever they challenge someone from the 3D club
+  useEffect(() => {
+    if (!currentUid) return;
+    return subscribeRpsChallengeSent((ch) => {
+      if (ch.challengerUid !== currentUid || ch.source !== 'club_3d') return;
+      triggerTalkAnimation(currentUid, 4200, true);
+      triggerEmojiBurst(currentUid, '✊', true);
+      showChatBubble(
+        currentUid,
+        `Gạ ${ch.opponentName} Oẳn Tù Tì cược ${ch.betGems.toLocaleString('vi-VN')} Ngọc! ✊✋✌️`,
+        6500
+      );
+    });
+  }, [currentUid, triggerTalkAnimation, triggerEmojiBurst, showChatBubble]);
+
   const handleSaveStatusGreeting = (nextText: string) => {
     const trimmed = nextText.trim().slice(0, 120);
     setStatusText(trimmed);
@@ -1128,23 +1149,25 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
               const isSelf = member.uid === currentUid;
               const unread = unreadByUid[member.uid] ?? 0;
               return (
-                <button
+                <div
                   key={member.uid}
-                  type="button"
-                  onClick={() => {
-                    if (isSelf) {
-                      handleCameraPreset('follow-self');
-                      setRosterOpen(false);
-                    } else {
-                      triggerTalkAnimation(member.uid, 3200, false);
-                      setSelectedPartnerUid(member.uid);
-                      handleCameraPreset('focus-uid', member.uid);
-                      setRosterOpen(false);
-                    }
-                  }}
-                  className="w-full px-4 py-2.5 flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/70 text-left transition-colors"
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isSelf) {
+                        handleCameraPreset('follow-self');
+                        setRosterOpen(false);
+                      } else {
+                        triggerTalkAnimation(member.uid, 3200, false);
+                        setSelectedPartnerUid(member.uid);
+                        handleCameraPreset('focus-uid', member.uid);
+                        setRosterOpen(false);
+                      }
+                    }}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                  >
                     <PilotAvatarThumb pilotEquipped={member.pilotEquipped} size="sm" />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
@@ -1161,7 +1184,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
                         <span>{member.isOnline ? 'Trực tuyến' : 'Ngoại tuyến'}</span>
                       </div>
                     </div>
-                  </div>
+                  </button>
                   <div className="shrink-0 flex items-center gap-1.5">
                     {unread > 0 && (
                       <span className="px-1.5 py-0.5 rounded-md bg-[#FF6B00] text-white text-[10px] font-extrabold">
@@ -1169,12 +1192,39 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
                       </span>
                     )}
                     {!isSelf && (
-                      <span className="text-[11px] font-semibold text-[#D94E00] dark:text-[#FF8524]">
-                        Nhắn tin
-                      </span>
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setRosterOpen(false);
+                            openRpsChallengeComposer({
+                              opponentUid: member.uid,
+                              opponentName: member.displayName,
+                              source: 'club_3d',
+                            });
+                          }}
+                          title={`Gạ ${member.displayName} chơi Oẳn Tù Tì cược Ngọc`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#FF6B00]/12 hover:bg-[#FF6B00] text-[#D94E00] dark:text-[#FF8524] hover:text-white text-[11px] font-extrabold transition-colors cursor-pointer"
+                        >
+                          <Swords className="w-3 h-3" />
+                          <span>Oẳn Tù Tì</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            triggerTalkAnimation(member.uid, 3200, false);
+                            setSelectedPartnerUid(member.uid);
+                            handleCameraPreset('focus-uid', member.uid);
+                            setRosterOpen(false);
+                          }}
+                          className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:border-[#FF6B00]/50 text-[11px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+                        >
+                          Nhắn tin
+                        </button>
+                      </>
                     )}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>
@@ -1412,6 +1462,16 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
               <span>Thành viên ({mergedMembers.length})</span>
             </button>
 
+            <button
+              type="button"
+              onClick={() => openRpsDuelHub()}
+              className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all cursor-pointer"
+              title="Mở hộp kèo Oẳn Tù Tì cược Ngọc (hoặc mở danh sách thành viên / nhấn vào bạn để gạ chơi)"
+            >
+              <Swords className="w-3.5 h-3.5" />
+              <span>Oẳn Tù Tì</span>
+            </button>
+
             <span className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
 
             {onNavigate && (
@@ -1463,6 +1523,13 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
           onSendMessage={handleSendDirectMessage}
           onTypingChange={handleTypingChange}
           onSpeakingChange={setTtsSpeakerUid}
+          onChallengeRps={() =>
+            openRpsChallengeComposer({
+              opponentUid: selectedPartner.uid,
+              opponentName: selectedPartner.displayName,
+              source: 'club_3d',
+            })
+          }
           onClose={() => {
             setSelectedPartnerUid(null);
             setLocalTyping(false);

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, Plane, Send, Sparkles, Volume2, X } from 'lucide-react';
+import { MessageSquare, Plane, Send, Sparkles, Swords, Volume2, X } from 'lucide-react';
 import { DEFAULT_EQUIPPED_GEAR, PILOT_GEAR_CATALOG } from '../../data/pilotGearCatalog';
 import type { ClubMemberDoc, ClubMessageDoc, ClubPilotEquipped, LearnerCEFRLevel } from '../../types';
 import { speakEnglish } from '../../utils/speech';
@@ -14,6 +14,7 @@ interface ClubChatDrawerProps {
   onSendMessage: (text: string) => Promise<void>;
   onTypingChange: (isTyping: boolean) => void;
   onSpeakingChange?: (speakerUid: string | null) => void;
+  onChallengeRps?: () => void;
   onClose: () => void;
 }
 
@@ -100,6 +101,7 @@ export function ClubChatDrawer({
   onSendMessage,
   onTypingChange,
   onSpeakingChange,
+  onChallengeRps,
   onClose,
 }: ClubChatDrawerProps) {
   const [draft, setDraft] = useState('');
@@ -191,14 +193,27 @@ export function ClubChatDrawer({
             </div>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onClose}
-          className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
-          aria-label="Đóng khung nhắn tin"
-        >
-          <X className="w-4 h-4" />
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onChallengeRps && (
+            <button
+              type="button"
+              onClick={onChallengeRps}
+              title={`Gạ ${partner.displayName} chơi Oẳn Tù Tì cược Ngọc`}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer"
+            >
+              <Swords className="w-3.5 h-3.5 shrink-0" />
+              <span>Oẳn Tù Tì</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+            aria-label="Đóng khung nhắn tin"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
       </div>
 
       {/* Partner English Greeting Note */}

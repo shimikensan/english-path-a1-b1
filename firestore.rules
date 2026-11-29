@@ -656,6 +656,63 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidRpsOutcome(cMove, oMove, outcome, winnerUid, cUid, oUid) {
+      return (
+        (cMove == oMove && outcome == 'draw' && winnerUid == '')
+        || (
+          ((cMove == 'rock' && oMove == 'scissors')
+            || (cMove == 'paper' && oMove == 'rock')
+            || (cMove == 'scissors' && oMove == 'paper'))
+          && outcome == 'challenger_win'
+          && winnerUid == cUid
+        )
+        || (
+          ((oMove == 'rock' && cMove == 'scissors')
+            || (oMove == 'paper' && cMove == 'rock')
+            || (oMove == 'scissors' && cMove == 'paper'))
+          && outcome == 'opponent_win'
+          && winnerUid == oUid
+        )
+      );
+    }
+
+    function isValidRpsChallenge(data) {
+      return data.keys().hasAll([
+          'challengeId', 'participants', 'challengerUid', 'challengerName',
+          'opponentUid', 'opponentName', 'source', 'betGems', 'challengerMove',
+          'opponentMove', 'status', 'outcome', 'winnerUid',
+          'challengerSettled', 'opponentSettled', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'challengeId', 'participants', 'challengerUid', 'challengerName',
+          'opponentUid', 'opponentName', 'source', 'betGems', 'challengerMove',
+          'opponentMove', 'status', 'outcome', 'winnerUid',
+          'challengerSettled', 'opponentSettled', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.challengeId) && data.challengeId.size() <= 80
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] is string && data.participants[1] is string
+        && isValidId(data.challengerUid)
+        && isValidId(data.opponentUid)
+        && data.challengerUid != data.opponentUid
+        && data.challengerUid in data.participants
+        && data.opponentUid in data.participants
+        && data.challengerName is string && data.challengerName.size() >= 1 && data.challengerName.size() <= 100
+        && data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 100
+        && data.source is string && data.source in ['leaderboard', 'club_3d']
+        && data.betGems is int && data.betGems >= 20 && data.betGems <= 2000 && data.betGems % 20 == 0
+        && data.challengerMove is string && data.challengerMove in ['rock', 'paper', 'scissors']
+        && data.opponentMove is string && data.opponentMove in ['', 'rock', 'paper', 'scissors']
+        && data.status is string && data.status in ['pending', 'resolved', 'declined', 'cancelled']
+        && data.outcome is string && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
+        && data.winnerUid is string && data.winnerUid.size() <= 128
+        && data.challengerSettled is bool
+        && data.opponentSettled is bool
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection: users (PII Isolated to Owner & Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -1081,29 +1138,40 @@ service cloud.firestore {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
       allow create: if isVerifiedUser()
-        && !isRevokedUser()
         && isValidId(userId)
-        && isOwner(userId)
+        && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(userId));
       allow update: if isVerifiedUser()
-        && !isRevokedUser()
         && isValidId(userId)
-        && isOwner(userId)
         && isValidPilotHangar(incoming())
         && incoming().uid == existing().uid
-        && incoming().spentGems >= existing().spentGems
-        && incoming().bonusGems >= existing().bonusGems
-        && (!('luckyWheel' in existing()) || (
-          'luckyWheel' in incoming()
-          && incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins
-          && incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon
-        ))
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
-        ]);
+        && (
+          (
+            isOwner(userId)
+            && !isRevokedUser()
+            && incoming().spentGems >= existing().spentGems
+            && incoming().bonusGems >= existing().bonusGems
+            && (!('luckyWheel' in existing()) || (
+              'luckyWheel' in incoming()
+              && incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins
+              && incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon
+            ))
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
+            ])
+          )
+          || (
+            isAdmin()
+            && incoming().bonusGems >= existing().bonusGems
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'bonusGems', 'updatedAt'
+            ])
+          )
+        );
       allow delete: if isValidId(userId) && isAdmin();
     }
 
@@ -1381,6 +1449,99 @@ service cloud.firestore {
           )
         );
       }
+    }
+
+    // --- Collection: rps_challenges (Real-Time Rock-Paper-Scissors Gem Wager Duels) ---
+    match /rps_challenges/{challengeId} {
+      allow get: if isValidId(challengeId) && (
+        isAdmin()
+        || (isSignedIn() && resource != null && request.auth.uid in existing().participants)
+      );
+      allow list: if (isSignedIn() && request.auth.uid in existing().participants) || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(challengeId)
+        && isValidRpsChallenge(incoming())
+        && incoming().challengeId == challengeId
+        && incoming().challengerUid == request.auth.uid
+        && incoming().opponentUid != request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().opponentMove == ''
+        && incoming().outcome == ''
+        && incoming().winnerUid == ''
+        && incoming().challengerSettled == false
+        && incoming().opponentSettled == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(challengeId)
+        && isValidRpsChallenge(incoming())
+        && incoming().challengeId == existing().challengeId
+        && incoming().participants == existing().participants
+        && incoming().challengerUid == existing().challengerUid
+        && incoming().challengerName == existing().challengerName
+        && incoming().opponentUid == existing().opponentUid
+        && incoming().opponentName == existing().opponentName
+        && incoming().source == existing().source
+        && incoming().betGems == existing().betGems
+        && incoming().challengerMove == existing().challengerMove
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Opponent accepts pending challenge, submits move, and resolves outcome
+          || (
+            existing().status == 'pending'
+            && existing().opponentUid == request.auth.uid
+            && incoming().status == 'resolved'
+            && incoming().opponentMove in ['rock', 'paper', 'scissors']
+            && isValidRpsOutcome(
+              existing().challengerMove,
+              incoming().opponentMove,
+              incoming().outcome,
+              incoming().winnerUid,
+              existing().challengerUid,
+              existing().opponentUid
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'opponentMove', 'status', 'outcome', 'winnerUid', 'opponentSettled', 'updatedAt'
+            ])
+          )
+          // Action 2: Opponent declines pending challenge
+          || (
+            existing().status == 'pending'
+            && existing().opponentUid == request.auth.uid
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3: Challenger cancels pending challenge before opponent responds
+          || (
+            existing().status == 'pending'
+            && existing().challengerUid == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 4: Challenger marks own wager settlement once resolved (terminal state locked)
+          || (
+            existing().status == 'resolved'
+            && existing().challengerUid == request.auth.uid
+            && existing().challengerSettled == false
+            && incoming().challengerSettled == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['challengerSettled', 'updatedAt'])
+          )
+          // Action 5: Opponent marks own wager settlement once resolved (terminal state locked)
+          || (
+            existing().status == 'resolved'
+            && existing().opponentUid == request.auth.uid
+            && existing().opponentSettled == false
+            && incoming().opponentSettled == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['opponentSettled', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(challengeId) && isAdmin();
     }
   }
 }

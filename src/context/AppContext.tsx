@@ -223,6 +223,7 @@ interface AppContextValue {
   consumePaidLuckyWheelTurn: () => boolean;
   grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
   buyLuckyWheelSpinWithGems: () => Promise<boolean>;
+  settleRpsDuelGems: (params: { deltaGems: number; opponentName: string }) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -1588,6 +1589,52 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     return true;
   }, [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, addToast]);
 
+  const settleRpsDuelGems = useCallback(
+    async ({ deltaGems, opponentName }: { deltaGems: number; opponentName: string }) => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid || !Number.isFinite(deltaGems) || deltaGems === 0) return;
+
+      const current = hangarStateRef.current;
+      const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
+
+      if (deltaGems > 0) {
+        const winAmount = Math.min(2000, Math.floor(deltaGems));
+        if (winAmount <= 0) return;
+        const next: PilotHangarState = {
+          ...current,
+          bonusGems: Math.min(1000000, current.bonusGems + winAmount),
+        };
+        hangarStateRef.current = next;
+        await persistHangar(uid, next);
+        triggerGemFlight({
+          amount: winAmount,
+          lessonCompleted: winAmount >= 200,
+          label: `Thắng Oẳn Tù Tì · +${winAmount.toLocaleString('vi-VN')} Ngọc`,
+        });
+        addToast(
+          'success',
+          `Thắng Oẳn Tù Tì trước ${opponentName}! Nhận +${winAmount.toLocaleString('vi-VN')} Ngọc.`
+        );
+        return;
+      }
+
+      const rawLoss = Math.min(2000, Math.floor(-deltaGems));
+      const actualLoss = Math.min(liveAvailableGems, rawLoss);
+      if (actualLoss <= 0) return;
+      const next: PilotHangarState = {
+        ...current,
+        spentGems: Math.min(1000000, current.spentGems + actualLoss),
+      };
+      hangarStateRef.current = next;
+      await persistHangar(uid, next);
+      addToast(
+        'info',
+        `Thua kèo Oẳn Tù Tì trước ${opponentName} (-${actualLoss.toLocaleString('vi-VN')} Ngọc).`
+      );
+    },
+    [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
+  );
+
   const saveQuizAttempt = useCallback(
     async (params: {
       lesson: LessonDoc;
@@ -1812,6 +1859,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         consumePaidLuckyWheelTurn,
         grantLuckyWheelReward,
         buyLuckyWheelSpinWithGems,
+        settleRpsDuelGems,
       }}
     >
       {children}

@@ -33,6 +33,7 @@ import {
   DEFAULT_LUCKY_WHEEL_STATE,
   DEFAULT_OWNED_ITEMS,
   PILOT_GEAR_CATALOG,
+  resolveLeaderboardCurrentGems,
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
 import {
@@ -2955,6 +2956,128 @@ export async function savePilotHangarState(
       return safe;
     }
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function adminGrantGemsToUser(params: {
+  targetUid: string;
+  amount: number;
+}): Promise<{
+  previousBonusGems: number;
+  nextBonusGems: number;
+  addedGems: number;
+  updatedAvailableGems: number | null;
+}> {
+  const targetUid = params.targetUid.trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(targetUid)) {
+    throw new Error('Mã định danh tài khoản người dùng không hợp lệ.');
+  }
+
+  const safeAmount = Math.floor(Number(params.amount));
+  if (!Number.isFinite(safeAmount) || safeAmount < 1 || safeAmount > 100000) {
+    throw new Error('Số Ngọc bổ sung phải là số nguyên từ 1 đến 100.000.');
+  }
+
+  const hangarPath = `pilot_hangar/${targetUid}`;
+  const hangarRef = doc(db, 'pilot_hangar', targetUid);
+
+  try {
+    const existingSnap = await getDoc(hangarRef);
+    let previousBonusGems = 0;
+    let nextBonusGems = 0;
+    let addedGems = 0;
+
+    if (existingSnap.exists()) {
+      const existingData = existingSnap.data() as Partial<PilotHangarDoc>;
+      previousBonusGems = Math.max(
+        0,
+        Math.min(1000000, Math.floor(Number(existingData.bonusGems ?? 0) || 0))
+      );
+      nextBonusGems = Math.min(1000000, previousBonusGems + safeAmount);
+      addedGems = nextBonusGems - previousBonusGems;
+
+      if (addedGems <= 0) {
+        throw new Error('Tài khoản này đã đạt giới hạn tối đa 1.000.000 Ngọc thưởng.');
+      }
+
+      await updateDoc(hangarRef, {
+        bonusGems: nextBonusGems,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      previousBonusGems = 0;
+      nextBonusGems = Math.min(1000000, safeAmount);
+      addedGems = nextBonusGems;
+      const safeDefault = normalizeHangarState(DEFAULT_HANGAR_STATE);
+
+      await setDoc(hangarRef, {
+        uid: targetUid,
+        ownedItemIds: safeDefault.ownedItemIds,
+        equipped: safeDefault.equipped,
+        spentGems: 0,
+        bonusGems: nextBonusGems,
+        luckyWheel: safeDefault.luckyWheel,
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    // Mirror granted Gems onto existing leaderboard entry so BXH & Admin UI update immediately
+    let updatedAvailableGems: number | null = null;
+    try {
+      const lbRef = doc(db, 'leaderboard', targetUid);
+      const lbSnap = await getDoc(lbRef);
+      if (lbSnap.exists()) {
+        const lbData = lbSnap.data() as Partial<LeaderboardEntryDoc>;
+        const currentAvailable = resolveLeaderboardCurrentGems({
+          availableGems: lbData.availableGems,
+          gemsEarned: lbData.gemsEarned,
+          completedLessons: Number(lbData.completedLessons ?? 0) || 0,
+          learnedVocabCount: Number(lbData.learnedVocabCount ?? 0) || 0,
+          averageQuizScore: Number(lbData.averageQuizScore ?? 0) || 0,
+          streakDays: Number(lbData.streakDays ?? 0) || 0,
+          totalAccessSeconds: Number(lbData.totalAccessSeconds ?? 0) || 0,
+        });
+        const currentEarned =
+          typeof lbData.gemsEarned === 'number' &&
+          Number.isFinite(lbData.gemsEarned) &&
+          lbData.gemsEarned >= 0
+            ? Math.floor(lbData.gemsEarned)
+            : currentAvailable;
+
+        const nextAvailable = Math.min(10000000, currentAvailable + addedGems);
+        const nextEarned = Math.min(10000000, Math.max(nextAvailable, currentEarned + addedGems));
+
+        await updateDoc(lbRef, {
+          gemsEarned: nextEarned,
+          availableGems: nextAvailable,
+          updatedAt: serverTimestamp(),
+        });
+        updatedAvailableGems = nextAvailable;
+        clearLeaderboardCache();
+      }
+    } catch (lbError) {
+      console.warn('Could not mirror admin gem grant onto leaderboard entry:', lbError);
+    }
+
+    return {
+      previousBonusGems,
+      nextBonusGems,
+      addedGems,
+      updatedAvailableGems,
+    };
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('giới hạn tối đa') ||
+        error.message.includes('Số Ngọc bổ sung') ||
+        error.message.includes('Mã định danh'))
+    ) {
+      throw error;
+    }
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, hangarPath);
   }
 }
 
