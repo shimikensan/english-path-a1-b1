@@ -9,7 +9,7 @@ export function ToastContainer() {
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)]"
+      className="fixed bottom-4 right-4 z-[88] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)]"
       aria-live="polite"
     >
       <AnimatePresence initial={false}>

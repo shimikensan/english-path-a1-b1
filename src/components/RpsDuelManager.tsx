@@ -31,6 +31,7 @@ import {
   markRpsChallengeSettled,
   normalizeRpsBetGems,
   notifyRpsChallengeSent,
+  publishRpsIncomingPendingCount,
   RPS_BET_STEP,
   RPS_MAX_BET,
   RPS_MIN_BET,
@@ -146,6 +147,7 @@ export function RpsDuelManager() {
   const availableGems = Math.max(0, Math.floor(gemBreakdown.availableGems));
 
   const [challenges, setChallenges] = useState<RpsChallengeDoc[]>([]);
+  const [hasLoadedChallenges, setHasLoadedChallenges] = useState(false);
   const [modal, setModal] = useState<ActiveModalState>({ kind: 'none' });
   const [snoozedIds, setSnoozedIds] = useState<Set<string>>(() => new Set());
 
@@ -162,6 +164,7 @@ export function RpsDuelManager() {
   const [cancellingId, setCancellingId] = useState<string | null>(null);
 
   const alertedIncomingRef = useRef<Set<string>>(new Set());
+  const initialIncomingHydratedRef = useRef<boolean>(false);
   const seenResolvedRef = useRef<Set<string>>(new Set());
   const hydratedInitialSnapRef = useRef<boolean>(false);
   const settlingIdsRef = useRef<Set<string>>(new Set());
@@ -170,12 +173,15 @@ export function RpsDuelManager() {
   useEffect(() => {
     if (!uid) {
       setChallenges([]);
+      setHasLoadedChallenges(false);
       setModal({ kind: 'none' });
       setSnoozedIds(new Set());
       alertedIncomingRef.current.clear();
+      initialIncomingHydratedRef.current = false;
       seenResolvedRef.current.clear();
       hydratedInitialSnapRef.current = false;
       settlingIdsRef.current.clear();
+      publishRpsIncomingPendingCount(0);
       return;
     }
 
@@ -183,13 +189,17 @@ export function RpsDuelManager() {
       uid,
       (list) => {
         setChallenges(list);
+        setHasLoadedChallenges(true);
       },
       () => {
         // Silently degrade if offline or quota temporarily hit
       }
     );
 
-    return () => unsub();
+    return () => {
+      unsub();
+      publishRpsIncomingPendingCount(0);
+    };
   }, [uid]);
 
   // 2. Listen to global UI event bus (Leaderboard & 3D Club buttons)
@@ -260,21 +270,67 @@ export function RpsDuelManager() {
     [incomingPending, snoozedIds]
   );
 
-  // 3. Play radar chime once per newly arriving incoming challenge
+  const openAcceptModal = useCallback((challenge: RpsChallengeDoc) => {
+    prepareLuckyWheelSoundLib();
+    setAcceptMove(null);
+    setClashCountdown(null);
+    setModal({ kind: 'accept', challengeId: challenge.challengeId });
+  }, []);
+
+  // Broadcast live incoming pending count to global badges (Header, Sidebar, Leaderboard, 3D Club)
   useEffect(() => {
-    if (!uid || incomingPending.length === 0) return;
-    let fresh: RpsChallengeDoc | null = null;
+    publishRpsIncomingPendingCount(uid ? incomingPending.length : 0);
+  }, [uid, incomingPending.length]);
+
+  // 3. Play radar chime + fire interactive toast once per newly arriving incoming challenge
+  useEffect(() => {
+    if (!uid || !hasLoadedChallenges) return;
+    const isInitialLoad = !initialIncomingHydratedRef.current;
+    initialIncomingHydratedRef.current = true;
+
+    const freshList: RpsChallengeDoc[] = [];
     incomingPending.forEach((ch) => {
       if (!alertedIncomingRef.current.has(ch.challengeId)) {
         alertedIncomingRef.current.add(ch.challengeId);
-        if (!fresh) fresh = ch;
+        freshList.push(ch);
       }
     });
-    if (fresh) {
-      const ch = fresh as RpsChallengeDoc;
-      playChallengeInviteChime({ challengeId: `rps_${ch.challengeId}` });
+
+    if (freshList.length === 0) return;
+
+    const newest = freshList[0];
+    playChallengeInviteChime({ challengeId: `rps_${newest.challengeId}` });
+
+    if (isInitialLoad && freshList.length > 1) {
+      addToast(
+        'reminder',
+        `Bạn đang có ${freshList.length} lời mời thách đấu Oẳn Tù Tì đang chờ phản hồi!`,
+        {
+          title: 'Lời mời Oẳn Tù Tì đang chờ',
+          durationMs: 9000,
+          action: {
+            label: `Mở hộp kèo (${freshList.length})`,
+            onClick: () => setModal({ kind: 'hub', tab: 'incoming' }),
+          },
+        }
+      );
+    } else {
+      freshList.slice(0, 3).forEach((ch) => {
+        addToast(
+          'reminder',
+          `${ch.challengerName} vừa gửi lời mời Oẳn Tù Tì cược ${ch.betGems.toLocaleString('vi-VN')} Ngọc!`,
+          {
+            title: `Thách đấu Oẳn Tù Tì · ${sourceLabelVi(ch.source)}`,
+            durationMs: 9000,
+            action: {
+              label: 'Nhận kèo ngay',
+              onClick: () => openAcceptModal(ch),
+            },
+          }
+        );
+      });
     }
-  }, [uid, incomingPending]);
+  }, [uid, hasLoadedChallenges, incomingPending, addToast, openAcceptModal]);
 
   // 4. Automatically & idempotently settle resolved challenges and reveal results in real time
   useEffect(() => {
@@ -442,13 +498,6 @@ export function RpsDuelManager() {
     if (modal.kind !== 'accept') return null;
     return challenges.find((c) => c.challengeId === modal.challengeId) ?? null;
   }, [modal, challenges]);
-
-  const openAcceptModal = useCallback((challenge: RpsChallengeDoc) => {
-    prepareLuckyWheelSoundLib();
-    setAcceptMove(null);
-    setClashCountdown(null);
-    setModal({ kind: 'accept', challengeId: challenge.challengeId });
-  }, []);
 
   const handleConfirmAccept = async () => {
     if (!uid || !activeAcceptChallenge || !acceptMove || acceptBusy) return;

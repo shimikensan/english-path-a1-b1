@@ -28,6 +28,7 @@ import {
   Radar,
   ShieldCheck,
   Sun,
+  Swords,
   Trophy,
   UserCircle,
   Users,
@@ -42,6 +43,10 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { APP_BRAND, PILOT_RANKS } from '../data';
+import {
+  openRpsDuelHub,
+  subscribeRpsIncomingPendingCount,
+} from '../services/rpsService';
 import type { AppRoute } from '../types';
 import { useCockpitAudio } from '../utils/cockpitAudio';
 
@@ -98,10 +103,13 @@ export function Layout({
   const { theme, toggleTheme } = useTheme();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [leaderboardImpact, setLeaderboardImpact] = useState<{
     key: number;
     amount: number;
   } | null>(null);
+
+  useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
 
   useEffect(() => {
     if (focusMode) {
@@ -220,11 +228,18 @@ export function Layout({
                 </motion.span>
                 <span className="truncate">{item.label}</span>
               </span>
-              {isImpacted && leaderboardImpact && leaderboardImpact.amount > 0 && (
+              {isImpacted && leaderboardImpact && leaderboardImpact.amount > 0 ? (
                 <span className="text-[11px] font-extrabold text-sky-600 dark:text-sky-300 tabular-nums shrink-0">
                   +{leaderboardImpact.amount}
                 </span>
-              )}
+              ) : isLeaderboardItem && rpsPendingCount > 0 ? (
+                <span
+                  title={`Có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
+                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF6B00] text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shadow-[0_0_10px_rgba(255,107,0,0.45)] shrink-0"
+                >
+                  {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                </span>
+              ) : null}
             </motion.button>
           );
         })}
@@ -350,6 +365,21 @@ export function Layout({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              {rpsPendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openRpsDuelHub()}
+                  title={`Bạn có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
+                  aria-label={`Mở hộp kèo Oẳn Tù Tì (${rpsPendingCount} lời mời mới)`}
+                  className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/25 text-xs font-extrabold transition-colors cursor-pointer"
+                >
+                  <Swords className="w-3.5 h-3.5 shrink-0" />
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                    {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                  </span>
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={toggleAudio}
@@ -407,6 +437,39 @@ export function Layout({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <motion.button
+                type="button"
+                onClick={() => openRpsDuelHub()}
+                title={
+                  rpsPendingCount > 0
+                    ? `Bạn có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ — nhấn để mở hộp kèo`
+                    : 'Mở hộp kèo & lịch sử đấu Oẳn Tù Tì cược Ngọc'
+                }
+                aria-label={
+                  rpsPendingCount > 0
+                    ? `Hộp kèo Oẳn Tù Tì: ${rpsPendingCount} lời mời đang chờ`
+                    : 'Mở hộp kèo Oẳn Tù Tì'
+                }
+                animate={rpsPendingCount > 0 ? { scale: [1, 1.06, 1] } : { scale: 1 }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                  rpsPendingCount > 0
+                    ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] hover:bg-[#FF6B00]/25 shadow-[0_0_14px_rgba(255,107,0,0.22)]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
+                }`}
+              >
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline font-semibold">Oẳn Tù Tì</span>
+                {rpsPendingCount > 0 && (
+                  <span className="relative inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold tabular-nums shadow-xs">
+                    <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
+                    <span className="relative">
+                      {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                    </span>
+                  </span>
+                )}
+              </motion.button>
+
               <motion.button
                 type="button"
                 onClick={() => handleSelectRoute('pilot-hangar')}

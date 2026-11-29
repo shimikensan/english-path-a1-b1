@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -22,7 +22,11 @@ import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
 import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
 import { FIRESTORE_PRICING_URL, FIRESTORE_UPGRADE_URL } from '../firebase';
-import { openRpsChallengeComposer, openRpsDuelHub } from '../services/rpsService';
+import {
+  openRpsChallengeComposer,
+  openRpsDuelHub,
+  subscribeRpsIncomingPendingCount,
+} from '../services/rpsService';
 import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
 import {
   LeaderboardPilotModal,
@@ -113,6 +117,9 @@ export function LeaderboardPanel({
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>('completion');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPilotEntry, setSelectedPilotEntry] = useState<RankedLeaderboardEntry | null>(null);
+  const [rpsPendingCount, setRpsPendingCount] = useState(0);
+
+  useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
 
   // Normalize all learners against the same canonical published curriculum (e.g. 51 lessons / 765 vocab)
   const normalizedEntries = useMemo(() => {
@@ -314,11 +321,11 @@ export function LeaderboardPanel({
               return (
                 <div
                   key={entry.uid}
-                  className={`py-3 px-3 -mx-3 rounded-xl flex items-center gap-3 sm:gap-4 transition-colors ${
+                  className={`py-3 px-3 -mx-3 rounded-xl flex items-start gap-3 sm:gap-4 transition-colors ${
                     isMe ? 'bg-[#FF6B00]/10 dark:bg-[#FF6B00]/12' : ''
                   }`}
                 >
-                  <div className="w-8 flex items-center justify-center shrink-0 tabular-nums">
+                  <div className="w-8 pt-1.5 flex items-center justify-center shrink-0 tabular-nums">
                     {RankIcon ? (
                       <RankIcon className={`w-4 h-4 ${visual.iconColor}`} />
                     ) : (
@@ -329,7 +336,7 @@ export function LeaderboardPanel({
                   </div>
 
                   <div
-                    className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold shrink-0 ${visual.avatarBg}`}
+                    className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${visual.avatarBg}`}
                   >
                     {getInitials(entry.displayName)}
                   </div>
@@ -345,7 +352,36 @@ export function LeaderboardPanel({
                         </span>
                       )}
                     </div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400 truncate tabular-nums flex flex-wrap items-center gap-x-1.5">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {profile?.uid && !isMe && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openRpsChallengeComposer({
+                              opponentUid: entry.uid,
+                              opponentName: entry.displayName,
+                              opponentGems: entry.gemsCount,
+                              source: 'leaderboard',
+                            })
+                          }
+                          title={`Gạ ${entry.displayName} chơi Oẳn Tù Tì cược Ngọc`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-[11px] font-extrabold shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                        >
+                          <Swords className="w-3 h-3" />
+                          <span>Oẳn Tù Tì</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPilotEntry(entry)}
+                        title={`Xem Phi công 3D của ${entry.displayName}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>Xem 3D</span>
+                      </button>
+                    </div>
+                    <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums flex flex-wrap items-center gap-x-1.5">
                       <span>
                         {pilotRank.rankVi} · CEFR {entry.currentLevel} · {entry.completedLessons}/
                         {entry.totalLessons} bài · {entry.learnedVocabCount} từ
@@ -358,7 +394,7 @@ export function LeaderboardPanel({
                     </div>
                   </div>
 
-                  <div className="w-24 sm:w-32 shrink-0 space-y-1">
+                  <div className="w-24 sm:w-32 shrink-0 space-y-1 pt-0.5">
                     <div className="flex items-center justify-between text-xs tabular-nums">
                       <span className="text-slate-500 dark:text-slate-400">Hoàn thiện</span>
                       <span className="font-bold text-slate-900 dark:text-white">
@@ -371,37 +407,6 @@ export function LeaderboardPanel({
                         style={{ width: `${Math.max(3, entry.completionPercent)}%` }}
                       />
                     </div>
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    {profile?.uid && !isMe && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openRpsChallengeComposer({
-                            opponentUid: entry.uid,
-                            opponentName: entry.displayName,
-                            opponentGems: entry.gemsCount,
-                            source: 'leaderboard',
-                          })
-                        }
-                        title={`Gạ ${entry.displayName} chơi Oẳn Tù Tì cược Ngọc`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 hover:bg-[#FF6B00] text-[#D94E00] dark:text-[#FF8524] hover:text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                      >
-                        <Swords className="w-3.5 h-3.5" />
-                        <span className="hidden md:inline">Oẳn Tù Tì</span>
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPilotEntry(entry)}
-                      title={`Xem Phi công 3D của ${entry.displayName}`}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Phi công 3D</span>
-                      <span className="sm:hidden">3D</span>
-                    </button>
                   </div>
                 </div>
               );
@@ -498,11 +503,11 @@ export function LeaderboardPanel({
                 key={entry.uid}
                 className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${visual.cardAccent}`}
               >
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div className="flex items-start gap-3 min-w-0">
                       <div
-                        className={`w-11 h-11 rounded-full border flex items-center justify-center text-sm font-extrabold shrink-0 ${visual.avatarBg}`}
+                        className={`w-11 h-11 rounded-full border flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${visual.avatarBg}`}
                       >
                         {getInitials(entry.displayName)}
                       </div>
@@ -519,6 +524,35 @@ export function LeaderboardPanel({
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {pilotRank.rankVi} · CEFR {entry.currentLevel}
                         </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {profile?.uid && !isMe && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openRpsChallengeComposer({
+                                  opponentUid: entry.uid,
+                                  opponentName: entry.displayName,
+                                  opponentGems: entry.gemsCount,
+                                  source: 'leaderboard',
+                                })
+                              }
+                              title={`Gạ ${entry.displayName} chơi Oẳn Tù Tì cược Ngọc`}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                            >
+                              <Swords className="w-3.5 h-3.5" />
+                              <span>Oẳn Tù Tì</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setSelectedPilotEntry(entry)}
+                            title={`Xem Phi công 3D của ${entry.displayName}`}
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50/90 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>Xem 3D</span>
+                          </button>
+                        </div>
                       </div>
                     </div>
                     {RankIcon && <RankIcon className={`w-5 h-5 shrink-0 ${visual.iconColor}`} />}
@@ -573,33 +607,6 @@ export function LeaderboardPanel({
                       <CalendarClock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
                       <span>{formatTimestampVi(entry.firstLoginAt)}</span>
                     </span>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setSelectedPilotEntry(entry)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sky-200 dark:border-sky-800/80 bg-sky-50/90 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>Xem 3D</span>
-                    </button>
-                    {profile?.uid && !isMe && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openRpsChallengeComposer({
-                            opponentUid: entry.uid,
-                            opponentName: entry.displayName,
-                            opponentGems: entry.gemsCount,
-                            source: 'leaderboard',
-                          })
-                        }
-                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold shadow-xs transition-all whitespace-nowrap cursor-pointer"
-                      >
-                        <Swords className="w-3.5 h-3.5" />
-                        <span>Oẳn Tù Tì</span>
-                      </button>
-                    )}
                   </div>
                 </div>
               </div>
@@ -674,11 +681,24 @@ export function LeaderboardPanel({
               <button
                 type="button"
                 onClick={() => openRpsDuelHub()}
-                title="Mở hộp kèo & lịch sử đấu Oẳn Tù Tì cược Ngọc"
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#FF6B00]/12 hover:bg-[#FF6B00] border border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] hover:text-white text-xs font-extrabold transition-colors shrink-0 cursor-pointer"
+                title={
+                  rpsPendingCount > 0
+                    ? `Bạn có ${rpsPendingCount} lời mời Oẳn Tù Tì đang chờ phản hồi`
+                    : 'Mở hộp kèo & lịch sử đấu Oẳn Tù Tì cược Ngọc'
+                }
+                className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
+                  rpsPendingCount > 0
+                    ? 'bg-[#FF6B00] hover:bg-[#E55800] border-[#FF6B00] text-white shadow-[0_6px_16px_rgba(255,107,0,0.32)]'
+                    : 'bg-[#FF6B00]/12 hover:bg-[#FF6B00] border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] hover:text-white'
+                }`}
               >
                 <Swords className="w-3.5 h-3.5" />
                 <span>Hộp kèo Oẳn Tù Tì</span>
+                {rpsPendingCount > 0 && (
+                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/80">
+                    {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                  </span>
+                )}
               </button>
             )}
             <button
@@ -787,14 +807,13 @@ export function LeaderboardPanel({
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4 w-16">Hạng</th>
-                  <th className="py-3 px-4 min-w-[200px]">Học viên</th>
+                  <th className="py-3 px-4 min-w-[240px]">Học viên</th>
                   <th className="py-3 px-4 min-w-[190px]">Phần trăm hoàn thiện</th>
                   <th className="py-3 px-4 whitespace-nowrap">Số Ngọc</th>
                   <th className="py-3 px-4 whitespace-nowrap">Bài hoàn thành</th>
                   <th className="py-3 px-4 whitespace-nowrap">Từ vựng</th>
                   <th className="py-3 px-4 whitespace-nowrap">Tổng thời gian truy cập</th>
                   <th className="py-3 px-4 whitespace-nowrap">Đăng nhập lần đầu</th>
-                  <th className="py-3 px-4 whitespace-nowrap text-right">Tương tác</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
@@ -826,9 +845,9 @@ export function LeaderboardPanel({
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-start gap-3 min-w-0">
                           <div
-                            className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold shrink-0 ${visual.avatarBg}`}
+                            className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${visual.avatarBg}`}
                           >
                             {getInitials(entry.displayName)}
                           </div>
@@ -843,6 +862,35 @@ export function LeaderboardPanel({
                             </div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                               {pilotRank.rankVi} · CEFR {entry.currentLevel}
+                            </div>
+                            <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              {profile?.uid && !isMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openRpsChallengeComposer({
+                                      opponentUid: entry.uid,
+                                      opponentName: entry.displayName,
+                                      opponentGems: entry.gemsCount,
+                                      source: 'leaderboard',
+                                    })
+                                  }
+                                  title={`Gạ ${entry.displayName} chơi Oẳn Tù Tì cược Ngọc`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-[11px] font-extrabold shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                                >
+                                  <Swords className="w-3 h-3" />
+                                  <span>Oẳn Tù Tì</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setSelectedPilotEntry(entry)}
+                                title={`Xem Phi công 3D của ${entry.displayName}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                <span>Xem 3D</span>
+                              </button>
                             </div>
                           </div>
                         </div>
@@ -908,37 +956,6 @@ export function LeaderboardPanel({
                         ) : (
                           <span className="text-slate-400">—</span>
                         )}
-                      </td>
-
-                      <td className="py-3.5 px-4 whitespace-nowrap text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {profile?.uid && !isMe && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                openRpsChallengeComposer({
-                                  opponentUid: entry.uid,
-                                  opponentName: entry.displayName,
-                                  opponentGems: entry.gemsCount,
-                                  source: 'leaderboard',
-                                })
-                              }
-                              title={`Gạ ${entry.displayName} chơi Oẳn Tù Tì cược Ngọc`}
-                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold shadow-xs transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                            >
-                              <Swords className="w-3.5 h-3.5" />
-                              <span>Oẳn Tù Tì</span>
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => setSelectedPilotEntry(entry)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                          >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>Xem 3D</span>
-                          </button>
-                        </div>
                       </td>
                     </tr>
                   );

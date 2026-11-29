@@ -47,6 +47,7 @@ import {
   openRpsChallengeComposer,
   openRpsDuelHub,
   subscribeRpsChallengeSent,
+  subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
 import type {
   AppRoute,
@@ -167,6 +168,9 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
   const [emojiPopoverOpen, setEmojiPopoverOpen] = useState(false);
+  const [rpsPendingCount, setRpsPendingCount] = useState(0);
+
+  useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
   const [nightMode, setNightMode] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(STORAGE_NIGHT_MODE_KEY) === '1';
@@ -1465,11 +1469,20 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
             <button
               type="button"
               onClick={() => openRpsDuelHub()}
-              className="px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all cursor-pointer"
-              title="Mở hộp kèo Oẳn Tù Tì cược Ngọc (hoặc mở danh sách thành viên / nhấn vào bạn để gạ chơi)"
+              className="relative px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all cursor-pointer"
+              title={
+                rpsPendingCount > 0
+                  ? `Bạn có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ!`
+                  : 'Mở hộp kèo Oẳn Tù Tì cược Ngọc (hoặc mở danh sách thành viên / nhấn vào bạn để gạ chơi)'
+              }
             >
               <Swords className="w-3.5 h-3.5" />
               <span>Oẳn Tù Tì</span>
+              {rpsPendingCount > 0 && (
+                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/85">
+                  {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                </span>
+              )}
             </button>
 
             <span className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />

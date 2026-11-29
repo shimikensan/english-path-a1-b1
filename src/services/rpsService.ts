@@ -279,6 +279,40 @@ export function subscribeMyRpsChallenges(
 const RPS_COMPOSER_EVENT = 'pilot:open-rps-composer';
 const RPS_HUB_EVENT = 'pilot:open-rps-hub';
 const RPS_CHALLENGE_SENT_EVENT = 'pilot:rps-challenge-sent';
+const RPS_INCOMING_COUNT_EVENT = 'pilot:rps-incoming-count';
+
+let latestRpsIncomingPendingCount = 0;
+
+export function getRpsIncomingPendingCount(): number {
+  return latestRpsIncomingPendingCount;
+}
+
+export function publishRpsIncomingPendingCount(count: number): void {
+  const safeCount = Math.max(0, Math.floor(Number.isFinite(count) ? count : 0));
+  if (safeCount === latestRpsIncomingPendingCount) return;
+  latestRpsIncomingPendingCount = safeCount;
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(
+    new CustomEvent<number>(RPS_INCOMING_COUNT_EVENT, { detail: safeCount })
+  );
+}
+
+export function subscribeRpsIncomingPendingCount(
+  listener: (count: number) => void
+): () => void {
+  listener(latestRpsIncomingPendingCount);
+  if (typeof window === 'undefined') return () => undefined;
+  const handler = (event: Event) => {
+    const custom = event as CustomEvent<number>;
+    const count =
+      typeof custom.detail === 'number' && Number.isFinite(custom.detail)
+        ? Math.max(0, Math.floor(custom.detail))
+        : latestRpsIncomingPendingCount;
+    listener(count);
+  };
+  window.addEventListener(RPS_INCOMING_COUNT_EVENT, handler);
+  return () => window.removeEventListener(RPS_INCOMING_COUNT_EVENT, handler);
+}
 
 export function openRpsChallengeComposer(target: RpsDuelTarget): void {
   if (typeof window === 'undefined') return;
