@@ -98,44 +98,100 @@ function sourceLabelVi(source: RpsChallengeDoc['source']): string {
   return source === 'club_3d' ? 'Phòng chat 3D' : 'Bảng xếp hạng';
 }
 
-function fireRpsVictoryConfetti(betGems: number): void {
+const RPS_WIN_CONFETTI_COLORS = [
+  '#FF6B00',
+  '#F59E0B',
+  '#FDE047',
+  '#38BDF8',
+  '#10B981',
+  '#F43F5E',
+  '#FFFFFF',
+];
+
+function scheduleRpsVictoryFireworks(
+  betGems: number,
+  timersRef: { current: number[] }
+): void {
   if (typeof window === 'undefined') return;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return;
   }
-  const bigWin = betGems >= 200;
-  const colors = ['#FF6B00', '#F59E0B', '#38BDF8', '#10B981', '#FDE047'];
-  try {
-    void confetti({
-      particleCount: bigWin ? 95 : 55,
-      spread: bigWin ? 85 : 65,
-      startVelocity: bigWin ? 46 : 36,
-      origin: { y: 0.58 },
-      colors,
-      zIndex: 100,
+
+  // Cancel any in-flight fireworks before launching a fresh victory salvo
+  timersRef.current.forEach((id) => window.clearTimeout(id));
+  timersRef.current = [];
+
+  const isHighStakesWin = betGems >= 200;
+
+  const queueBurst = (delayMs: number, options: confetti.Options) => {
+    const id = window.setTimeout(() => {
+      try {
+        void confetti({
+          disableForReducedMotion: true,
+          zIndex: 130,
+          colors: RPS_WIN_CONFETTI_COLORS,
+          ...options,
+        });
+      } catch {
+        // Never crash UI on confetti error
+      }
+    }, delayMs);
+    timersRef.current.push(id);
+  };
+
+  // Wave 1: Explosive center victory burst
+  queueBurst(0, {
+    particleCount: isHighStakesWin ? 115 : 85,
+    spread: isHighStakesWin ? 92 : 80,
+    startVelocity: isHighStakesWin ? 48 : 42,
+    origin: { x: 0.5, y: 0.54 },
+    scalar: isHighStakesWin ? 1.15 : 1.05,
+  });
+
+  // Wave 2: Twin side cannons blasting inward
+  queueBurst(200, {
+    particleCount: isHighStakesWin ? 65 : 48,
+    angle: 60,
+    spread: 60,
+    startVelocity: 48,
+    origin: { x: 0.08, y: 0.72 },
+  });
+  queueBurst(200, {
+    particleCount: isHighStakesWin ? 65 : 48,
+    angle: 120,
+    spread: 60,
+    startVelocity: 48,
+    origin: { x: 0.92, y: 0.72 },
+  });
+
+  // Wave 3: Overhead celebratory star & circle shower
+  queueBurst(480, {
+    particleCount: isHighStakesWin ? 85 : 58,
+    spread: 115,
+    startVelocity: 36,
+    ticks: 220,
+    gravity: 0.85,
+    shapes: ['star', 'circle'],
+    origin: { x: 0.5, y: 0.3 },
+    scalar: 1.05,
+  });
+
+  // Wave 4: Extra grand twin finale for high-stakes wins (>= 200 Ngọc)
+  if (isHighStakesWin) {
+    queueBurst(780, {
+      particleCount: 55,
+      angle: 70,
+      spread: 58,
+      startVelocity: 46,
+      origin: { x: 0.18, y: 0.65 },
     });
-    if (bigWin) {
-      window.setTimeout(() => {
-        void confetti({
-          particleCount: 45,
-          angle: 60,
-          spread: 58,
-          origin: { x: 0.12, y: 0.65 },
-          colors,
-          zIndex: 100,
-        });
-        void confetti({
-          particleCount: 45,
-          angle: 120,
-          spread: 58,
-          origin: { x: 0.88, y: 0.65 },
-          colors,
-          zIndex: 100,
-        });
-      }, 220);
-    }
-  } catch {
-    // Never crash UI on confetti error
+    queueBurst(780, {
+      particleCount: 55,
+      angle: 110,
+      spread: 58,
+      startVelocity: 46,
+      origin: { x: 0.82, y: 0.65 },
+    });
   }
 }
 
@@ -168,6 +224,16 @@ export function RpsDuelManager() {
   const seenResolvedRef = useRef<Set<string>>(new Set());
   const hydratedInitialSnapRef = useRef<boolean>(false);
   const settlingIdsRef = useRef<Set<string>>(new Set());
+  const confettiTimersRef = useRef<number[]>([]);
+  const lastCelebratedResultIdRef = useRef<string | null>(null);
+
+  // Clean up any queued confetti timers on unmount
+  useEffect(() => {
+    return () => {
+      confettiTimersRef.current.forEach((id) => window.clearTimeout(id));
+      confettiTimersRef.current = [];
+    };
+  }, []);
 
   // 1. Subscribe to all real-time RPS challenges involving the current user
   useEffect(() => {
@@ -399,12 +465,25 @@ export function RpsDuelManager() {
         playChallengeAcceptedSfx();
       } else if (target.winnerUid === uid) {
         playLuckyWheelGemTingTing(target.betGems);
-        fireRpsVictoryConfetti(target.betGems);
       } else {
         playLuckyWheelDisappointedSfx();
       }
     }
   }, [uid, challenges, settleRpsDuelGems]);
+
+  // 5. Launch multi-wave canvas-confetti fireworks whenever the Victory Result modal opens
+  useEffect(() => {
+    if (!uid || modal.kind !== 'result') {
+      lastCelebratedResultIdRef.current = null;
+      return;
+    }
+    const ch = modal.challenge;
+    const isWin = ch.outcome !== 'draw' && ch.winnerUid === uid;
+    if (!isWin) return;
+    if (lastCelebratedResultIdRef.current === ch.challengeId) return;
+    lastCelebratedResultIdRef.current = ch.challengeId;
+    scheduleRpsVictoryFireworks(ch.betGems, confettiTimersRef);
+  }, [uid, modal]);
 
   // Body scroll lock & Escape key when any RPS modal is open
   const isModalOpen = modal.kind !== 'none';
@@ -571,7 +650,6 @@ export function RpsDuelManager() {
         playChallengeAcceptedSfx();
       } else if (winnerUid === uid) {
         playLuckyWheelGemTingTing(activeAcceptChallenge.betGems);
-        fireRpsVictoryConfetti(activeAcceptChallenge.betGems);
       } else {
         playLuckyWheelDisappointedSfx();
       }
@@ -1253,6 +1331,16 @@ export function RpsDuelManager() {
                     ? `Cả hai đều ra ${myMoveMeta?.labelVi ?? ''}! Không ai bị trừ Ngọc.`
                     : `${opponentName} đã đoán trúng chiêu lần này. Thử gạ tái đấu gỡ lại nhé!`}
               </p>
+              {didWin && (
+                <button
+                  type="button"
+                  onClick={() => scheduleRpsVictoryFireworks(ch.betGems, confettiTimersRef)}
+                  className="mt-3 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-emerald-600/15 hover:bg-emerald-600/25 dark:bg-emerald-400/15 dark:hover:bg-emerald-400/25 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 text-[11px] font-extrabold transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Bắn thêm pháo hoa ăn mừng!</span>
+                </button>
+              )}
             </div>
           </div>
 
