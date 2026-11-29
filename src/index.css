@@ -491,6 +491,111 @@
   animation: levelup-halo-pulse 3s ease-in-out infinite;
 }
 
+/* Lucky Wheel daily unspun quick-access shimmer ("lấp lánh") */
+@keyframes lw-shimmer-sweep {
+  0% {
+    transform: translateX(-165%) skewX(-24deg);
+    opacity: 0;
+  }
+  8% {
+    opacity: 1;
+  }
+  44% {
+    transform: translateX(255%) skewX(-24deg);
+    opacity: 1;
+  }
+  52%,
+  100% {
+    transform: translateX(255%) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes lw-sparkle-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    transform: scale(0.55) rotate(0deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.12) rotate(22deg);
+  }
+  70% {
+    opacity: 0.35;
+    transform: scale(0.75) rotate(45deg);
+  }
+}
+
+.lucky-wheel-shimmer,
+.lucky-wheel-shimmer-card {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.lucky-wheel-shimmer::after,
+.lucky-wheel-shimmer-card::after {
+  content: '';
+  position: absolute;
+  inset: -12% 0;
+  width: 58%;
+  pointer-events: none;
+  z-index: 1;
+  will-change: transform, opacity;
+  animation: lw-shimmer-sweep 2.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}
+
+.lucky-wheel-shimmer::after {
+  background: linear-gradient(
+    105deg,
+    transparent 18%,
+    rgba(255, 255, 255, 0.18) 38%,
+    rgba(254, 243, 199, 0.62) 50%,
+    rgba(255, 255, 255, 0.18) 62%,
+    transparent 82%
+  );
+}
+
+.lucky-wheel-shimmer-card::after {
+  background: linear-gradient(
+    105deg,
+    transparent 20%,
+    rgba(251, 191, 36, 0.08) 38%,
+    rgba(254, 243, 199, 0.24) 50%,
+    rgba(251, 191, 36, 0.08) 62%,
+    transparent 80%
+  );
+  animation-delay: 0.35s;
+}
+
+.lucky-wheel-shimmer-band {
+  position: absolute;
+  inset: -18% 0;
+  width: 62%;
+  pointer-events: none;
+  background: linear-gradient(
+    105deg,
+    transparent 16%,
+    rgba(255, 255, 255, 0.22) 38%,
+    rgba(254, 243, 199, 0.72) 50%,
+    rgba(255, 255, 255, 0.22) 62%,
+    transparent 84%
+  );
+  will-change: transform, opacity;
+  animation: lw-shimmer-sweep 2.8s cubic-bezier(0.25, 0.46, 0.45, 0.94) infinite;
+}
+
+.lucky-wheel-sparkle-star {
+  will-change: transform, opacity;
+  animation: lw-sparkle-twinkle 2.1s ease-in-out infinite;
+}
+
+.lucky-wheel-sparkle-star-delay {
+  will-change: transform, opacity;
+  animation: lw-sparkle-twinkle 2.1s ease-in-out 1.05s infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .flashcard-inner,
   .cockpit-radar-panel-interactive {
@@ -507,5 +612,13 @@
   .levelup-shockwave-2,
   .levelup-halo-pulse {
     animation: none;
+  }
+  .lucky-wheel-shimmer::after,
+  .lucky-wheel-shimmer-card::after,
+  .lucky-wheel-shimmer-band,
+  .lucky-wheel-sparkle-star,
+  .lucky-wheel-sparkle-star-delay {
+    animation: none;
+    opacity: 0;
   }
 }

@@ -720,7 +720,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                 type="button"
                 disabled={!canSpin}
                 onClick={handleSpin}
-                className={`w-full inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap tabular-nums ${
+                className={`w-full inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-center tabular-nums ${
                   canSpin
                     ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white shadow-[0_0_24px_rgba(255,107,0,0.38)] cursor-pointer'
                     : 'bg-slate-800/90 border border-slate-700 text-slate-400 cursor-not-allowed'
@@ -728,20 +728,22 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               >
                 {isSpinning ? (
                   <>
-                    <RotateCw className="w-4 h-4 animate-spin" />
-                    Vòng quay đang chạy... chúc bạn may mắn!
+                    <RotateCw className="w-4 h-4 animate-spin shrink-0" />
+                    <span>Vòng quay đang chạy... chúc bạn may mắn!</span>
                   </>
                 ) : canSpin ? (
                   <>
-                    <Sparkles className="w-4 h-4" />
-                    {availability.hasDailyFreeSpin
-                      ? `Quay miễn phí hôm nay (${availability.totalAvailableSpins} lượt)`
-                      : `Quay tiếp lượt thưởng (${availability.totalAvailableSpins} lượt)`}
+                    <Sparkles className="w-4 h-4 shrink-0" />
+                    <span>
+                      {availability.hasDailyFreeSpin
+                        ? `Quay miễn phí hôm nay (${availability.totalAvailableSpins} lượt)`
+                        : `Quay tiếp lượt thưởng (${availability.totalAvailableSpins} lượt)`}
+                    </span>
                   </>
                 ) : (
                   <>
-                    <Clock className="w-4 h-4" />
-                    Hết lượt hôm nay · Quay lại sau {timeUntilTomorrow}
+                    <Clock className="w-4 h-4 shrink-0" />
+                    <span>Hết lượt hôm nay · Quay lại sau {timeUntilTomorrow}</span>
                   </>
                 )}
               </button>
@@ -755,34 +757,40 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
           </div>
 
           {/* Right Column: Live HUD, Outcome Banner, 10 Prize Tiers & History */}
-          <div className="lg:col-span-5 space-y-4">
+          <div className="lg:col-span-5 space-y-4 min-w-0">
             {/* Compact 3-Metric HUD */}
-            <div className="grid grid-cols-3 divide-x divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/75 p-3.5 tabular-nums">
-              <div className="pr-3">
-                <div className="text-[11px] font-medium text-slate-400">Lượt còn lại</div>
-                <div className="mt-1 text-xl font-extrabold text-[#FF8524]">
+            <div className="grid grid-cols-3 divide-x divide-slate-800 rounded-xl border border-slate-800 bg-slate-900/75 p-3 sm:p-3.5 tabular-nums">
+              <div className="pr-2 sm:pr-3 min-w-0">
+                <div className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate">
+                  Lượt còn lại
+                </div>
+                <div className="mt-1 text-lg sm:text-xl font-extrabold text-[#FF8524]">
                   {availability.totalAvailableSpins}
                 </div>
-                <div className="text-[10px] text-slate-500">
+                <div className="text-[10px] text-slate-500 truncate">
                   {availability.hasDailyFreeSpin ? '1 lượt ngày' : 'Đã quay ngày'}
-                  {availability.extraSpins > 0 ? ` + ${availability.extraSpins} thêm` : ''}
+                  {availability.extraSpins > 0 ? ` + ${availability.extraSpins}` : ''}
                 </div>
               </div>
-              <div className="px-3">
-                <div className="text-[11px] font-medium text-slate-400">Ngọc hiện có</div>
-                <div className="mt-1 flex items-center gap-1 text-xl font-extrabold text-sky-300">
-                  <Gem className="w-4 h-4 text-sky-400 shrink-0" />
-                  <span>{gemBreakdown.availableGems.toLocaleString('vi-VN')}</span>
+              <div className="px-2 sm:px-3 min-w-0">
+                <div className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate">
+                  Ngọc hiện có
                 </div>
-                <div className="text-[10px] text-slate-500">Đồng bộ BXH</div>
+                <div className="mt-1 flex items-center gap-1 text-base sm:text-xl font-extrabold text-sky-300">
+                  <Gem className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400 shrink-0" />
+                  <span className="truncate">{gemBreakdown.availableGems.toLocaleString('vi-VN')}</span>
+                </div>
+                <div className="text-[10px] text-slate-500 truncate">Đồng bộ BXH</div>
               </div>
-              <div className="pl-3">
-                <div className="text-[11px] font-medium text-slate-400">Tổng đã trúng</div>
-                <div className="mt-1 text-xl font-extrabold text-amber-300">
+              <div className="pl-2 sm:pl-3 min-w-0">
+                <div className="text-[10px] sm:text-[11px] font-medium text-slate-400 truncate">
+                  Tổng đã trúng
+                </div>
+                <div className="mt-1 text-base sm:text-xl font-extrabold text-amber-300 truncate">
                   {(hangarState.luckyWheel?.totalGemsWon ?? 0).toLocaleString('vi-VN')}
                 </div>
-                <div className="text-[10px] text-slate-500">
-                  Sau {hangarState.luckyWheel?.totalSpins ?? 0} lượt quay
+                <div className="text-[10px] text-slate-500 truncate">
+                  Sau {hangarState.luckyWheel?.totalSpins ?? 0} lượt
                 </div>
               </div>
             </div>
@@ -1146,12 +1154,14 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
               hasSpins
                 ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white shadow-[0_0_22px_rgba(255,107,0,0.4)]'
                 : 'border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100'
-            }`}
+            } ${availability.hasDailyFreeSpin ? 'lucky-wheel-shimmer' : ''}`}
           >
-            <Sparkles className="w-4 h-4 shrink-0" />
-            {hasSpins
-              ? `Quay ngay (${availability.totalAvailableSpins} lượt)`
-              : 'Xem Vòng Quay May Mắn'}
+            <Sparkles className="relative z-10 w-4 h-4 shrink-0" />
+            <span className="relative z-10">
+              {hasSpins
+                ? `Quay ngay (${availability.totalAvailableSpins} lượt)`
+                : 'Xem Vòng Quay May Mắn'}
+            </span>
           </button>
         </div>
       </div>
@@ -1181,6 +1191,7 @@ export function LuckyWheelFloatingButton({
   );
   const timeUntilTomorrow = useMemo(() => getTimeUntilNextDaySpinVi(), [availability.todayKey]);
   const hasSpins = availability.totalAvailableSpins > 0;
+  const showDailyShimmer = availability.hasDailyFreeSpin;
 
   if (hidden) return null;
 
@@ -1191,11 +1202,15 @@ export function LuckyWheelFloatingButton({
     >
       {/* Compact quick-notice card next to floating icon when spins are available */}
       {hasSpins && !calloutDismissed && (
-        <div className="pointer-events-auto hidden sm:flex items-center gap-2.5 pl-3.5 pr-2 py-2.5 rounded-2xl bg-[#07111F]/95 border border-amber-400/45 shadow-[0_12px_30px_rgba(7,17,31,0.55)] backdrop-blur-md text-white">
+        <div
+          className={`pointer-events-auto hidden sm:flex items-center gap-2.5 pl-3.5 pr-2 py-2.5 rounded-2xl bg-[#07111F]/95 border border-amber-400/45 shadow-[0_12px_30px_rgba(7,17,31,0.55)] backdrop-blur-md text-white ${
+            showDailyShimmer ? 'lucky-wheel-shimmer-card' : ''
+          }`}
+        >
           <button
             type="button"
             onClick={onOpenWheel}
-            className="text-left cursor-pointer group"
+            className="relative z-10 text-left cursor-pointer group"
           >
             <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-300 leading-none">
               <Sparkles className="w-3.5 h-3.5 shrink-0" />
@@ -1210,7 +1225,7 @@ export function LuckyWheelFloatingButton({
             onClick={() => setCalloutDismissed(true)}
             aria-label="Thu gọn thẻ thông báo vòng quay"
             title="Thu gọn (giữ nút tròn)"
-            className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
+            className="relative z-10 p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800/80 transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1266,6 +1281,42 @@ export function LuckyWheelFloatingButton({
           <circle cx="32" cy="32" r="8.5" fill="#07111F" stroke="#FDE68A" strokeWidth="2" />
           <circle cx="32" cy="32" r="3" fill="#FF6B00" />
         </svg>
+
+        {/* Clipped diagonal CSS shimmer sheen over wheel face when daily free spin is unspun */}
+        {showDailyShimmer && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 rounded-full overflow-hidden z-[15]"
+          >
+            <span className="lucky-wheel-shimmer-band" />
+          </span>
+        )}
+
+        {/* Delicate twinkling golden star gleams around the FAB rim when daily spin is waiting */}
+        {showDailyShimmer && (
+          <>
+            <svg
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+              className="pointer-events-none absolute -top-1 -left-1 z-30 w-3.5 h-3.5 text-amber-200 drop-shadow-[0_0_5px_rgba(253,230,138,0.95)] lucky-wheel-sparkle-star"
+            >
+              <path
+                d="M8 0.5 L9.8 6.2 L15.5 8 L9.8 9.8 L8 15.5 L6.2 9.8 L0.5 8 L6.2 6.2 Z"
+                fill="currentColor"
+              />
+            </svg>
+            <svg
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-0.5 -right-0.5 z-30 w-3 h-3 text-amber-300 drop-shadow-[0_0_4px_rgba(251,191,36,0.9)] lucky-wheel-sparkle-star-delay"
+            >
+              <path
+                d="M8 0.5 L9.8 6.2 L15.5 8 L9.8 9.8 L8 15.5 L6.2 9.8 L0.5 8 L6.2 6.2 Z"
+                fill="currentColor"
+              />
+            </svg>
+          </>
+        )}
 
         {/* Fixed miniature gold top pointer */}
         <svg

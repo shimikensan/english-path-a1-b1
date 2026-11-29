@@ -487,9 +487,9 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
       />
 
       {/* Top Gem Vault Header */}
-      <section className="rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-slate-700/80 p-5 sm:p-7 text-white">
+      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-slate-700/80 p-5 sm:p-7 text-white">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-2xl">
+          <div className="space-y-2 max-w-2xl min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#FF8524]">
               <Sparkles className="w-4 h-4 shrink-0" />
               <span>Hangar Phi công & Phi đội Máy bay 3D</span>
@@ -514,8 +514,8 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
             </p>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-            <div className="rounded-xl bg-slate-900/80 border border-sky-500/35 px-5 py-3.5 min-w-[210px]">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto min-w-0 shrink-0">
+            <div className="w-full sm:w-auto sm:min-w-[210px] rounded-xl bg-slate-900/80 border border-sky-500/35 px-4 sm:px-5 py-3.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
                 Ngọc hiện có
               </div>
@@ -532,31 +532,35 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
               </div>
             </div>
 
-            <div className="flex sm:flex-col gap-2">
+            <div className="flex flex-col gap-2 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setLuckyWheelOpen(true)}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#FF6B00] hover:from-amber-400 hover:to-[#FF7E1F] text-white text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#FF6B00] hover:from-amber-400 hover:to-[#FF7E1F] text-white text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                  wheelAvailability.hasDailyFreeSpin ? 'lucky-wheel-shimmer' : ''
+                }`}
               >
-                <Sparkles className="w-4 h-4" />
-                {wheelAvailability.totalAvailableSpins > 0
-                  ? `Vòng quay Ngọc (${wheelAvailability.totalAvailableSpins} lượt)`
-                  : 'Vòng quay may mắn'}
+                <Sparkles className="relative z-10 w-4 h-4 shrink-0" />
+                <span className="relative z-10">
+                  {wheelAvailability.totalAvailableSpins > 0
+                    ? `Vòng quay Ngọc (${wheelAvailability.totalAvailableSpins} lượt)`
+                    : 'Vòng quay may mắn'}
+                </span>
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('roadmap')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#FF6B00]/50 bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 text-[#FF9A3C] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-[#FF6B00]/50 bg-[#FF6B00]/15 hover:bg-[#FF6B00]/25 text-[#FF9A3C] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
               >
-                <GraduationCap className="w-4 h-4" />
+                <GraduationCap className="w-4 h-4 shrink-0" />
                 Học bài kiếm Ngọc
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('games')}
-                className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-600 bg-slate-800/70 hover:bg-slate-800 text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-600 bg-slate-800/70 hover:bg-slate-800 text-slate-100 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Gamepad2 className="w-4 h-4 text-amber-400" />
+                <Gamepad2 className="w-4 h-4 text-amber-400 shrink-0" />
                 Chơi Game (+2 Ngọc/từ)
               </button>
             </div>
