@@ -202,6 +202,7 @@ export const LUCKY_WHEEL_SEGMENTS: LuckyWheelSegment[] = [
 
 export const LUCKY_WHEEL_SEGMENT_COUNT = LUCKY_WHEEL_SEGMENTS.length; // 10
 export const LUCKY_WHEEL_SLICE_DEG = 360 / LUCKY_WHEEL_SEGMENT_COUNT; // 36°
+export const LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS = 300;
 
 export function pickWeightedWheelSegment(): { segment: LuckyWheelSegment; index: number } {
   const totalWeight = LUCKY_WHEEL_SEGMENTS.reduce((sum, s) => sum + s.weight, 0);

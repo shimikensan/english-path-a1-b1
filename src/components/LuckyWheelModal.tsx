@@ -17,6 +17,7 @@ import { useApp } from '../context/AppContext';
 import {
   getLuckyWheelAvailability,
   getTimeUntilNextDaySpinVi,
+  LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS,
   LUCKY_WHEEL_SEGMENTS,
   LUCKY_WHEEL_SLICE_DEG,
   pickWeightedWheelSegment,
@@ -122,6 +123,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     gemBreakdown,
     consumeLuckyWheelTurn,
     grantLuckyWheelReward,
+    buyLuckyWheelSpinWithGems,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
 
@@ -135,6 +137,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
   const [landedSegment, setLandedSegment] = useState<LuckyWheelSegment | null>(null);
   const [sparks, setSparks] = useState<SparkParticle[]>([]);
   const [sparkKey, setSparkKey] = useState<number>(0);
+  const [exchangingSpin, setExchangingSpin] = useState<boolean>(false);
 
   const rotationRef = useRef<number>(0);
   const rafRef = useRef<number | null>(null);
@@ -347,10 +350,28 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     rafRef.current = requestAnimationFrame(step);
   }, [availability.totalAvailableSpins, consumeLuckyWheelTurn, finishSpin]);
 
+  const handleBuySpinWithGems = useCallback(async () => {
+    if (phaseRef.current === 'SPINNING' || exchangingSpin) return;
+    unlockCockpitAudio();
+    prepareLuckyWheelSoundLib();
+    setExchangingSpin(true);
+    try {
+      const ok = await buyLuckyWheelSpinWithGems();
+      if (ok) {
+        playLuckyWheelExtraSpinBell();
+      }
+    } finally {
+      setExchangingSpin(false);
+    }
+  }, [exchangingSpin, buyLuckyWheelSpinWithGems]);
+
   if (!open) return null;
 
   const isSpinning = phase === 'SPINNING';
   const canSpin = !isSpinning && availability.totalAvailableSpins > 0;
+  const isOutOfSpins = !isSpinning && availability.totalAvailableSpins === 0;
+  const canAffordExtraSpin = gemBreakdown.availableGems >= LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS;
+  const missingGemsForSpin = Math.max(0, LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS - gemBreakdown.availableGems);
   const history = hangarState.luckyWheel?.recentHistory ?? [];
 
   const screenShakeClass = isSpinning
@@ -699,68 +720,118 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                 </g>
               </svg>
 
-              {/* Center Interactive Spin Hub Button */}
+              {/* Center Interactive Spin / Exchange Hub Button */}
               <button
                 type="button"
-                disabled={!canSpin}
-                onClick={handleSpin}
-                aria-label="Quay vòng quay may mắn ngay"
+                disabled={
+                  isSpinning ||
+                  exchangingSpin ||
+                  (!canSpin && !canAffordExtraSpin)
+                }
+                onClick={canSpin ? handleSpin : () => void handleBuySpinWithGems()}
+                aria-label={
+                  canSpin
+                    ? 'Quay vòng quay may mắn ngay'
+                    : `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy 1 lượt quay tiếp`
+                }
                 className={`absolute z-20 w-[88px] h-[88px] rounded-full flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
                   canSpin
                     ? 'bg-gradient-to-b from-[#FF8524] to-[#D94E00] border-amber-200 text-white shadow-[0_0_26px_rgba(255,107,0,0.55)] hover:scale-105 active:scale-95 cursor-pointer'
-                    : 'bg-slate-800 border-slate-600 text-slate-400 cursor-not-allowed'
+                    : isOutOfSpins && canAffordExtraSpin
+                      ? 'bg-gradient-to-b from-sky-500 to-indigo-600 border-sky-200 text-white shadow-[0_0_24px_rgba(56,189,248,0.5)] hover:scale-105 active:scale-95 cursor-pointer'
+                      : 'bg-slate-800 border-slate-600 text-slate-400 cursor-not-allowed'
                 }`}
               >
-                <RotateCw className={`w-5 h-5 mb-0.5 ${isSpinning ? 'animate-spin text-amber-300' : ''}`} />
-                <span className="text-xs font-black tracking-wide leading-none">
-                  {isSpinning ? 'ĐANG QUAY' : canSpin ? 'QUAY' : 'HẾT LƯỢT'}
-                </span>
-                {!isSpinning && canSpin && (
-                  <span className="text-[10px] font-bold text-amber-100 mt-0.5">
-                    Còn {availability.totalAvailableSpins}
-                  </span>
+                {isOutOfSpins && canAffordExtraSpin ? (
+                  <>
+                    <Gem className={`w-4 h-4 mb-0.5 text-amber-200 ${exchangingSpin ? 'animate-pulse' : ''}`} />
+                    <span className="text-[11px] font-black tracking-wide leading-none">
+                      {exchangingSpin ? 'ĐANG ĐỔI' : `ĐỔI ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS}`}
+                    </span>
+                    <span className="text-[10px] font-bold text-sky-100 mt-0.5">+1 LƯỢT</span>
+                  </>
+                ) : (
+                  <>
+                    <RotateCw className={`w-5 h-5 mb-0.5 ${isSpinning ? 'animate-spin text-amber-300' : ''}`} />
+                    <span className="text-xs font-black tracking-wide leading-none">
+                      {isSpinning ? 'ĐANG QUAY' : canSpin ? 'QUAY' : 'HẾT LƯỢT'}
+                    </span>
+                    {!isSpinning && canSpin && (
+                      <span className="text-[10px] font-bold text-amber-100 mt-0.5">
+                        Còn {availability.totalAvailableSpins}
+                      </span>
+                    )}
+                    {isOutOfSpins && !canAffordExtraSpin && (
+                      <span className="text-[9px] font-semibold text-slate-400 mt-0.5">
+                        Cần {LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc
+                      </span>
+                    )}
+                  </>
                 )}
               </button>
             </div>
 
             {/* Primary Action Button Under Wheel */}
             <div className="mt-5 w-full max-w-[380px] flex flex-col items-center gap-2">
-              <button
-                type="button"
-                disabled={!canSpin}
-                onClick={handleSpin}
-                className={`w-full inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-center tabular-nums ${
-                  canSpin
-                    ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white shadow-[0_0_24px_rgba(255,107,0,0.38)] cursor-pointer'
-                    : 'bg-slate-800/90 border border-slate-700 text-slate-400 cursor-not-allowed'
-                }`}
-              >
-                {isSpinning ? (
-                  <>
-                    <RotateCw className="w-4 h-4 animate-spin shrink-0" />
-                    <span>Vòng quay đang chạy... chúc bạn may mắn!</span>
-                  </>
-                ) : canSpin ? (
-                  <>
-                    <Sparkles className="w-4 h-4 shrink-0" />
+              {canSpin || isSpinning ? (
+                <button
+                  type="button"
+                  disabled={!canSpin}
+                  onClick={handleSpin}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-center tabular-nums ${
+                    canSpin
+                      ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white shadow-[0_0_24px_rgba(255,107,0,0.38)] cursor-pointer'
+                      : 'bg-slate-800/90 border border-slate-700 text-slate-400 cursor-not-allowed'
+                  }`}
+                >
+                  {isSpinning ? (
+                    <>
+                      <RotateCw className="w-4 h-4 animate-spin shrink-0" />
+                      <span>Vòng quay đang chạy... chúc bạn may mắn!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        {availability.hasDailyFreeSpin
+                          ? `Quay miễn phí hôm nay (${availability.totalAvailableSpins} lượt)`
+                          : `Quay tiếp lượt thưởng (${availability.totalAvailableSpins} lượt)`}
+                      </span>
+                    </>
+                  )}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    disabled={!canAffordExtraSpin || exchangingSpin}
+                    onClick={() => void handleBuySpinWithGems()}
+                    className={`w-full inline-flex items-center justify-center gap-2 px-4 sm:px-6 py-3.5 rounded-xl text-xs sm:text-sm font-extrabold transition-all text-center tabular-nums ${
+                      canAffordExtraSpin
+                        ? 'bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 hover:from-sky-400 hover:via-blue-500 hover:to-indigo-500 text-white shadow-[0_0_24px_rgba(56,189,248,0.35)] cursor-pointer'
+                        : 'bg-slate-800/90 border border-slate-700 text-slate-400 cursor-not-allowed'
+                    }`}
+                  >
+                    <Gem className={`w-4 h-4 shrink-0 ${canAffordExtraSpin ? 'text-amber-300' : 'text-slate-500'}`} />
                     <span>
-                      {availability.hasDailyFreeSpin
-                        ? `Quay miễn phí hôm nay (${availability.totalAvailableSpins} lượt)`
-                        : `Quay tiếp lượt thưởng (${availability.totalAvailableSpins} lượt)`}
+                      {exchangingSpin
+                        ? 'Đang đổi 300 Ngọc...'
+                        : canAffordExtraSpin
+                          ? `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc lấy +1 lượt quay tiếp`
+                          : `Cần ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc để đổi lượt (thiếu ${missingGemsForSpin.toLocaleString('vi-VN')} Ngọc)`}
                     </span>
-                  </>
-                ) : (
-                  <>
-                    <Clock className="w-4 h-4 shrink-0" />
-                    <span>Hết lượt hôm nay · Quay lại sau {timeUntilTomorrow}</span>
-                  </>
-                )}
-              </button>
+                  </button>
+                  <div className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-400 tabular-nums">
+                    <Clock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                    <span>Hoặc nhận lượt miễn phí mới sau {timeUntilTomorrow}</span>
+                  </div>
+                </>
+              )}
 
               <p className="text-[11px] text-slate-400 text-center">
-                Mỗi ngày vào học bạn nhận <strong className="text-slate-200">1 lượt quay miễn phí</strong>.
-                Trúng ô <strong className="text-emerald-400">+2 lượt</strong> hoặc{' '}
-                <strong className="text-orange-400">+3 lượt</strong> được quay tiếp ngay lập tức!
+                Mỗi ngày vào học nhận <strong className="text-slate-200">1 lượt miễn phí</strong>. Hết lượt có thể{' '}
+                <strong className="text-sky-300">đổi {LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy +1 lượt</strong>{' '}
+                hoặc trúng ô <strong className="text-emerald-400">+2 / +3 lượt</strong> để quay tiếp ngay!
               </p>
             </div>
           </div>
@@ -863,7 +934,9 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                     ? 'Kim chỉ đang lướt qua 10 ô phần thưởng. Phần thưởng Ngọc sẽ cộng trực tiếp vào kho Hangar 3D ngay khi vòng quay dừng.'
                     : availability.totalAvailableSpins > 0
                       ? 'Nhấn nút QUAY ở tâm vòng quay để thử vận may nhận từ 100 đến 1.000 Ngọc kiến thức hoặc thêm 2–3 lượt quay miễn phí.'
-                      : `Quay lại học vào ngày mai (sau ${timeUntilTomorrow}) để mở khóa lượt quay miễn phí mới nhé!`}
+                      : canAffordExtraSpin
+                        ? `Bạn có thể đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy ngay +1 lượt quay tiếp, hoặc quay lại vào ngày mai (sau ${timeUntilTomorrow}) để nhận lượt miễn phí mới!`
+                        : `Học thêm bài để tích đủ ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc đổi lượt quay tiếp, hoặc quay lại ngày mai (sau ${timeUntilTomorrow}) để nhận lượt miễn phí mới!`}
                 </p>
               </div>
             )}
@@ -1073,13 +1146,14 @@ interface DailyLuckyWheelBannerProps {
  * Displays real-time daily/extra spin availability and opens the full interactive wheel on click.
  */
 export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProps) {
-  const { hangarState } = useApp();
+  const { hangarState, gemBreakdown } = useApp();
   const availability = useMemo(
     () => getLuckyWheelAvailability(hangarState.luckyWheel),
     [hangarState.luckyWheel]
   );
   const timeUntilTomorrow = useMemo(() => getTimeUntilNextDaySpinVi(), [availability.todayKey]);
   const hasSpins = availability.totalAvailableSpins > 0;
+  const canExchangeWithGems = gemBreakdown.availableGems >= LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS;
 
   return (
     <section
@@ -1143,7 +1217,7 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
                 ? availability.hasDailyFreeSpin
                   ? `Bạn đang có ${availability.totalAvailableSpins} lượt quay may mắn hôm nay!`
                   : `Bạn còn ${availability.totalAvailableSpins} lượt quay thưởng đang chờ!`
-                : 'Bạn đã hoàn thành lượt quay may mắn hôm nay'}
+                : 'Bạn đã hoàn thành lượt quay miễn phí hôm nay'}
             </h3>
 
             <p
@@ -1153,7 +1227,7 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
             >
               {hasSpins
                 ? 'Mỗi ngày vào học được quay miễn phí 1 lần để nhận từ 100 đến 1.000 Ngọc kiến thức mua trang bị & máy bay 3D.'
-                : `Lượt quay miễn phí tiếp theo sẽ mở sau ${timeUntilTomorrow}. Tổng Ngọc đã quay: ${(hangarState.luckyWheel?.totalGemsWon ?? 0).toLocaleString('vi-VN')} Ngọc.`}
+                : `Lượt miễn phí mới mở sau ${timeUntilTomorrow} — hoặc đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy +1 lượt quay tiếp ngay! Tổng Ngọc đã quay: ${(hangarState.luckyWheel?.totalGemsWon ?? 0).toLocaleString('vi-VN')} Ngọc.`}
             </p>
           </div>
         </div>
@@ -1165,14 +1239,18 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
             className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer tabular-nums ${
               hasSpins
                 ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white shadow-[0_0_22px_rgba(255,107,0,0.4)]'
-                : 'border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100'
+                : canExchangeWithGems
+                  ? 'border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300'
+                  : 'border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100'
             } ${availability.hasDailyFreeSpin ? 'lucky-wheel-shimmer' : ''}`}
           >
             <Sparkles className="relative z-10 w-4 h-4 shrink-0" />
             <span className="relative z-10">
               {hasSpins
                 ? `Quay ngay (${availability.totalAvailableSpins} lượt)`
-                : 'Xem Vòng Quay May Mắn'}
+                : canExchangeWithGems
+                  ? `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc quay tiếp`
+                  : 'Xem Vòng Quay May Mắn'}
             </span>
           </button>
         </div>

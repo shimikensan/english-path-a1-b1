@@ -17,6 +17,7 @@ import { ALL_DEFAULT_LESSONS, DEFAULT_LEVELS, DEFAULT_READING_PASSAGES } from '.
 import { computeEarnedLevelBadgeIds } from '../data/levelBadges';
 import {
   getLuckyWheelAvailability,
+  LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS,
   type LuckyWheelSegment,
 } from '../data/luckyWheel';
 import {
@@ -220,6 +221,7 @@ interface AppContextValue {
   awardBonusGems: (amount: number, reason?: string) => void;
   consumeLuckyWheelTurn: () => boolean;
   grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
+  buyLuckyWheelSpinWithGems: () => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -1514,6 +1516,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, persistHangar, triggerGemFlight, addToast]
   );
 
+  const buyLuckyWheelSpinWithGems = useCallback(async (): Promise<boolean> => {
+    const uid = profile?.uid || firebaseUser?.uid;
+    if (!uid) return false;
+    const current = hangarStateRef.current;
+    const lw = normalizeLuckyWheelState(current.luckyWheel);
+    const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
+
+    if (liveAvailableGems < LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS) {
+      const shortage = LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS - liveAvailableGems;
+      addToast(
+        'info',
+        `Bạn cần thêm ${shortage.toLocaleString('vi-VN')} Ngọc để đổi 1 lượt quay tiếp (cần ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc).`
+      );
+      return false;
+    }
+
+    if (lw.extraSpins >= 50) {
+      addToast('info', 'Bạn đã tích tối đa 50 lượt quay thưởng. Hãy quay bớt trước khi đổi thêm!');
+      return false;
+    }
+
+    const next: PilotHangarState = {
+      ...current,
+      spentGems: Math.min(1000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
+      luckyWheel: {
+        ...lw,
+        extraSpins: Math.min(50, lw.extraSpins + 1),
+      },
+    };
+    hangarStateRef.current = next;
+    await persistHangar(uid, next);
+    addToast(
+      'success',
+      `Đã đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc lấy +1 lượt quay may mắn!`
+    );
+    return true;
+  }, [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, addToast]);
+
   const saveQuizAttempt = useCallback(
     async (params: {
       lesson: LessonDoc;
@@ -1736,6 +1776,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         awardBonusGems,
         consumeLuckyWheelTurn,
         grantLuckyWheelReward,
+        buyLuckyWheelSpinWithGems,
       }}
     >
       {children}
