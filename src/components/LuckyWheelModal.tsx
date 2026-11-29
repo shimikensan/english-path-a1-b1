@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Clock,
   Flame,
@@ -170,16 +171,21 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     return () => window.clearInterval(interval);
   }, [open, phase, spinStage]);
 
-  // Escape key closes modal only when not spinning
+  // Lock background page scroll & allow Escape key to close modal when not spinning
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && phaseRef.current !== 'SPINNING') {
         onClose();
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [open, onClose]);
 
   // Safety net: if component unmounts unexpectedly mid-spin, commit pending reward & stop audio
@@ -359,9 +365,9 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
         ? 'lw-shake-gem-impact'
         : '';
 
-  return (
+  const modalContent = (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/80 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-[90] flex items-center justify-center p-2.5 sm:p-5 bg-slate-950/80 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
       aria-labelledby="lucky-wheel-modal-title"
@@ -370,7 +376,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
       }}
     >
       <div
-        className={`relative w-full max-w-5xl my-auto rounded-2xl border bg-[#07111F] text-white shadow-2xl overflow-hidden transition-colors duration-300 ${
+        className={`relative w-full max-w-5xl max-h-[calc(100dvh-1.25rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-2xl border bg-[#07111F] text-white shadow-2xl overflow-hidden transition-colors duration-300 ${
           impactShake === 'jackpot'
             ? 'border-amber-400/90 shadow-[0_0_55px_rgba(245,158,11,0.45)]'
             : impactShake === 'gem'
@@ -391,20 +397,20 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
           className="pointer-events-none absolute -bottom-28 -right-20 w-80 h-80 rounded-full bg-sky-500/15 blur-3xl"
         />
 
-        {/* Modal Top Header */}
-        <div className="relative z-10 flex items-center justify-between gap-4 px-5 sm:px-7 py-4 border-b border-slate-800/90 bg-slate-950/40">
+        {/* Pinned Modal Top Header (never covered or scrolled out of view) */}
+        <div className="relative z-20 shrink-0 flex items-center justify-between gap-3 sm:gap-4 px-4 sm:px-7 py-3.5 sm:py-4 border-b border-slate-800/90 bg-[#07111F]/95 backdrop-blur-sm">
           <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#FF8524]">
-              <Sparkles className="w-4 h-4 shrink-0" />
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-semibold text-[#FF8524]">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
               <span>Quà đăng nhập học mỗi ngày</span>
-              <span className="text-slate-600" aria-hidden="true">
+              <span className="text-slate-600 hidden sm:inline" aria-hidden="true">
                 ·
               </span>
-              <span className="text-sky-300">10 mức phần thưởng · Tối đa 1.000 Ngọc</span>
+              <span className="text-sky-300 hidden sm:inline">10 mức phần thưởng · Tối đa 1.000 Ngọc</span>
             </div>
             <h2
               id="lucky-wheel-modal-title"
-              className="text-lg sm:text-xl font-extrabold tracking-tight text-white mt-0.5 truncate"
+              className="text-base sm:text-xl font-extrabold tracking-tight text-white mt-0.5 truncate"
             >
               Vòng Quay May Mắn Phi Công
             </h2>
@@ -415,7 +421,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               type="button"
               onClick={toggleAudio}
               title={audioEnabled ? 'Tắt âm thanh vòng quay' : 'Bật âm thanh vòng quay'}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 bg-slate-900/70 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-700 bg-slate-900/80 hover:bg-slate-800 text-xs font-semibold text-slate-200 transition-colors cursor-pointer whitespace-nowrap"
             >
               {audioEnabled ? (
                 <Volume2 className="w-4 h-4 text-sky-400" />
@@ -429,15 +435,18 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               disabled={isSpinning}
               onClick={onClose}
               aria-label="Đóng vòng quay may mắn"
-              className="p-2 rounded-xl border border-slate-700 bg-slate-900/70 hover:bg-slate-800 text-slate-300 hover:text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+              title="Đóng cửa sổ (Esc)"
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-xl border border-slate-600 bg-slate-800/90 hover:bg-rose-600 hover:border-rose-500 text-xs font-bold text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline">Đóng</span>
             </button>
           </div>
         </div>
 
-        {/* Main 2-Column Content */}
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 p-5 sm:p-7 items-center">
+        {/* Scrollable Main 2-Column Content */}
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto overscroll-contain">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 p-4 sm:p-7 items-center">
           {/* Left Column: Interactive 10-Segment Wheel Stage */}
           <div className="lg:col-span-7 flex flex-col items-center">
             <div className="relative w-full max-w-[390px] sm:max-w-[420px] aspect-square flex items-center justify-center select-none">
@@ -933,6 +942,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               )}
             </div>
           </div>
+          </div>
         </div>
       </div>
 
@@ -1050,6 +1060,8 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
       `}</style>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalContent, document.body) : modalContent;
 }
 
 interface DailyLuckyWheelBannerProps {
@@ -1195,7 +1207,7 @@ export function LuckyWheelFloatingButton({
 
   if (hidden) return null;
 
-  return (
+  const floatingDock = (
     <div
       className="fixed bottom-5 right-4 sm:bottom-7 sm:right-7 z-40 flex items-end gap-2.5 pointer-events-none"
       aria-label="Truy cập nhanh Vòng quay May mắn"
@@ -1367,5 +1379,7 @@ export function LuckyWheelFloatingButton({
       `}</style>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(floatingDock, document.body) : floatingDock;
 }
 
