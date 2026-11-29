@@ -246,6 +246,178 @@ export function AuthPage() {
 
         {/* Right Form Card */}
         <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
+          {/* Pilot Aviation Wings & Horizon Compass Emblem */}
+          <div className="flex flex-col items-center text-center mb-6 sm:mb-7 select-none">
+            <div className="relative w-full max-w-[260px] flex items-center justify-center">
+              <svg
+                viewBox="0 0 280 112"
+                fill="none"
+                xmlns="http://www.w3.org/2000/svg"
+                className="w-60 sm:w-64 h-auto drop-shadow-[0_6px_18px_rgba(255,107,0,0.16)]"
+                role="img"
+                aria-label="Huy hiệu Đôi cánh Phi công Cậu bé Pilot"
+              >
+                <defs>
+                  <linearGradient id="pilotWingGradL" x1="18" y1="42" x2="112" y2="66" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#FDE047" />
+                    <stop offset="45%" stopColor="#FF8524" />
+                    <stop offset="100%" stopColor="#D94E00" />
+                  </linearGradient>
+                  <linearGradient id="pilotWingGradR" x1="262" y1="42" x2="168" y2="66" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#FDE047" />
+                    <stop offset="45%" stopColor="#FF8524" />
+                    <stop offset="100%" stopColor="#D94E00" />
+                  </linearGradient>
+                  <linearGradient id="pilotCrestBg" x1="140" y1="18" x2="140" y2="94" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#16325C" />
+                    <stop offset="100%" stopColor="#091528" />
+                  </linearGradient>
+                  <linearGradient id="pilotCrestRing" x1="108" y1="22" x2="172" y2="90" gradientUnits="userSpaceOnUse">
+                    <stop offset="0%" stopColor="#FDE047" />
+                    <stop offset="50%" stopColor="#FF6B00" />
+                    <stop offset="100%" stopColor="#38BDF8" />
+                  </linearGradient>
+                  <radialGradient id="pilotSkyGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stopColor="#FF6B00" stopOpacity="0.22" />
+                    <stop offset="65%" stopColor="#38BDF8" stopOpacity="0.08" />
+                    <stop offset="100%" stopColor="#38BDF8" stopOpacity="0" />
+                  </radialGradient>
+                </defs>
+
+                {/* Subtle atmospheric radial glow behind crest */}
+                <circle cx="140" cy="56" r="52" fill="url(#pilotSkyGlow)" />
+
+                {/* Outer dashed radar / compass arc */}
+                <circle
+                  cx="140"
+                  cy="56"
+                  r="46"
+                  className="stroke-slate-300 dark:stroke-slate-700"
+                  strokeWidth="1"
+                  strokeDasharray="3 5"
+                />
+                {/* Cardinal compass ticks */}
+                <path
+                  d="M140 5V11M140 101V107M89 56H95M185 56H191"
+                  className="stroke-slate-400 dark:stroke-slate-500"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                />
+
+                {/* Left Swept Pilot Wing (3 aerodynamic feathers) */}
+                <path
+                  d="M103 45L20 34C23 41 31 46 43 48L101 53Z"
+                  fill="url(#pilotWingGradL)"
+                />
+                <path
+                  d="M101 56L34 52C38 58 46 62 58 63L103 64Z"
+                  fill="url(#pilotWingGradL)"
+                  fillOpacity="0.88"
+                />
+                <path
+                  d="M104 67L52 67C57 72 65 75 76 75L108 73Z"
+                  fill="url(#pilotWingGradL)"
+                  fillOpacity="0.72"
+                />
+                {/* Left wing sky-accent highlight */}
+                <path
+                  d="M27 37L98 46.5"
+                  stroke="#FFF7ED"
+                  strokeOpacity="0.55"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+
+                {/* Right Swept Pilot Wing (3 aerodynamic feathers) */}
+                <path
+                  d="M177 45L260 34C257 41 249 46 237 48L179 53Z"
+                  fill="url(#pilotWingGradR)"
+                />
+                <path
+                  d="M179 56L246 52C242 58 234 62 222 63L177 64Z"
+                  fill="url(#pilotWingGradR)"
+                  fillOpacity="0.88"
+                />
+                <path
+                  d="M176 67L228 67C223 72 215 75 204 75L172 73Z"
+                  fill="url(#pilotWingGradR)"
+                  fillOpacity="0.72"
+                />
+                {/* Right wing sky-accent highlight */}
+                <path
+                  d="M253 37L182 46.5"
+                  stroke="#FFF7ED"
+                  strokeOpacity="0.55"
+                  strokeWidth="1.2"
+                  strokeLinecap="round"
+                />
+
+                {/* Center Cockpit Medallion */}
+                <circle
+                  cx="140"
+                  cy="56"
+                  r="35"
+                  fill="url(#pilotCrestBg)"
+                  stroke="url(#pilotCrestRing)"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx="140"
+                  cy="56"
+                  r="29"
+                  stroke="#38BDF8"
+                  strokeOpacity="0.32"
+                  strokeWidth="1"
+                />
+
+                {/* Horizon attitude indicator lines inside medallion */}
+                <path
+                  d="M116 58H126M154 58H164"
+                  stroke="#38BDF8"
+                  strokeOpacity="0.6"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+                <path
+                  d="M120 71C127 66 153 66 160 71"
+                  stroke="#FF8524"
+                  strokeOpacity="0.55"
+                  strokeWidth="1.4"
+                  strokeLinecap="round"
+                />
+
+                {/* Crisp Climbing Airplane Silhouette */}
+                <g transform="translate(140 53) rotate(-18)">
+                  <path
+                    d="M0 -17C1.9 -17 3.2 -14.2 3.2 -9.5V-3.2L16.5 4.4V8L3.2 4.1V11.2L7.4 14.3V16.8L0 14.8L-7.4 16.8V14.3L-3.2 11.2V4.1L-16.5 8V4.4L-3.2 -3.2V-9.5C-3.2 -14.2 -1.9 -17 0 -17Z"
+                    fill="#FFFFFF"
+                  />
+                  <path
+                    d="M0 -14.5C0.9 -14.5 1.5 -12.6 1.5 -9.5V12.5L0 12L-1.5 12.5V-9.5C-1.5 -12.6 -0.9 -14.5 0 -14.5Z"
+                    fill="#FF8524"
+                    fillOpacity="0.35"
+                  />
+                </g>
+
+                {/* Top Pilot Captain Star */}
+                <path
+                  d="M140 13.5L141.6 17L145.4 17.5L142.6 20.1L143.3 23.9L140 22.1L136.7 23.9L137.4 20.1L134.6 17.5L138.4 17L140 13.5Z"
+                  fill="#FDE047"
+                />
+              </svg>
+            </div>
+            <p className="mt-1.5 text-sm font-bold tracking-tight text-slate-900 dark:text-white">
+              Buồng lái Phi công Anh ngữ
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <span>CEFR A1–C1</span>
+              <span aria-hidden="true" className="mx-1.5">·</span>
+              <span>Chuyên ngành</span>
+              <span aria-hidden="true" className="mx-1.5">·</span>
+              <span>Cậu bé Pilot</span>
+            </p>
+          </div>
+
           {/* Segmented Mode Switch */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 rounded-xl mb-6">
             <button

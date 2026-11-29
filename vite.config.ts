@@ -21,10 +21,10 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
-          name: 'Học tiếng Anh cùng Cậu bé Pilot',
-          short_name: 'Pilot Eng',
+          name: 'Học tiếng anh cùng Cậu bé Pilot',
+          short_name: 'Cậu bé Pilot',
           description:
-            'Nền tảng học tiếng Anh chuẩn CEFR A1–C1 & Chuyên ngành phong cách phi công, hỗ trợ lưu cache ngoại tuyến để xem lại từ vựng đã học.',
+            'Học tiếng anh cùng Cậu bé Pilot — Nền tảng học tiếng Anh phong cách phi công, hỗ trợ lưu cache ngoại tuyến để xem lại từ vựng đã học.',
           theme_color: '#0B192E',
           background_color: '#07111F',
           display: 'standalone',

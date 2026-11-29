@@ -1,7 +1,7 @@
 import type { LevelDoc } from '../types';
 
 export const APP_BRAND = {
-  fullName: 'Học tiếng Anh cùng Cậu bé Pilot',
+  fullName: 'Học tiếng anh cùng Cậu bé Pilot',
   shortName: 'Cậu bé Pilot',
   tagline: 'Đường bay tiếng Anh CEFR A1–C1 & Chuyên ngành',
   copyright: 'VanBien@copyright',
