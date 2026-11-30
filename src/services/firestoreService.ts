@@ -92,6 +92,7 @@ import type {
   UserVocabularyDoc,
   VocabularyItem,
 } from '../types';
+import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { calculateUpdatedStreak, sanitizeId, toTimestampMillis, truncate } from '../utils/helpers';
 
 // --- Lightweight Local TTL Cache (cuts repeat Firestore read units on reloads) ---
@@ -261,6 +262,7 @@ export async function updateUserProfileData(
     currentLevel?: LearnerCEFRLevel;
     dailyGoalMinutes?: number;
     reminderEnabled?: boolean;
+    avatarUrl?: string;
   }
 ): Promise<void> {
   const path = `users/${uid}`;
@@ -279,6 +281,9 @@ export async function updateUserProfileData(
   }
   if (updates.reminderEnabled !== undefined) {
     payload.reminderEnabled = Boolean(updates.reminderEnabled);
+  }
+  if (updates.avatarUrl !== undefined) {
+    payload.avatarUrl = sanitizeAvatarUrl(updates.avatarUrl);
   }
 
   try {
@@ -1158,6 +1163,7 @@ export async function syncUserLeaderboardEntry(entry: {
   firstLoginAt?: Timestamp | Date;
   pilotEquipped?: LeaderboardPilotEquipped;
   earnedBadges?: LevelBadgeId[];
+  avatarUrl?: string;
   isPublic?: boolean;
 }): Promise<{ weeklyGems: number; weeklyGemsWeekKey: string; weeklyGemsBaseline: number } | void> {
   const path = `leaderboard/${entry.uid}`;
@@ -1222,6 +1228,9 @@ export async function syncUserLeaderboardEntry(entry: {
   }
   if (safeEarnedBadges !== undefined) {
     baseMutableFields.earnedBadges = safeEarnedBadges;
+  }
+  if (entry.avatarUrl !== undefined) {
+    baseMutableFields.avatarUrl = sanitizeAvatarUrl(entry.avatarUrl);
   }
 
   try {
@@ -1580,6 +1589,10 @@ export async function adminSyncAllUsersLeaderboard(
       }
       if (syncedPilotEquipped) {
         payload.pilotEquipped = syncedPilotEquipped;
+      }
+      const syncedAvatar = sanitizeAvatarUrl(user.avatarUrl ?? existingEntry?.avatarUrl);
+      if (syncedAvatar || user.avatarUrl === '') {
+        payload.avatarUrl = syncedAvatar;
       }
       return payload;
     };

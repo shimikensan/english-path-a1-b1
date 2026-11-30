@@ -56,6 +56,18 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/revoked_users/$(request.auth.uid));
     }
 
+    function isValidAvatarUrl(val) {
+      return val is string
+        && (
+          val == ''
+          || (
+            val.size() >= 30
+            && val.size() <= 80000
+            && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
+          )
+        );
+    }
+
     // --- Entity Validation Blueprints (Anti-Update-Gap) ---
     function isValidUserProfile(data) {
       return data.keys().hasAll([
@@ -65,7 +77,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'uid', 'fullName', 'email', 'currentLevel', 'streakDays',
           'lastStudyDate', 'dailyGoalMinutes', 'reminderEnabled', 'createdAt', 'lastLogin',
-          'totalAccessSeconds'
+          'totalAccessSeconds', 'avatarUrl'
         ])
         && isValidId(data.uid)
         && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
@@ -77,7 +89,8 @@ service cloud.firestore {
         && data.reminderEnabled is bool
         && data.createdAt is timestamp
         && data.lastLogin is timestamp
-        && (!('totalAccessSeconds' in data) || (data.totalAccessSeconds is number && data.totalAccessSeconds >= 0 && data.totalAccessSeconds <= 315360000));
+        && (!('totalAccessSeconds' in data) || (data.totalAccessSeconds is number && data.totalAccessSeconds >= 0 && data.totalAccessSeconds <= 315360000))
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl));
     }
 
     function isValidAdminRecord(data) {
@@ -232,7 +245,7 @@ service cloud.firestore {
           'uid', 'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
           'completionPercent', 'learnedVocabCount', 'averageQuizScore', 'streakDays',
           'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
-          'totalAccessSeconds', 'firstLoginAt', 'pilotEquipped', 'earnedBadges', 'isPublic', 'updatedAt'
+          'totalAccessSeconds', 'firstLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
@@ -274,6 +287,7 @@ service cloud.firestore {
             'level_c1_commander'
           ])
         ))
+        && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl))
         && data.isPublic is bool
         && data.updatedAt is timestamp;
     }
@@ -841,6 +855,92 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isDirectConversationParticipant(conversationId) {
+      return isSignedIn()
+        && isValidId(conversationId)
+        && exists(/databases/$(database)/documents/direct_conversations/$(conversationId))
+        && request.auth.uid in get(/databases/$(database)/documents/direct_conversations/$(conversationId)).data.participantUids;
+    }
+
+    function isValidDirectConversation(data) {
+      return data.keys().hasAll([
+          'conversationId', 'participantUids', 'participantNames', 'participantAvatars',
+          'participantLevels', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
+          'lastReadAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'conversationId', 'participantUids', 'participantNames', 'participantAvatars',
+          'participantLevels', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
+          'lastReadAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.conversationId)
+        && data.participantUids is list
+        && data.participantUids.size() == 2
+        && isValidId(data.participantUids[0])
+        && isValidId(data.participantUids[1])
+        && data.participantUids[0] != data.participantUids[1]
+        && data.participantNames is map
+        && data.participantNames.size() == 2
+        && data.participantNames.keys().hasAll(data.participantUids)
+        && data.participantNames.keys().hasOnly(data.participantUids)
+        && data.participantNames[data.participantUids[0]] is string
+        && data.participantNames[data.participantUids[0]].size() >= 1
+        && data.participantNames[data.participantUids[0]].size() <= 100
+        && data.participantNames[data.participantUids[1]] is string
+        && data.participantNames[data.participantUids[1]].size() >= 1
+        && data.participantNames[data.participantUids[1]].size() <= 100
+        && data.participantAvatars is map
+        && data.participantAvatars.size() == 2
+        && data.participantAvatars.keys().hasAll(data.participantUids)
+        && data.participantAvatars.keys().hasOnly(data.participantUids)
+        && isValidAvatarUrl(data.participantAvatars[data.participantUids[0]])
+        && isValidAvatarUrl(data.participantAvatars[data.participantUids[1]])
+        && data.participantLevels is map
+        && data.participantLevels.size() == 2
+        && data.participantLevels.keys().hasAll(data.participantUids)
+        && data.participantLevels.keys().hasOnly(data.participantUids)
+        && data.participantLevels[data.participantUids[0]] is string
+        && data.participantLevels[data.participantUids[0]] in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && data.participantLevels[data.participantUids[1]] is string
+        && data.participantLevels[data.participantUids[1]] in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && data.lastMessageText is string && data.lastMessageText.size() <= 300
+        && data.lastMessageSenderUid is string
+        && (data.lastMessageSenderUid == '' || data.lastMessageSenderUid in data.participantUids)
+        && data.lastMessageAtMs is int && data.lastMessageAtMs >= 0
+        && data.lastReadAtMs is map
+        && data.lastReadAtMs.size() == 2
+        && data.lastReadAtMs.keys().hasAll(data.participantUids)
+        && data.lastReadAtMs.keys().hasOnly(data.participantUids)
+        && data.lastReadAtMs[data.participantUids[0]] is int && data.lastReadAtMs[data.participantUids[0]] >= 0
+        && data.lastReadAtMs[data.participantUids[1]] is int && data.lastReadAtMs[data.participantUids[1]] >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectMessage(data) {
+      return data.keys().hasAll([
+          'messageId', 'conversationId', 'participantUids', 'senderUid',
+          'senderName', 'text', 'createdAtMs', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'messageId', 'conversationId', 'participantUids', 'senderUid',
+          'senderName', 'text', 'createdAtMs', 'createdAt'
+        ])
+        && isValidId(data.messageId)
+        && isValidId(data.conversationId)
+        && data.participantUids is list
+        && data.participantUids.size() == 2
+        && isValidId(data.participantUids[0])
+        && isValidId(data.participantUids[1])
+        && data.participantUids[0] != data.participantUids[1]
+        && isValidId(data.senderUid)
+        && data.senderUid in data.participantUids
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp;
+    }
+
     // --- Collection: users (PII Isolated to Owner & Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -865,7 +965,7 @@ service cloud.firestore {
             && incoming().createdAt == existing().createdAt
             && (
               (
-                incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'currentLevel', 'dailyGoalMinutes', 'reminderEnabled', 'lastLogin'])
+                incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'currentLevel', 'dailyGoalMinutes', 'reminderEnabled', 'avatarUrl', 'lastLogin'])
                 && incoming().lastLogin == request.time
               )
               || (
@@ -1111,7 +1211,7 @@ service cloud.firestore {
               'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
               'completionPercent', 'learnedVocabCount', 'averageQuizScore',
               'streakDays', 'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
-              'totalAccessSeconds', 'firstLoginAt', 'pilotEquipped', 'earnedBadges', 'isPublic', 'updatedAt'
+              'totalAccessSeconds', 'firstLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
             ])
           )
           || isAdmin()
@@ -1877,6 +1977,91 @@ service cloud.firestore {
         && isValidPilotMarriage(incoming())
         && incoming().updatedAt == request.time;
       allow delete: if isValidId(marriageId) && isAdmin();
+    }
+
+    // --- Collection: direct_conversations (Private 1-on-1 Direct Messaging) ---
+    match /direct_conversations/{conversationId} {
+      allow get: if isValidId(conversationId) && (
+        isAdmin()
+        || (
+          isSignedIn() && (
+            resource == null
+            || request.auth.uid in existing().participantUids
+          )
+        )
+      );
+      allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(conversationId)
+        && isValidDirectConversation(incoming())
+        && incoming().conversationId == conversationId
+        && request.auth.uid in incoming().participantUids
+        && incoming().lastMessageSenderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(conversationId)
+        && isValidDirectConversation(incoming())
+        && incoming().conversationId == existing().conversationId
+        && incoming().participantUids == existing().participantUids
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Participant sends a new message and updates latest preview + own read cursor
+          || (
+            request.auth.uid in existing().participantUids
+            && incoming().lastMessageSenderUid == request.auth.uid
+            && incoming().lastMessageAtMs >= existing().lastMessageAtMs
+            && incoming().lastReadAtMs.diff(existing().lastReadAtMs).affectedKeys().hasOnly([request.auth.uid])
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'participantNames', 'participantAvatars', 'participantLevels',
+              'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
+              'lastReadAtMs', 'updatedAt'
+            ])
+          )
+          // Action 2: Participant marks conversation read (can only advance own read timestamp)
+          || (
+            request.auth.uid in existing().participantUids
+            && incoming().lastReadAtMs.diff(existing().lastReadAtMs).affectedKeys().hasOnly([request.auth.uid])
+            && incoming().lastReadAtMs[request.auth.uid] >= existing().lastReadAtMs[request.auth.uid]
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'participantNames', 'participantAvatars', 'participantLevels',
+              'lastReadAtMs', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidId(conversationId) && isAdmin();
+
+      // Subcollection: messages (Immutable 1-on-1 Direct Messages, Parent Master Gate)
+      match /messages/{messageId} {
+        allow get: if isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin()
+          || (
+            isSignedIn()
+            && resource != null
+            && request.auth.uid in existing().participantUids
+            && isDirectConversationParticipant(conversationId)
+          )
+        );
+        allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
+        allow create: if isVerifiedUser()
+          && !isRevokedUser()
+          && isValidId(conversationId)
+          && isValidId(messageId)
+          && isValidDirectMessage(incoming())
+          && incoming().messageId == messageId
+          && incoming().conversationId == conversationId
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time
+          && isDirectConversationParticipant(conversationId)
+          && incoming().participantUids == get(/databases/$(database)/documents/direct_conversations/$(conversationId)).data.participantUids;
+        allow update: if false;
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && isAdmin();
+      }
     }
   }
 }

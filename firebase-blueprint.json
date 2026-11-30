@@ -60,6 +60,11 @@
         "totalAccessSeconds": {
           "type": "number",
           "description": "Cumulative active seconds the learner has spent accessing the application (0 to 315360000)."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 80000,
+          "description": "Optional compressed square Data URL (image/jpeg, image/png, image/webp) or empty string for user avatar."
         }
       },
       "required": [
@@ -577,6 +582,11 @@
         "earnedBadges": {
           "type": "array",
           "description": "Ordered list (max 5) of earned CEFR level milestone badge IDs (level_a1_pioneer, level_a2_specialist, level_b1_captain, level_b2_strategist, level_c1_commander)."
+        },
+        "avatarUrl": {
+          "type": "string",
+          "maxLength": 80000,
+          "description": "Optional compressed square Data URL (image/jpeg, image/png, image/webp) mirrored from the learner's profile for public display on the Leaderboard."
         },
         "isPublic": {
           "type": "boolean"
@@ -1815,6 +1825,127 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "DirectConversation": {
+      "title": "DirectConversation",
+      "description": "Private 1-on-1 direct message conversation metadata between two verified learners initiated from the Leaderboard.",
+      "type": "object",
+      "properties": {
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Exactly 2 distinct participant UIDs authorized to access this conversation."
+        },
+        "participantNames": {
+          "type": "object",
+          "description": "Map of participant UID -> display name."
+        },
+        "participantAvatars": {
+          "type": "object",
+          "description": "Map of participant UID -> compressed avatar Data URL or empty string."
+        },
+        "participantLevels": {
+          "type": "object",
+          "description": "Map of participant UID -> CEFR level."
+        },
+        "lastMessageText": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "lastMessageSenderUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastMessageAtMs": {
+          "type": "number"
+        },
+        "lastReadAtMs": {
+          "type": "object",
+          "description": "Map of participant UID -> epoch ms when they last read this conversation."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "conversationId",
+        "participantUids",
+        "participantNames",
+        "participantAvatars",
+        "participantLevels",
+        "lastMessageText",
+        "lastMessageSenderUid",
+        "lastMessageAtMs",
+        "lastReadAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DirectMessage": {
+      "title": "DirectMessage",
+      "description": "Immutable 1-on-1 direct message document inside a learner direct conversation.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "conversationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Exactly 2 distinct participant UIDs matching the parent DirectConversation."
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "messageId",
+        "conversationId",
+        "participantUids",
+        "senderUid",
+        "senderName",
+        "text",
+        "createdAtMs",
+        "createdAt"
+      ]
     }
   },
   "firestore": {
@@ -1913,6 +2044,14 @@
     "/pilot_marriages/{marriageId}": {
       "schema": { "$ref": "#/entities/PilotMarriage" },
       "description": "PII-free official married couple records displayed across Pilot 3D Hangar and Leaderboard."
+    },
+    "/direct_conversations/{conversationId}": {
+      "schema": { "$ref": "#/entities/DirectConversation" },
+      "description": "Private 1-on-1 direct message conversations isolated strictly to the two participants."
+    },
+    "/direct_conversations/{conversationId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/DirectMessage" },
+      "description": "Immutable 1-on-1 direct messages scoped to participants of the parent conversation."
     }
   }
 }

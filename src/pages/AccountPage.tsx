@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BellRing,
+  Camera,
   ChevronDown,
   Download,
   FileSpreadsheet,
@@ -12,6 +13,7 @@ import {
   Save,
   ShieldCheck,
   Sun,
+  Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
@@ -25,6 +27,7 @@ import {
   exportStudyReportPdf,
 } from '../utils/exportStudyReport';
 import { formatTimestampVi } from '../utils/helpers';
+import { processAvatarImageFile, sanitizeAvatarUrl } from '../utils/avatarImage';
 import { buildStudyReminderCopy, STUDY_INACTIVITY_THRESHOLD_MS } from '../utils/studyReminder';
 
 interface AccountPageProps {
@@ -44,6 +47,7 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
     quizResults,
     addToast,
     updateProfileSettings,
+    updateUserAvatar,
     changeUserPassword,
     signOutUser,
   } = useApp();
@@ -56,6 +60,10 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
   const [dailyGoalMinutes, setDailyGoalMinutes] = useState(profile?.dailyGoalMinutes ?? 20);
   const [reminderEnabled, setReminderEnabled] = useState(profile?.reminderEnabled ?? true);
   const [savingProfile, setSavingProfile] = useState(false);
+
+  // Avatar upload state
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Study report export state
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
@@ -165,6 +173,43 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
     }
   };
 
+  const safeAvatarUrl = sanitizeAvatarUrl(profile?.avatarUrl);
+  const profileInitials = useMemo(() => {
+    const parts = (profile?.fullName || fullName || 'P').trim().split(/\s+/).filter(Boolean);
+    if (parts.length === 0) return 'P';
+    if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+    return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+  }, [profile?.fullName, fullName]);
+
+  const handleAvatarFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingAvatar(true);
+    try {
+      const processedDataUrl = await processAvatarImageFile(file);
+      await updateUserAvatar(processedDataUrl);
+    } catch (err) {
+      addToast(
+        'error',
+        err instanceof Error ? err.message : 'Không thể xử lý ảnh đại diện. Vui lòng thử ảnh khác.'
+      );
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    if (!safeAvatarUrl || uploadingAvatar) return;
+    setUploadingAvatar(true);
+    try {
+      await updateUserAvatar('');
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPasswordError(null);
@@ -217,6 +262,79 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
               Quản trị viên
             </span>
           )}
+        </div>
+
+        {/* Profile Avatar Uploader */}
+        <div className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl bg-slate-50/90 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/70">
+          <div className="relative shrink-0 self-start sm:self-center">
+            <button
+              type="button"
+              disabled={uploadingAvatar}
+              onClick={() => avatarFileInputRef.current?.click()}
+              title="Nhấn để thay ảnh đại diện"
+              className="group relative w-20 h-20 rounded-full overflow-hidden border-2 border-[#FF6B00]/60 bg-gradient-to-br from-[#FF6B00]/15 to-sky-500/15 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center text-xl font-extrabold shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] cursor-pointer disabled:opacity-60"
+            >
+              {safeAvatarUrl ? (
+                <img
+                  src={safeAvatarUrl}
+                  alt={profile?.fullName || 'Ảnh đại diện'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>{profileInitials}</span>
+              )}
+              <span className="absolute inset-0 bg-slate-950/45 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white">
+                {uploadingAvatar ? (
+                  <Loader2 className="w-5 h-5 animate-spin" />
+                ) : (
+                  <Camera className="w-5 h-5" />
+                )}
+              </span>
+            </button>
+            <input
+              ref={avatarFileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              onChange={(e) => void handleAvatarFileChange(e)}
+              className="hidden"
+              aria-label="Chọn tệp ảnh đại diện mới"
+            />
+          </div>
+
+          <div className="flex-1 min-w-0 space-y-1.5">
+            <div className="text-sm font-bold text-slate-900 dark:text-white">
+              Ảnh đại diện cá nhân
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+              Hiển thị đồng bộ trên Bảng xếp hạng, Bảng vàng Phi công và Hộp thư tin nhắn. Hỗ trợ JPG, PNG, WebP (tối đa 5MB, tự động cắt vuông sắc nét).
+            </p>
+            <div className="pt-1 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={uploadingAvatar}
+                onClick={() => avatarFileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors disabled:opacity-60 cursor-pointer"
+              >
+                {uploadingAvatar ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Camera className="w-3.5 h-3.5" />
+                )}
+                <span>{uploadingAvatar ? 'Đang xử lý ảnh...' : safeAvatarUrl ? 'Đổi ảnh đại diện' : 'Tải ảnh đại diện'}</span>
+              </button>
+              {safeAvatarUrl && (
+                <button
+                  type="button"
+                  disabled={uploadingAvatar}
+                  onClick={() => void handleRemoveAvatar()}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-400 transition-colors disabled:opacity-50 cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span>Gỡ ảnh</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         <form onSubmit={handleSaveProfile} className="space-y-5">

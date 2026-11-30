@@ -226,7 +226,9 @@ interface AppContextValue {
     currentLevel?: LearnerCEFRLevel;
     dailyGoalMinutes?: number;
     reminderEnabled?: boolean;
+    avatarUrl?: string;
   }) => Promise<void>;
+  updateUserAvatar: (avatarUrl: string) => Promise<boolean>;
   toggleVocabState: (
     lesson: LessonDoc,
     vocab: VocabularyItem,
@@ -1214,9 +1216,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       pilotEquipped.companion,
       pilotEquipped.aircraft,
     ].join(',');
+    const avatarUrl = profile.avatarUrl ?? '';
     const sig = [
       profile.uid,
       displayName,
+      avatarUrl.length,
+      avatarUrl.slice(-24),
       profile.currentLevel,
       completedLessons,
       totalLessons,
@@ -1242,6 +1247,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     syncUserLeaderboardEntry({
       uid: profile.uid,
       displayName,
+      avatarUrl,
       currentLevel: profile.currentLevel,
       completedLessons,
       totalLessons,
@@ -1265,6 +1271,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const nextEntry: LeaderboardEntryDoc = {
             uid: profile.uid,
             displayName,
+            avatarUrl,
             currentLevel: profile.currentLevel,
             completedLessons,
             totalLessons,
@@ -1290,6 +1297,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   ? {
                       ...e,
                       ...nextEntry,
+                      avatarUrl,
                       totalAccessSeconds: Math.max(e.totalAccessSeconds ?? 0, effectiveAccessSeconds),
                       gemsEarned,
                       availableGems,
@@ -1479,10 +1487,41 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       currentLevel?: LearnerCEFRLevel;
       dailyGoalMinutes?: number;
       reminderEnabled?: boolean;
+      avatarUrl?: string;
     }) => {
       if (!profile) return;
       await updateUserProfileData(profile.uid, updates);
       addToast('success', 'Đã cập nhật thông tin cá nhân.');
+    },
+    [profile, addToast]
+  );
+
+  const updateUserAvatar = useCallback(
+    async (avatarUrl: string): Promise<boolean> => {
+      if (!profile) return false;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để cập nhật ảnh đại diện.');
+        return false;
+      }
+      try {
+        await updateUserProfileData(profile.uid, { avatarUrl });
+        setProfile((prev) => (prev ? { ...prev, avatarUrl } : prev));
+        setLeaderboard((prev) =>
+          prev.map((e) => (e.uid === profile.uid ? { ...e, avatarUrl } : e))
+        );
+        addToast(
+          'success',
+          avatarUrl ? 'Đã cập nhật ảnh đại diện mới!' : 'Đã gỡ ảnh đại diện về mặc định.'
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error && !err.message.trim().startsWith('{')
+            ? err.message
+            : 'Không thể lưu ảnh đại diện. Vui lòng thử ảnh khác.';
+        addToast('error', msg);
+        return false;
+      }
     },
     [profile, addToast]
   );
@@ -2700,6 +2739,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         changeUserPassword,
         signOutUser,
         updateProfileSettings,
+        updateUserAvatar,
         toggleVocabState,
         saveQuizAttempt,
         hangarState,

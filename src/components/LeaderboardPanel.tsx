@@ -13,6 +13,7 @@ import {
   Heart,
   HeartHandshake,
   Medal,
+  MessageCircle,
   Plane,
   RefreshCw,
   Search,
@@ -26,6 +27,11 @@ import { PILOT_RANKS } from '../data';
 import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
 import { FIRESTORE_PRICING_URL, FIRESTORE_UPGRADE_URL } from '../firebase';
 import {
+  openDirectMessageInbox,
+  openDirectMessageWithPeer,
+  subscribeDirectMessageUnreadCount,
+} from '../services/directMessageService';
+import {
   openMarriageHub,
   openProposalComposer,
   PROPOSAL_MIN_GEMS_REQUIRED,
@@ -35,6 +41,7 @@ import {
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
+import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
 import {
   LeaderboardPilotModal,
@@ -62,6 +69,7 @@ function getInitials(name: string): string {
 
 interface LeaderboardAvatarProps {
   displayName: string;
+  avatarUrl?: string;
   avatarBg: string;
   size: 'sm' | 'md';
   spouseName?: string | null;
@@ -69,11 +77,19 @@ interface LeaderboardAvatarProps {
 
 function LeaderboardAvatar({
   displayName,
+  avatarUrl,
   avatarBg,
   size,
   spouseName,
 }: LeaderboardAvatarProps) {
   const gradId = useId();
+  const [imgFailed, setImgFailed] = useState(false);
+  const safeAvatarUrl = sanitizeAvatarUrl(avatarUrl);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [safeAvatarUrl]);
+
   const isMarried = Boolean(spouseName);
   const sizeClass =
     size === 'md' ? 'w-11 h-11 text-sm font-extrabold' : 'w-9 h-9 text-xs font-bold';
@@ -172,13 +188,22 @@ function LeaderboardAvatar({
         </span>
       )}
       <div
-        className={`rounded-full border flex items-center justify-center ${sizeClass} ${avatarBg} ${
+        className={`rounded-full border overflow-hidden flex items-center justify-center ${sizeClass} ${avatarBg} ${
           isMarried
             ? 'ring-2 ring-amber-400/80 dark:ring-amber-300/80 ring-offset-1 ring-offset-white dark:ring-offset-slate-900'
             : ''
         }`}
       >
-        {getInitials(displayName)}
+        {safeAvatarUrl && !imgFailed ? (
+          <img
+            src={safeAvatarUrl}
+            alt={displayName}
+            onError={() => setImgFailed(true)}
+            className="w-full h-full object-cover"
+          />
+        ) : (
+          getInitials(displayName)
+        )}
       </div>
     </div>
   );
@@ -260,6 +285,7 @@ export function LeaderboardPanel({
   const [selectedPilotEntry, setSelectedPilotEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [selectedStallEntry, setSelectedStallEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
+  const [dmUnreadCount, setDmUnreadCount] = useState(0);
 
   const stallCountByUid = useMemo(() => {
     const counts = new Map<string, number>();
@@ -429,6 +455,7 @@ export function LeaderboardPanel({
   };
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
+  useEffect(() => subscribeDirectMessageUnreadCount(setDmUnreadCount), []);
 
   // Normalize all learners against the same canonical published curriculum (e.g. 51 lessons / 765 vocab)
   const normalizedEntries = useMemo(() => {
@@ -452,8 +479,10 @@ export function LeaderboardPanel({
         const gemsCount = isCurrentUser
           ? Math.max(0, Math.floor(gemBreakdown.availableGems))
           : resolveLeaderboardCurrentGems(entry);
+        const avatarUrl = isCurrentUser ? (profile?.avatarUrl ?? entry.avatarUrl) : entry.avatarUrl;
         return {
           ...entry,
+          avatarUrl,
           totalLessons,
           completionPercent,
           gemsCount,
@@ -646,6 +675,7 @@ export function LeaderboardPanel({
 
                   <LeaderboardAvatar
                     displayName={entry.displayName}
+                    avatarUrl={entry.avatarUrl}
                     avatarBg={visual.avatarBg}
                     size="sm"
                     spouseName={spouseByUid.get(entry.uid)?.spouseName}
@@ -673,6 +703,24 @@ export function LeaderboardPanel({
                       })()}
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                      {profile?.uid && !isMe && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openDirectMessageWithPeer({
+                              uid: entry.uid,
+                              displayName: entry.displayName,
+                              avatarUrl: entry.avatarUrl,
+                              currentLevel: entry.currentLevel,
+                            })
+                          }
+                          title={`Nhắn tin trực tiếp với ${entry.displayName}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <MessageCircle className="w-3 h-3" />
+                          <span>Nhắn tin</span>
+                        </button>
+                      )}
                       {profile?.uid && !isMe && (
                         <button
                           type="button"
@@ -767,6 +815,17 @@ export function LeaderboardPanel({
           }
           proposalAction={getProposalActionForEntry(selectedPilotEntry)}
           onOpenStall={(entry) => setSelectedStallEntry(entry)}
+          onMessagePeer={
+            profile?.uid
+              ? (entry) =>
+                  openDirectMessageWithPeer({
+                    uid: entry.uid,
+                    displayName: entry.displayName,
+                    avatarUrl: entry.avatarUrl,
+                    currentLevel: entry.currentLevel,
+                  })
+              : undefined
+          }
           onClose={() => setSelectedPilotEntry(null)}
         />
 
@@ -864,6 +923,7 @@ export function LeaderboardPanel({
                     <div className="flex items-start gap-3 min-w-0">
                       <LeaderboardAvatar
                         displayName={entry.displayName}
+                        avatarUrl={entry.avatarUrl}
                         avatarBg={visual.avatarBg}
                         size="md"
                         spouseName={spouseByUid.get(entry.uid)?.spouseName}
@@ -892,6 +952,24 @@ export function LeaderboardPanel({
                           );
                         })()}
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                          {profile?.uid && !isMe && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openDirectMessageWithPeer({
+                                  uid: entry.uid,
+                                  displayName: entry.displayName,
+                                  avatarUrl: entry.avatarUrl,
+                                  currentLevel: entry.currentLevel,
+                                })
+                              }
+                              title={`Nhắn tin trực tiếp với ${entry.displayName}`}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/90 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>Nhắn tin</span>
+                            </button>
+                          )}
                           {profile?.uid && !isMe && (
                             <button
                               type="button"
@@ -1069,6 +1147,28 @@ export function LeaderboardPanel({
             </div>
             {profile?.uid && (
               <>
+                <button
+                  type="button"
+                  onClick={() => openDirectMessageInbox()}
+                  title={
+                    dmUnreadCount > 0
+                      ? `Bạn có ${dmUnreadCount} cuộc trò chuyện có tin nhắn mới`
+                      : 'Mở Hộp thư tin nhắn với bạn học'
+                  }
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
+                    dmUnreadCount > 0
+                      ? 'bg-sky-600 hover:bg-sky-700 border-sky-600 text-white shadow-[0_6px_16px_rgba(2,132,199,0.32)]'
+                      : 'bg-sky-500/10 hover:bg-sky-600 border-sky-500/35 text-sky-700 dark:text-sky-300 hover:text-white'
+                  }`}
+                >
+                  <MessageCircle className="w-3.5 h-3.5" />
+                  <span>Tin nhắn</span>
+                  {dmUnreadCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-sky-700 text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                      {dmUnreadCount > 99 ? '99+' : dmUnreadCount}
+                    </span>
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() =>
@@ -1274,6 +1374,7 @@ export function LeaderboardPanel({
                         <div className="flex items-start gap-3 min-w-0">
                           <LeaderboardAvatar
                             displayName={entry.displayName}
+                            avatarUrl={entry.avatarUrl}
                             avatarBg={visual.avatarBg}
                             size="sm"
                             spouseName={spouseByUid.get(entry.uid)?.spouseName}
@@ -1303,6 +1404,24 @@ export function LeaderboardPanel({
                               {pilotRank.rankVi} · CEFR {entry.currentLevel}
                             </div>
                             <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                              {profile?.uid && !isMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openDirectMessageWithPeer({
+                                      uid: entry.uid,
+                                      displayName: entry.displayName,
+                                      avatarUrl: entry.avatarUrl,
+                                      currentLevel: entry.currentLevel,
+                                    })
+                                  }
+                                  title={`Nhắn tin trực tiếp với ${entry.displayName}`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  <MessageCircle className="w-3 h-3" />
+                                  <span>Nhắn tin</span>
+                                </button>
+                              )}
                               {profile?.uid && !isMe && (
                                 <button
                                   type="button"
@@ -1438,6 +1557,17 @@ export function LeaderboardPanel({
         }
         proposalAction={getProposalActionForEntry(selectedPilotEntry)}
         onOpenStall={(entry) => setSelectedStallEntry(entry)}
+        onMessagePeer={
+          profile?.uid
+            ? (entry) =>
+                openDirectMessageWithPeer({
+                  uid: entry.uid,
+                  displayName: entry.displayName,
+                  avatarUrl: entry.avatarUrl,
+                  currentLevel: entry.currentLevel,
+                })
+            : undefined
+        }
         onClose={() => setSelectedPilotEntry(null)}
       />
 

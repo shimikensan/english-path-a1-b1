@@ -137,6 +137,7 @@ export interface UserProfile {
   createdAt?: Timestamp | Date;
   lastLogin?: Timestamp | Date;
   totalAccessSeconds?: number;
+  avatarUrl?: string;
 }
 
 export interface AdminRecord {
@@ -252,6 +253,7 @@ export interface LeaderboardEntryDoc {
   firstLoginAt?: Timestamp | Date;
   pilotEquipped?: LeaderboardPilotEquipped;
   earnedBadges?: LevelBadgeId[];
+  avatarUrl?: string;
   isPublic: boolean;
   updatedAt?: Timestamp | Date;
 }
@@ -676,6 +678,38 @@ export interface ProposalTarget {
   recipientUid: string;
   recipientName: string;
   recipientGender: 'male' | 'female';
+}
+
+export interface DirectMessagePeer {
+  uid: string;
+  displayName: string;
+  avatarUrl?: string;
+  currentLevel?: LearnerCEFRLevel;
+}
+
+export interface DirectConversationDoc {
+  conversationId: string;
+  participantUids: [string, string];
+  participantNames: Record<string, string>;
+  participantAvatars: Record<string, string>;
+  participantLevels: Record<string, LearnerCEFRLevel>;
+  lastMessageText: string;
+  lastMessageSenderUid: string;
+  lastMessageAtMs: number;
+  lastReadAtMs: Record<string, number>;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface DirectMessageDoc {
+  messageId: string;
+  conversationId: string;
+  participantUids: [string, string];
+  senderUid: string;
+  senderName: string;
+  text: string;
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
 }
 
 export type AppRoute =

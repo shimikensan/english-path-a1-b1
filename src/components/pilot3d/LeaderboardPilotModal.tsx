@@ -6,6 +6,7 @@ import {
   Gem,
   Heart,
   HeartHandshake,
+  MessageCircle,
   Plane,
   Sparkles,
   Store,
@@ -23,6 +24,7 @@ import {
   type PilotGearSlot,
 } from '../../data/pilotGearCatalog';
 import type { LeaderboardEntryDoc } from '../../types';
+import { sanitizeAvatarUrl } from '../../utils/avatarImage';
 import { LevelBadgeStrip } from '../LevelBadgeEmblem';
 import { Pilot3DCanvas, type HangarCameraPresetId } from './Pilot3DCanvas';
 
@@ -46,6 +48,7 @@ interface LeaderboardPilotModalProps {
   spouseName?: string | null;
   proposalAction?: PilotModalProposalAction | null;
   onOpenStall?: (entry: RankedLeaderboardEntry) => void;
+  onMessagePeer?: (entry: RankedLeaderboardEntry) => void;
   onClose: () => void;
 }
 
@@ -67,10 +70,16 @@ export function LeaderboardPilotModal({
   spouseName = null,
   proposalAction = null,
   onOpenStall,
+  onMessagePeer,
   onClose,
 }: LeaderboardPilotModalProps) {
   const [celebrateTrigger, setCelebrateTrigger] = useState(0);
   const [requestedPreset, setRequestedPreset] = useState<HangarCameraPresetId>('full');
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+  }, [entry?.uid, entry?.avatarUrl]);
 
   useEffect(() => {
     if (!entry) return;
@@ -159,47 +168,75 @@ export function LeaderboardPilotModal({
       <div className="w-full max-w-5xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
         {/* Top Modal Header */}
         <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-950/70">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#D94E00] dark:text-[#FF8524] tabular-nums">
-                <Trophy className="w-3.5 h-3.5" />
-                Hạng #{entry.globalRank}
-              </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {pilotRank.rankVi} · CEFR {entry.currentLevel}
-              </span>
-              <span className="text-slate-300 dark:text-slate-700">·</span>
-              <span
-                className={`text-xs font-bold ${
-                  isFemalePilot
-                    ? 'text-pink-600 dark:text-pink-400'
-                    : 'text-sky-600 dark:text-sky-400'
-                }`}
-              >
-                {isFemalePilot ? '♀ Phi Công Nữ' : '♂ Phi Công Nam'}
-              </span>
-              {spouseName && (
-                <>
-                  <span className="text-slate-300 dark:text-slate-700">·</span>
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
-                    <Heart className="w-3 h-3 fill-current" />
-                    <span>Vợ chồng · {spouseName}</span>
-                  </span>
-                </>
-              )}
-            </div>
-            <h3
-              id="leaderboard-pilot-modal-title"
-              className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate mt-0.5"
-            >
-              Phi công 3D của {entry.displayName}
-              {isCurrentUser && (
-                <span className="ml-1.5 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524]">
-                  (Bạn)
+          <div className="flex items-center gap-3 min-w-0">
+            {(() => {
+              const safeAvatar = sanitizeAvatarUrl(entry.avatarUrl);
+              const initials =
+                entry.displayName
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0])
+                  .join('')
+                  .toUpperCase() || 'P';
+              return (
+                <div className="w-11 h-11 rounded-full overflow-hidden shrink-0 border-2 border-[#FF6B00]/40 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center text-sm font-extrabold">
+                  {safeAvatar && !avatarFailed ? (
+                    <img
+                      src={safeAvatar}
+                      alt={entry.displayName}
+                      onError={() => setAvatarFailed(true)}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span>{initials}</span>
+                  )}
+                </div>
+              );
+            })()}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#D94E00] dark:text-[#FF8524] tabular-nums">
+                  <Trophy className="w-3.5 h-3.5" />
+                  Hạng #{entry.globalRank}
                 </span>
-              )}
-            </h3>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  {pilotRank.rankVi} · CEFR {entry.currentLevel}
+                </span>
+                <span className="text-slate-300 dark:text-slate-700">·</span>
+                <span
+                  className={`text-xs font-bold ${
+                    isFemalePilot
+                      ? 'text-pink-600 dark:text-pink-400'
+                      : 'text-sky-600 dark:text-sky-400'
+                  }`}
+                >
+                  {isFemalePilot ? '♀ Phi Công Nữ' : '♂ Phi Công Nam'}
+                </span>
+                {spouseName && (
+                  <>
+                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                    <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
+                      <Heart className="w-3 h-3 fill-current" />
+                      <span>Vợ chồng · {spouseName}</span>
+                    </span>
+                  </>
+                )}
+              </div>
+              <h3
+                id="leaderboard-pilot-modal-title"
+                className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white truncate mt-0.5"
+              >
+                Phi công 3D của {entry.displayName}
+                {isCurrentUser && (
+                  <span className="ml-1.5 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524]">
+                    (Bạn)
+                  </span>
+                )}
+              </h3>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
@@ -255,6 +292,20 @@ export function LeaderboardPilotModal({
                         ? 'Đã đính hôn'
                         : 'Cầu hôn'}
                 </span>
+              </button>
+            )}
+            {!isCurrentUser && onMessagePeer && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onMessagePeer(entry);
+                }}
+                title={`Nhắn tin trực tiếp với ${entry.displayName}`}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/60 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Nhắn tin</span>
               </button>
             )}
             {onOpenStall && (

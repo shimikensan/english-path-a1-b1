@@ -18,6 +18,7 @@ import {
   LogOut,
   Maximize2,
   Menu,
+  MessageCircle,
   MessageSquare,
   MessageSquarePlus,
   MessageSquareQuote,
@@ -44,10 +45,15 @@ import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { APP_BRAND, PILOT_RANKS } from '../data';
 import {
+  openDirectMessageInbox,
+  subscribeDirectMessageUnreadCount,
+} from '../services/directMessageService';
+import {
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
 import type { AppRoute } from '../types';
+import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { useCockpitAudio } from '../utils/cockpitAudio';
 
 interface LayoutProps {
@@ -104,12 +110,14 @@ export function Layout({
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
+  const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [leaderboardImpact, setLeaderboardImpact] = useState<{
     key: number;
     amount: number;
   } | null>(null);
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
+  useEffect(() => subscribeDirectMessageUnreadCount(setDmUnreadCount), []);
 
   useEffect(() => {
     if (focusMode) {
@@ -298,8 +306,33 @@ export function Layout({
 
       {/* Bottom learner summary + sign out */}
       <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-        <div className="flex items-center justify-between gap-2 px-2">
-          <div className="min-w-0">
+        <button
+          type="button"
+          onClick={() => handleSelectRoute('account')}
+          title="Xem tài khoản & đổi ảnh đại diện"
+          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+        >
+          <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 border border-[#FF6B00]/40 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center text-xs font-extrabold">
+            {sanitizeAvatarUrl(profile?.avatarUrl) ? (
+              <img
+                src={sanitizeAvatarUrl(profile?.avatarUrl)}
+                alt={profile?.fullName || 'Ảnh đại diện'}
+                className="w-full h-full object-cover"
+              />
+            ) : (
+              <span>
+                {(profile?.fullName || 'P')
+                  .trim()
+                  .split(/\s+/)
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((p) => p[0])
+                  .join('')
+                  .toUpperCase() || 'P'}
+              </span>
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
               {profile?.fullName || 'Phi công tập sự'}
             </p>
@@ -308,7 +341,7 @@ export function Layout({
               {profile?.currentLevel || 'A1'}
             </p>
           </div>
-        </div>
+        </button>
         <button
           type="button"
           onClick={() => void signOutUser()}
@@ -365,6 +398,20 @@ export function Layout({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              {dmUnreadCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openDirectMessageInbox()}
+                  title={`Bạn có ${dmUnreadCount} cuộc trò chuyện có tin nhắn mới`}
+                  aria-label={`Mở hộp thư tin nhắn (${dmUnreadCount} tin chưa đọc)`}
+                  className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-extrabold transition-colors cursor-pointer"
+                >
+                  <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                    {dmUnreadCount > 99 ? '99+' : dmUnreadCount}
+                  </span>
+                </button>
+              )}
               {rpsPendingCount > 0 && (
                 <button
                   type="button"
@@ -437,6 +484,37 @@ export function Layout({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => openDirectMessageInbox()}
+                title={
+                  dmUnreadCount > 0
+                    ? `Bạn có ${dmUnreadCount} cuộc trò chuyện có tin nhắn chưa đọc`
+                    : 'Mở Hộp thư tin nhắn với bạn học trên Bảng xếp hạng'
+                }
+                aria-label={
+                  dmUnreadCount > 0
+                    ? `Hộp thư tin nhắn: ${dmUnreadCount} chưa đọc`
+                    : 'Mở hộp thư tin nhắn'
+                }
+                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                  dmUnreadCount > 0
+                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline font-semibold">Tin nhắn</span>
+                {dmUnreadCount > 0 && (
+                  <span className="relative inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold tabular-nums shadow-xs">
+                    <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
+                    <span className="relative">
+                      {dmUnreadCount > 99 ? '99+' : dmUnreadCount}
+                    </span>
+                  </span>
+                )}
+              </button>
+
               <motion.button
                 type="button"
                 onClick={() => openRpsDuelHub()}

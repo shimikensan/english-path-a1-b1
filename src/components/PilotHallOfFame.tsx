@@ -8,7 +8,9 @@ import {
   type LevelBadgeDefinition,
 } from '../data/levelBadges';
 import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
+import { openDirectMessageWithPeer } from '../services/directMessageService';
 import type { AppRoute, LeaderboardEntryDoc } from '../types';
+import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { LevelBadgeStrip } from './LevelBadgeEmblem';
 import {
   LeaderboardPilotModal,
@@ -160,8 +162,11 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
         completedLessons: entry.completedLessons,
       });
 
+      const avatarUrl = isCurrentUser ? (profile?.avatarUrl ?? entry.avatarUrl) : entry.avatarUrl;
+
       return {
         ...entry,
+        avatarUrl,
         earnedBadges: effectiveEarnedBadges,
         badges,
         totalLessons,
@@ -203,6 +208,7 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
     leaderboard,
     lessons,
     profile?.uid,
+    profile?.avatarUrl,
     gemBreakdown.availableGems,
     currentUserEarnedBadgeIds,
   ]);
@@ -368,13 +374,21 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
                       className="pointer-events-none absolute -inset-[3px] rounded-full bg-white dark:bg-slate-900"
                     />
 
-                    {/* Pilot Initials Crest */}
+                    {/* Pilot Avatar / Initials Crest */}
                     <div
-                      className={`relative flex items-center justify-center rounded-full border-2 font-extrabold tracking-tight shadow-inner ${
+                      className={`relative overflow-hidden flex items-center justify-center rounded-full border-2 font-extrabold tracking-tight shadow-inner ${
                         rankPos === 1 ? 'w-20 h-20 text-2xl' : 'w-16 h-16 text-xl'
                       } ${visual.avatarSurfaceClass}`}
                     >
-                      {getInitials(pilot.displayName)}
+                      {sanitizeAvatarUrl(pilot.avatarUrl) ? (
+                        <img
+                          src={sanitizeAvatarUrl(pilot.avatarUrl)}
+                          alt={pilot.displayName}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : (
+                        getInitials(pilot.displayName)
+                      )}
                     </div>
 
                     {/* Numeric Position Medallion Stamp */}
@@ -494,6 +508,17 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
         entry={selectedPilot}
         isCurrentUser={Boolean(selectedPilot && profile?.uid && selectedPilot.uid === profile.uid)}
         liveOwnEquipped={hangarState.equipped}
+        onMessagePeer={
+          profile?.uid
+            ? (entry) =>
+                openDirectMessageWithPeer({
+                  uid: entry.uid,
+                  displayName: entry.displayName,
+                  avatarUrl: entry.avatarUrl,
+                  currentLevel: entry.currentLevel,
+                })
+            : undefined
+        }
         onClose={() => setSelectedPilot(null)}
       />
     </section>

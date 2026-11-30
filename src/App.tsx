@@ -20,6 +20,7 @@ import {
 } from './components/ToeicQuickChallengeNotifier';
 import { RpsDuelManager } from './components/RpsDuelManager';
 import { MarriageHubManager } from './components/MarriageHubManager';
+import { DirectMessageManager } from './components/DirectMessageManager';
 import { PilotGenderSelectModal } from './components/pilot3d/PilotGenderSelectModal';
 import { TooltipDictionary } from './components/TooltipDictionary';
 import { AppProvider, useApp } from './context/AppContext';
@@ -537,6 +538,7 @@ function AppShell() {
       />
       <RpsDuelManager />
       <MarriageHubManager onNavigateToPilotHangar={() => handleNavigate('pilot-hangar')} />
+      <DirectMessageManager />
       <PilotGenderSelectModal />
       <OfflineIndicator
         showSavedShortcut={route !== 'saved'}
