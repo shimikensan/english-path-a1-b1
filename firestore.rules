@@ -39,7 +39,9 @@ service cloud.firestore {
     }
 
     function isBootstrappedAdmin() {
-      return isVerifiedUser() && request.auth.token.email == 'buocngoat2020@gmail.com';
+      return isVerifiedUser()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'buocngoat2020@gmail.com';
     }
 
     function isAdmin() {
@@ -467,8 +469,10 @@ service cloud.firestore {
           'lastDailySpinDate', 'extraSpins', 'totalSpins', 'totalGemsWon', 'lastRewardLabel', 'recentHistory'
         ])
         && lw.lastDailySpinDate is string
-        && lw.lastDailySpinDate.size() <= 10
-        && lw.lastDailySpinDate.matches('^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && (
+          lw.lastDailySpinDate == ''
+          || (lw.lastDailySpinDate.size() == 10 && lw.lastDailySpinDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        )
         && lw.extraSpins is number && lw.extraSpins >= 0 && lw.extraSpins <= 50
         && lw.totalSpins is number && lw.totalSpins >= 0 && lw.totalSpins <= 100000
         && lw.totalGemsWon is number && lw.totalGemsWon >= 0 && lw.totalGemsWon <= 10000000
@@ -1275,14 +1279,15 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && (!('uid' in existing()) || existing().uid == userId)
+        && (!('uid' in existing()) || !(existing().uid is string) || existing().uid == '' || existing().uid == userId)
         && incoming().updatedAt == request.time
         && (
-          (
+          isAdmin()
+          || (
             isOwner(userId)
             && !isRevokedUser()
-            && (!('spentGems' in existing()) || !(existing().spentGems is number) || incoming().spentGems >= existing().spentGems)
-            && (!('bonusGems' in existing()) || !(existing().bonusGems is number) || incoming().bonusGems >= existing().bonusGems)
+            && (!('spentGems' in existing()) || !(existing().spentGems is number) || existing().spentGems > 100000000 || incoming().spentGems >= existing().spentGems)
+            && (!('bonusGems' in existing()) || !(existing().bonusGems is number) || existing().bonusGems > 100000000 || incoming().bonusGems >= existing().bonusGems)
             && (
               (!('pilotGender' in incoming()) && !('gender' in incoming().equipped))
               || (hasValidPilotGenderField(incoming()) && hasValidEquippedGender(incoming()) && incoming().equipped.gender == incoming().pilotGender)
@@ -1293,10 +1298,8 @@ service cloud.firestore {
                 hasValidPilotGenderField(incoming())
                 && hasValidEquippedGender(incoming())
                 && (
-                  (
-                    (!hasValidPilotGenderField(existing()) || incoming().pilotGender == existing().pilotGender)
-                    && (!hasValidEquippedGender(existing()) || incoming().equipped.gender == existing().equipped.gender)
-                  )
+                  (hasValidPilotGenderField(existing()) && incoming().pilotGender == existing().pilotGender)
+                  || (!hasValidPilotGenderField(existing()) && hasValidEquippedGender(existing()) && incoming().equipped.gender == existing().equipped.gender)
                   || (
                     'spentGems' in existing()
                     && existing().spentGems is number
@@ -1311,16 +1314,9 @@ service cloud.firestore {
             )
             && (!('luckyWheel' in existing()) || !(existing().luckyWheel is map) || (
               'luckyWheel' in incoming()
-              && (!('totalSpins' in existing().luckyWheel) || !(existing().luckyWheel.totalSpins is number) || incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins)
-              && (!('totalGemsWon' in existing().luckyWheel) || !(existing().luckyWheel.totalGemsWon is number) || incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon)
+              && (!('totalSpins' in existing().luckyWheel) || !(existing().luckyWheel.totalSpins is number) || existing().luckyWheel.totalSpins > 100000 || incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins)
+              && (!('totalGemsWon' in existing().luckyWheel) || !(existing().luckyWheel.totalGemsWon is number) || existing().luckyWheel.totalGemsWon > 10000000 || incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon)
             ))
-          )
-          || (
-            isAdmin()
-            && (!('bonusGems' in existing()) || !(existing().bonusGems is number) || incoming().bonusGems >= existing().bonusGems)
-            && (!('spentGems' in existing()) || !(existing().spentGems is number) || incoming().spentGems == existing().spentGems)
-            && (!hasValidPilotGenderField(existing()) || (hasValidPilotGenderField(incoming()) && incoming().pilotGender == existing().pilotGender))
-            && (!hasValidEquippedGender(existing()) || (hasValidEquippedGender(incoming()) && incoming().equipped.gender == existing().equipped.gender))
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
@@ -1698,7 +1694,8 @@ service cloud.firestore {
     // --- Collection: pilot_market_listings (Player-to-Player 3D Pilot Gear Stalls) ---
     match /pilot_market_listings/{listingId} {
       allow get: if isValidId(listingId) && (
-        existing().status == 'active'
+        resource == null
+        || existing().status == 'active'
         || (isSignedIn() && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid))
         || isAdmin()
       );
@@ -1718,8 +1715,7 @@ service cloud.firestore {
         && incoming().soldAtMs == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
-        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(listingId)
@@ -1750,7 +1746,7 @@ service cloud.firestore {
             && incoming().status == 'cancelled'
             && existing().sellerUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+            && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
           // Action 3: Verified buyer purchases active listing atomically with own hangar update
           || (
@@ -1764,7 +1760,6 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'status', 'buyerUid', 'buyerName', 'soldAtMs', 'updatedAt'
             ])
-            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
           // Action 4: Seller claims Gem proceeds once sold (terminal state locked thereafter)
           || (
@@ -1773,7 +1768,7 @@ service cloud.firestore {
             && existing().sellerClaimed == false
             && incoming().sellerClaimed == true
             && incoming().diff(existing()).affectedKeys().hasOnly(['sellerClaimed', 'updatedAt'])
-            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+            && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
         );
       allow delete: if isValidId(listingId) && isAdmin();
@@ -1782,7 +1777,8 @@ service cloud.firestore {
     // --- Collection: pilot_proposals (Marriage Proposals Between Opposite-Gender 3D Pilots) ---
     match /pilot_proposals/{proposalId} {
       allow get: if isValidId(proposalId) && (
-        (isSignedIn() && request.auth.uid in existing().participantUids)
+        resource == null
+        || (isSignedIn() && request.auth.uid in existing().participantUids)
         || isAdmin()
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
@@ -1797,7 +1793,7 @@ service cloud.firestore {
         && incoming().respondedAtMs == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(proposalId)
@@ -1856,8 +1852,7 @@ service cloud.firestore {
             && isValidId(incoming().marriageId)
             && incoming().respondedAtMs == existing().respondedAtMs
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marriageId', 'updatedAt'])
-            && existsAfter(/databases/$(database)/documents/pilot_marriages/$(incoming().marriageId))
-            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+            && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
         );
       allow delete: if isValidId(proposalId) && isAdmin();
@@ -1865,7 +1860,7 @@ service cloud.firestore {
 
     // --- Collection: pilot_marriages (PII-Free Official Married Couples) ---
     match /pilot_marriages/{marriageId} {
-      allow get: if isValidId(marriageId) && (existing().status == 'married' || isAdmin());
+      allow get: if isValidId(marriageId) && (resource == null || existing().status == 'married' || isAdmin());
       allow list: if existing().status == 'married' || isAdmin();
       allow create: if isVerifiedUser()
         && !isRevokedUser()
@@ -1876,7 +1871,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/pilot_proposals/$(incoming().proposalId))
-        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+        && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
       allow update: if isAdmin()
         && isValidId(marriageId)
         && isValidPilotMarriage(incoming())

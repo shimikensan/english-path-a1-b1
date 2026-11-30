@@ -1712,7 +1712,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       const next: PilotHangarState = {
         ...current,
-        bonusGems: Math.min(10000000, current.bonusGems + safeGems),
+        bonusGems: Math.min(100000000, current.bonusGems + safeGems),
         luckyWheel: nextLuckyWheel,
       };
       hangarStateRef.current = next;
@@ -1754,7 +1754,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const next: PilotHangarState = {
       ...current,
-      spentGems: Math.min(10000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
+      spentGems: Math.min(100000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
       luckyWheel: {
         ...lw,
         extraSpins: Math.min(50, lw.extraSpins + 1),
@@ -1787,7 +1787,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const next: PilotHangarState = {
       ...current,
-      spentGems: Math.min(10000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
+      spentGems: Math.min(100000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
       luckyWheel: {
         ...lw,
         totalSpins: lw.totalSpins + 1,
@@ -1815,7 +1815,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (winAmount <= 0) return;
         const next: PilotHangarState = {
           ...current,
-          bonusGems: Math.min(10000000, current.bonusGems + winAmount),
+          bonusGems: Math.min(100000000, current.bonusGems + winAmount),
         };
         hangarStateRef.current = next;
         await persistHangar(uid, next);
@@ -1836,7 +1836,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (actualLoss <= 0) return;
       const next: PilotHangarState = {
         ...current,
-        spentGems: Math.min(10000000, current.spentGems + actualLoss),
+        spentGems: Math.min(100000000, current.spentGems + actualLoss),
       };
       hangarStateRef.current = next;
       await persistHangar(uid, next);
@@ -1981,11 +1981,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ...current.equipped,
           [item.slot]: item.id,
         },
-        spentGems: current.spentGems + item.priceGems,
+        spentGems: Math.min(100000000, current.spentGems + item.priceGems),
         bonusGems: current.bonusGems,
         luckyWheel: current.luckyWheel,
       };
-      await persistHangar(uid, next);
+      const saved = await persistHangar(uid, next);
+      if (!saved) {
+        hangarStateRef.current = current;
+        setHangarState(current);
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(current));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast('error', 'Không thể lưu trang bị mới lên hệ thống. Vui lòng thử lại.');
+        return false;
+      }
       addToast(
         'success',
         item.slot === 'aircraft'
@@ -2046,7 +2057,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           gender: safeGender,
         },
         spentGems: isChangingExisting
-          ? Math.min(10000000, current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS)
+          ? Math.min(100000000, current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS)
           : current.spentGems,
       };
       hangarStateRef.current = next;
@@ -2121,7 +2132,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         ...current,
         ownedItemIds: nextOwnedIds,
         equipped: nextEquipped,
-        bonusGems: Math.min(10000000, current.bonusGems + refundGems),
+        bonusGems: Math.min(100000000, current.bonusGems + refundGems),
       };
 
       const saved = await persistHangar(uid, next, { removeItemIds: [item.id] });
@@ -2208,10 +2219,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return true;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error
-            ? err.message
-            : 'Không thể đăng bán vật phẩm lên Gian hàng. Vui lòng thử lại.';
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
+            : 'Không thể đăng bán vật phẩm lên Gian hàng lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }
@@ -2242,8 +2254,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         addToast('success', `Đã cập nhật giá bán mới: ${safePrice.toLocaleString('vi-VN')} Ngọc.`);
         return true;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error ? err.message : 'Không thể cập nhật giá bán. Vui lòng thử lại.';
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
+            : 'Không thể cập nhật giá bán lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }
@@ -2275,8 +2290,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return true;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error ? err.message : 'Không thể thu hồi vật phẩm lúc này.';
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
+            : 'Không thể thu hồi vật phẩm lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }
@@ -2341,9 +2359,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return true;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error
-            ? err.message
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
             : 'Không thể hoàn tất giao dịch lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
@@ -2473,8 +2492,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         );
         return true;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error ? err.message : 'Không thể gửi lời cầu hôn lúc này. Vui lòng thử lại.';
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
+            : 'Không thể gửi lời cầu hôn lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }
@@ -2539,8 +2561,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return true;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error ? err.message : 'Không thể cập nhật lời cầu hôn. Vui lòng thử lại.';
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
+            : 'Không thể cập nhật lời cầu hôn lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }
@@ -2594,9 +2619,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         triggerMarriageCelebration(res.marriage);
         return res.marriage;
       } catch (err) {
+        const rawMsg = err instanceof Error ? err.message : '';
         const msg =
-          err instanceof Error
-            ? err.message
+          rawMsg && !rawMsg.trim().startsWith('{')
+            ? rawMsg
             : 'Không thể tổ chức đám cưới lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return null;

@@ -2943,6 +2943,40 @@ export function safeExistingMonotonicInt(value: unknown, max: number): number {
   return Math.min(max, Math.ceil(num));
 }
 
+export function preserveExistingHangarMonotonicFields(
+  existingRaw: Partial<PilotHangarDoc> | null | undefined,
+  candidate: PilotHangarState
+): PilotHangarState {
+  if (!existingRaw) return candidate;
+  const existingWheel =
+    existingRaw.luckyWheel && typeof existingRaw.luckyWheel === 'object'
+      ? existingRaw.luckyWheel
+      : null;
+  const baseWheel = normalizeLuckyWheelState(candidate.luckyWheel);
+  return {
+    ...candidate,
+    spentGems: Math.min(
+      100000000,
+      Math.max(candidate.spentGems, safeExistingMonotonicInt(existingRaw.spentGems, 100000000))
+    ),
+    bonusGems: Math.min(
+      100000000,
+      Math.max(candidate.bonusGems, safeExistingMonotonicInt(existingRaw.bonusGems, 100000000))
+    ),
+    luckyWheel: {
+      ...baseWheel,
+      totalSpins: Math.max(
+        baseWheel.totalSpins,
+        safeExistingMonotonicInt(existingWheel?.totalSpins, 100000)
+      ),
+      totalGemsWon: Math.max(
+        baseWheel.totalGemsWon,
+        safeExistingMonotonicInt(existingWheel?.totalGemsWon, 10000000)
+      ),
+    },
+  };
+}
+
 export function subscribePilotHangar(
   uid: string,
   onData: (state: PilotHangarState) => void,
@@ -3135,11 +3169,11 @@ export async function adminGrantGemsToUser(params: {
           throw new Error('Tài khoản này đã đạt giới hạn tối đa Ngọc thưởng.');
         }
 
-        const nextState: PilotHangarState = {
+        const nextState = preserveExistingHangarMonotonicFields(existingData, {
           ...existingSafe,
           spentGems: safeExistingMonotonicInt(existingData.spentGems, 100000000),
           bonusGems: nextBonus,
-        };
+        });
         tx.set(hangarRef, buildCleanPilotHangarPayload(targetUid, nextState));
         return { previousBonusGems: prevBonus, nextBonusGems: nextBonus, addedGems: delta };
       }
@@ -3401,13 +3435,13 @@ export async function createMarketListing(params: {
         nextEquipped[item.slot] = DEFAULT_EQUIPPED_GEAR[item.slot];
       }
 
-      const nextHangar: PilotHangarState = {
+      const nextHangar = preserveExistingHangarMonotonicFields(existingData, {
         ...existingSafe,
         ownedItemIds: nextOwnedIds,
         equipped: nextEquipped,
         spentGems: safeExistingMonotonicInt(existingData.spentGems, 100000000),
         bonusGems: safeExistingMonotonicInt(existingData.bonusGems, 100000000),
-      };
+      });
 
       const listingDoc: PilotMarketListingDoc = {
         listingId,
@@ -3528,7 +3562,7 @@ export async function cancelMarketListing(params: {
         new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
       ).slice(0, 100);
 
-      const nextHangar: PilotHangarState = {
+      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...existingSafe,
         ownedItemIds: nextOwnedIds,
         spentGems: existingRaw
@@ -3537,7 +3571,7 @@ export async function cancelMarketListing(params: {
         bonusGems: existingRaw
           ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
           : existingSafe.bonusGems,
-      };
+      });
 
       tx.update(listingRef, {
         status: 'cancelled',
@@ -3624,12 +3658,12 @@ export async function purchaseMarketListing(params: {
       const nextSpentGems = Math.min(100000000, baseSpent + listing.askingPriceGems);
       const soldAtMs = Date.now();
 
-      const nextHangar: PilotHangarState = {
+      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...existingSafe,
         ownedItemIds: nextOwnedIds,
         spentGems: nextSpentGems,
         bonusGems: baseBonus,
-      };
+      });
 
       tx.update(listingRef, {
         status: 'sold',
@@ -3716,11 +3750,11 @@ export async function claimSoldMarketListingProceeds(params: {
         : existingSafe.bonusGems;
       const nextBonusGems = Math.min(100000000, baseBonus + listing.askingPriceGems);
 
-      const nextHangar: PilotHangarState = {
+      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...existingSafe,
         spentGems: baseSpent,
         bonusGems: nextBonusGems,
-      };
+      });
 
       tx.update(listingRef, {
         sellerClaimed: true,

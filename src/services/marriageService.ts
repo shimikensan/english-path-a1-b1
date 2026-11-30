@@ -31,6 +31,7 @@ import { sanitizeId, truncate } from '../utils/helpers';
 import {
   buildCleanPilotHangarPayload,
   normalizeHangarState,
+  preserveExistingHangarMonotonicFields,
   safeExistingMonotonicInt,
 } from './firestoreService';
 
@@ -336,7 +337,7 @@ export async function sendMarriageProposal(params: {
       const nextSpentGems = Math.min(100000000, baseSpent + PROPOSAL_FEE_GEMS);
 
       const resolvedGender = existingSafe.pilotGender ?? proposerGender;
-      const nextHangar: PilotHangarState = {
+      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...existingSafe,
         pilotGender: resolvedGender,
         equipped: {
@@ -345,7 +346,7 @@ export async function sendMarriageProposal(params: {
         },
         spentGems: nextSpentGems,
         bonusGems: baseBonus,
-      };
+      });
 
       const proposalDoc: PilotProposalDoc = {
         proposalId,
@@ -481,7 +482,7 @@ export async function organizeWeddingCeremony(params: {
       const nextSpentGems = Math.min(100000000, baseSpent + WEDDING_COST_GEMS);
 
       const resolvedGender = existingSafe.pilotGender ?? 'male';
-      const nextHangar: PilotHangarState = {
+      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...existingSafe,
         pilotGender: resolvedGender,
         equipped: {
@@ -490,7 +491,7 @@ export async function organizeWeddingCeremony(params: {
         },
         spentGems: nextSpentGems,
         bonusGems: baseBonus,
-      };
+      });
 
       const marriageDoc: PilotMarriageDoc = {
         marriageId,
