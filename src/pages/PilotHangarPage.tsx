@@ -8,17 +8,23 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Coins,
+  Crown,
   Eye,
   Flame,
   Gamepad2,
   Gem,
   GraduationCap,
+  Heart,
+  HeartHandshake,
   Lock,
+  Pencil,
   Plane,
   Rocket,
   RotateCcw,
   ShoppingBag,
   Sparkles,
+  Store,
   Timer,
   X,
 } from 'lucide-react';
@@ -34,12 +40,17 @@ import { getLuckyWheelAvailability } from '../data/luckyWheel';
 import {
   AIRCRAFT_CATEGORY_LABELS,
   getLessonGemReward,
+  getPilotGearQuickSellGems,
+  isPilotGearSellable,
   PILOT_AIRCRAFT_CATALOG,
+  PILOT_GEAR_BY_ID,
   PILOT_GEAR_CATALOG,
   PILOT_GEAR_RARITY_META,
   PILOT_GEAR_SLOT_LABELS,
   PILOT_GENDER_CHANGE_COST_GEMS,
   PILOT_GENDER_META,
+  PILOT_MARKET_MAX_PRICE_GEMS,
+  PILOT_MARKET_MIN_PRICE_GEMS,
   STUDY_TIME_MILESTONES,
   type AircraftCategory,
   type EquippedPilotGear,
@@ -47,21 +58,27 @@ import {
   type PilotGearSlot,
   type PilotGender,
 } from '../data/pilotGearCatalog';
-import type { AppRoute } from '../types';
+import {
+  openMarriageHub,
+  WEDDING_COST_GEMS,
+  WEDDING_MIN_GEMS_REQUIRED,
+} from '../services/marriageService';
+import type { AppRoute, PilotMarketListingDoc } from '../types';
 import {
   playAircraftFlyby,
   playCorrectChime,
   playLevelFanfare,
   playTileClick,
 } from '../utils/gameSfx';
-import { formatAccessDurationVi } from '../utils/helpers';
+import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
 
 interface PilotHangarPageProps {
   onOpenLesson: (lessonId: string) => void;
   onNavigate: (route: AppRoute) => void;
 }
 
-type ShopSection = 'gear' | 'aircraft';
+type ShopSection = 'gear' | 'aircraft' | 'stall';
+type StallSubTab = 'active' | 'inventory' | 'sold';
 type AircraftFilter = 'ALL' | AircraftCategory;
 
 const PERSONAL_SLOT_ORDER: Exclude<PilotGearSlot, 'aircraft'>[] = [
@@ -94,9 +111,20 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     selectPilotGender,
     purchasePilotGear,
     equipPilotGear,
+    myMarketListings,
+    quickSellPilotGear,
+    listPilotGearOnStall,
+    updateMyStallListingPrice,
+    cancelMyStallListing,
+    myActiveEngagement,
+    myMarriage,
+    pendingIncomingProposalsCount,
+    organizeWedding,
+    addToast,
   } = useApp();
 
   const [shopSection, setShopSection] = useState<ShopSection>('gear');
+  const [stallSubTab, setStallSubTab] = useState<StallSubTab>('active');
   const [activeSlot, setActiveSlot] = useState<Exclude<PilotGearSlot, 'aircraft'>>('helmet');
   const [aircraftFilter, setAircraftFilter] = useState<AircraftFilter>('ALL');
   const [previewGear, setPreviewGear] = useState<Partial<EquippedPilotGear>>({});
@@ -105,16 +133,46 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
   const [switchingGender, setSwitchingGender] = useState<PilotGender | null>(null);
   const [pendingGenderChange, setPendingGenderChange] = useState<PilotGender | null>(null);
+  const [pendingQuickSellItem, setPendingQuickSellItem] = useState<PilotGearItem | null>(null);
+  const [quickSelling, setQuickSelling] = useState(false);
+  const [stallPriceModal, setStallPriceModal] = useState<
+    | { mode: 'create'; item: PilotGearItem }
+    | { mode: 'edit'; listing: PilotMarketListingDoc; item: PilotGearItem }
+    | null
+  >(null);
+  const [stallPriceInput, setStallPriceInput] = useState('');
+  const [stallSubmitting, setStallSubmitting] = useState(false);
+  const [cancellingListingId, setCancellingListingId] = useState<string | null>(null);
   const [purchasedAircraftEvent, setPurchasedAircraftEvent] = useState<{
     item: PilotGearItem;
     key: number;
   } | null>(null);
   const [questLevelFilter, setQuestLevelFilter] = useState<string>('ALL');
   const [luckyWheelOpen, setLuckyWheelOpen] = useState(false);
+  const [confirmWeddingOpen, setConfirmWeddingOpen] = useState(false);
+  const [organizingWedding, setOrganizingWedding] = useState(false);
 
   const wheelAvailability = useMemo(
     () => getLuckyWheelAvailability(hangarState.luckyWheel),
     [hangarState.luckyWheel]
+  );
+
+  const myActiveListings = useMemo(
+    () => myMarketListings.filter((l) => l.status === 'active'),
+    [myMarketListings]
+  );
+  const mySoldListings = useMemo(
+    () => myMarketListings.filter((l) => l.status === 'sold'),
+    [myMarketListings]
+  );
+  const myActiveListingByItemId = useMemo(() => {
+    const map = new Map<string, PilotMarketListingDoc>();
+    myActiveListings.forEach((l) => map.set(l.itemId, l));
+    return map;
+  }, [myActiveListings]);
+  const myStallRevenueGems = useMemo(
+    () => mySoldListings.reduce((sum, l) => sum + l.askingPriceGems, 0),
+    [mySoldListings]
   );
 
   const clearPurchaseAnimation = useCallback(() => {
@@ -179,6 +237,31 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     setCelebrateCounter((c) => c + 1);
   };
 
+  const isEngagedGroom = Boolean(
+    myActiveEngagement &&
+      profile?.uid &&
+      myActiveEngagement.groomUid === profile.uid &&
+      activePilotGender === 'male'
+  );
+  const availableGemsInt = Math.max(0, Math.floor(gemBreakdown.availableGems));
+  const canOrganizeWedding = availableGemsInt >= WEDDING_MIN_GEMS_REQUIRED;
+  const missingWeddingGems = Math.max(0, WEDDING_MIN_GEMS_REQUIRED - availableGemsInt);
+
+  const handleConfirmOrganizeWedding = async () => {
+    if (!myActiveEngagement || organizingWedding) return;
+    setOrganizingWedding(true);
+    try {
+      const ok = await organizeWedding(myActiveEngagement);
+      if (ok) {
+        playLevelFanfare();
+        setConfirmWeddingOpen(false);
+        setCelebrateCounter((c) => c + 1);
+      }
+    } finally {
+      setOrganizingWedding(false);
+    }
+  };
+
   const effectiveEquipped = useMemo<EquippedPilotGear>(
     () => ({
       ...hangarState.equipped,
@@ -237,6 +320,91 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     [ownedSet]
   );
   const totalAircraftCount = PILOT_AIRCRAFT_CATALOG.length - 1;
+
+  const sellableOwnedItems = useMemo(
+    () =>
+      PILOT_GEAR_CATALOG.filter((item) => ownedSet.has(item.id) && isPilotGearSellable(item)).sort(
+        (a, b) => b.priceGems - a.priceGems
+      ),
+    [ownedSet]
+  );
+
+  const openListOnStallModal = (item: PilotGearItem) => {
+    playTileClick();
+    const suggestedPrice = Math.max(
+      PILOT_MARKET_MIN_PRICE_GEMS,
+      Math.round(item.priceGems * 0.85)
+    );
+    setStallPriceInput(String(suggestedPrice));
+    setStallPriceModal({ mode: 'create', item });
+  };
+
+  const openEditStallPriceModal = (listing: PilotMarketListingDoc) => {
+    const item = PILOT_GEAR_BY_ID[listing.itemId];
+    if (!item) return;
+    playTileClick();
+    setStallPriceInput(String(listing.askingPriceGems));
+    setStallPriceModal({ mode: 'edit', listing, item });
+  };
+
+  const handleConfirmQuickSell = async () => {
+    if (!pendingQuickSellItem || quickSelling) return;
+    setQuickSelling(true);
+    try {
+      const ok = await quickSellPilotGear(pendingQuickSellItem.id);
+      if (ok) {
+        playCorrectChime();
+        setPendingQuickSellItem(null);
+      }
+    } finally {
+      setQuickSelling(false);
+    }
+  };
+
+  const handleSubmitStallPrice = async () => {
+    if (!stallPriceModal || stallSubmitting) return;
+    const parsedPrice = Math.floor(Number(stallPriceInput));
+    if (
+      !Number.isFinite(parsedPrice) ||
+      parsedPrice < PILOT_MARKET_MIN_PRICE_GEMS ||
+      parsedPrice > PILOT_MARKET_MAX_PRICE_GEMS
+    ) {
+      return;
+    }
+    setStallSubmitting(true);
+    try {
+      if (stallPriceModal.mode === 'create') {
+        const ok = await listPilotGearOnStall(stallPriceModal.item.id, parsedPrice);
+        if (ok) {
+          playCorrectChime();
+          setStallPriceModal(null);
+          setShopSection('stall');
+          setStallSubTab('active');
+        }
+      } else {
+        const ok = await updateMyStallListingPrice(stallPriceModal.listing.listingId, parsedPrice);
+        if (ok) {
+          playCorrectChime();
+          setStallPriceModal(null);
+        }
+      }
+    } finally {
+      setStallSubmitting(false);
+    }
+  };
+
+  const handleCancelListing = async (listingId: string) => {
+    if (cancellingListingId) return;
+    setCancellingListingId(listingId);
+    try {
+      const ok = await cancelMyStallListing(listingId);
+      if (ok) {
+        playTileClick();
+      }
+    } finally {
+      setCancellingListingId(null);
+    }
+  };
 
   const handleSwitchShopSection = (section: ShopSection) => {
     playTileClick();
@@ -397,6 +565,9 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
 
   const renderShopCard = (item: PilotGearItem) => {
     const isOwned = ownedSet.has(item.id);
+    const activeListing = myActiveListingByItemId.get(item.id);
+    const isSellable = isOwned && isPilotGearSellable(item);
+    const quickSellGems = isSellable ? getPilotGearQuickSellGems(item) : 0;
     const isEquipped = hangarState.equipped[item.slot] === item.id;
     const isPreviewing = previewGear[item.slot] === item.id;
     const canAfford = gemBreakdown.availableGems >= item.priceGems;
@@ -410,9 +581,11 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
         className={`rounded-xl border p-3.5 transition-all ${
           isEquipped
             ? 'border-emerald-500/60 bg-emerald-500/5 dark:bg-emerald-500/10'
-            : isPreviewing
-              ? 'border-[#FF6B00] bg-[#FF6B00]/6 dark:bg-[#FF6B00]/10'
-              : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+            : activeListing
+              ? 'border-amber-500/50 bg-amber-500/5 dark:bg-amber-500/10'
+              : isPreviewing
+                ? 'border-[#FF6B00] bg-[#FF6B00]/6 dark:bg-[#FF6B00]/10'
+                : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
         }`}
       >
         <div className="flex items-start gap-3">
@@ -459,6 +632,11 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                     <Check className="w-3.5 h-3.5" />
                     {isEquipped ? (isAircraft ? 'Đang triển khai' : 'Đang mặc') : 'Đã sở hữu'}
                   </span>
+                ) : activeListing ? (
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-amber-600 dark:text-amber-400">
+                    <Store className="w-3.5 h-3.5" />
+                    Đang bày bán
+                  </span>
                 ) : (
                   <span className="inline-flex items-center gap-1 text-sm font-extrabold text-sky-600 dark:text-sky-400">
                     <Gem className="w-3.5 h-3.5" />
@@ -479,34 +657,78 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
             </p>
 
             {/* Action Buttons */}
-            <div className="pt-2 flex flex-wrap items-center gap-2">
+            <div className="pt-2 flex flex-wrap items-center gap-1.5">
               {isOwned ? (
-                isEquipped ? (
-                  <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
-                    {isAircraft
-                      ? 'Đang đỗ trên sàn bay Hangar 3D'
-                      : 'Đang hiển thị trên Phi công 3D'}
+                <>
+                  {isEquipped ? (
+                    <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 mr-1">
+                      {isAircraft ? 'Đang đỗ trên sàn bay' : 'Đang trang bị'}
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => void handleEquipOwned(item)}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-bold transition-opacity whitespace-nowrap cursor-pointer"
+                    >
+                      <Check className="w-3.5 h-3.5" />
+                      {isAircraft
+                        ? item.id === 'aircraft_none'
+                          ? 'Cất máy bay'
+                          : 'Triển khai'
+                        : 'Trang bị'}
+                    </button>
+                  )}
+
+                  {isSellable && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playTileClick();
+                          setPendingQuickSellItem(item);
+                        }}
+                        title={`Bán nhanh nhận 50% giá gốc (+${quickSellGems.toLocaleString('vi-VN')} Ngọc)`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                      >
+                        <Coins className="w-3.5 h-3.5" />
+                        <span>Bán 50% (+{quickSellGems.toLocaleString('vi-VN')})</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openListOnStallModal(item)}
+                        title="Đăng lên Gian hàng riêng với giá bán tự chọn"
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/80 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Store className="w-3.5 h-3.5" />
+                        <span>Đăng gian hàng</span>
+                      </button>
+                    </>
+                  )}
+                </>
+              ) : activeListing ? (
+                <div className="flex flex-wrap items-center gap-2 w-full justify-between">
+                  <span className="text-xs font-semibold text-amber-700 dark:text-amber-300 tabular-nums">
+                    Đang niêm yết giá {activeListing.askingPriceGems.toLocaleString('vi-VN')} Ngọc
                   </span>
-                ) : (
                   <button
                     type="button"
-                    onClick={() => void handleEquipOwned(item)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-bold transition-opacity cursor-pointer"
+                    onClick={() => {
+                      playTileClick();
+                      setShopSection('stall');
+                      setStallSubTab('active');
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-400/70 bg-amber-500/15 hover:bg-amber-500/25 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                   >
-                    <Check className="w-3.5 h-3.5" />
-                    {isAircraft
-                      ? item.id === 'aircraft_none'
-                        ? 'Cất máy bay'
-                        : 'Triển khai ra Hangar'
-                      : 'Trang bị ngay'}
+                    <Store className="w-3.5 h-3.5" />
+                    <span>Quản lý gian hàng</span>
                   </button>
-                )
+                </div>
               ) : (
                 <>
                   <button
                     type="button"
                     onClick={() => handlePreviewItem(item)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       isPreviewing
                         ? 'border-[#FF6B00] bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524]'
                         : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -521,7 +743,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                     whileTap={canAfford ? { scale: 0.96 } : undefined}
                     disabled={!canAfford || purchasingId === item.id}
                     onClick={() => void handlePurchase(item)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap tabular-nums ${
                       canAfford
                         ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white cursor-pointer'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
@@ -729,6 +951,128 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
             </div>
           </div>
 
+          {/* Relationship, Engagement & Wedding Ceremony Card */}
+          {myMarriage ? (
+            <div className="rounded-xl border border-rose-300/80 dark:border-rose-500/40 bg-gradient-to-r from-rose-50 via-pink-50/80 to-amber-50/70 dark:from-rose-950/50 dark:via-pink-950/35 dark:to-amber-950/30 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <Crown className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5 text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                    <Heart className="w-3.5 h-3.5 fill-current shrink-0" />
+                    <span>Vợ Chồng chính thức</span>
+                    {myMarriage.marriedAtMs > 0 && (
+                      <span className="font-semibold text-slate-500 dark:text-slate-400">
+                        · {formatTimestampVi(new Date(myMarriage.marriedAtMs))}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate mt-0.5">
+                    ♂ {myMarriage.groomName} ❤️ ♀ {myMarriage.brideName}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => openMarriageHub('status')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-700 bg-white/90 dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <HeartHandshake className="w-3.5 h-3.5" />
+                <span>Xem hôn nhân</span>
+              </button>
+            </div>
+          ) : myActiveEngagement ? (
+            <div className="rounded-xl border border-rose-300/80 dark:border-rose-500/40 bg-gradient-to-r from-rose-50 via-pink-50/70 to-white dark:from-rose-950/45 dark:via-pink-950/30 dark:to-slate-900 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex items-start gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-rose-500 to-pink-600 text-white flex items-center justify-center shrink-0 shadow-xs">
+                  <HeartHandshake className="w-5 h-5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                    Đã đính hôn · Chờ tổ chức đám cưới
+                  </div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate mt-0.5">
+                    {isEngagedGroom
+                      ? `Bạn đã đính hôn cùng ♀ ${myActiveEngagement.brideName}`
+                      : `Bạn đã đính hôn cùng ♂ ${myActiveEngagement.groomName}`}
+                  </div>
+                  <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-relaxed">
+                    {isEngagedGroom
+                      ? canOrganizeWedding
+                        ? `Bạn đã đủ ${WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc! Nhấn "Tổ chức đám cưới" để chính thức trở thành vợ chồng.`
+                        : `Cần đủ ${WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc để nút Tổ chức đám cưới sáng lên (còn thiếu ${missingWeddingGems.toLocaleString('vi-VN')} Ngọc).`
+                      : `Khi Phi Công Nam (${myActiveEngagement.groomName}) đủ ${WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc và bấm "Tổ chức đám cưới", hai bạn sẽ chính thức trở thành vợ chồng.`}
+                  </p>
+                </div>
+              </div>
+
+              {isEngagedGroom ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTileClick();
+                    if (!canOrganizeWedding) {
+                      addToast(
+                        'info',
+                        `Phi Công Nam cần có đủ ${WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc thì nút "Tổ chức đám cưới" mới sáng lên (còn thiếu ${missingWeddingGems.toLocaleString('vi-VN')} Ngọc).`
+                      );
+                      return;
+                    }
+                    setConfirmWeddingOpen(true);
+                  }}
+                  title={
+                    canOrganizeWedding
+                      ? `Tổ chức đám cưới cùng ${myActiveEngagement.brideName} (${WEDDING_COST_GEMS.toLocaleString('vi-VN')} Ngọc)`
+                      : `Cần đủ ${WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc để sáng nút Tổ chức đám cưới (thiếu ${missingWeddingGems.toLocaleString('vi-VN')} Ngọc)`
+                  }
+                  className={`inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                    canOrganizeWedding
+                      ? 'bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-600 hover:via-pink-600 hover:to-amber-600 text-white shadow-[0_6px_20px_rgba(244,63,94,0.38)]'
+                      : 'border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500'
+                  }`}
+                >
+                  {canOrganizeWedding ? (
+                    <Crown className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <Lock className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span>
+                    {canOrganizeWedding
+                      ? `Tổ chức đám cưới (${WEDDING_COST_GEMS.toLocaleString('vi-VN')} Ngọc)`
+                      : `Tổ chức đám cưới (Thiếu ${missingWeddingGems.toLocaleString('vi-VN')})`}
+                  </span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => openMarriageHub('status')}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-700 bg-white/90 dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <Heart className="w-3.5 h-3.5 fill-current" />
+                  <span>Hộp Cầu hôn</span>
+                </button>
+              )}
+            </div>
+          ) : pendingIncomingProposalsCount > 0 ? (
+            <div className="rounded-xl border border-rose-300/80 dark:border-rose-500/40 bg-rose-50/80 dark:bg-rose-950/35 px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-2 text-xs font-bold text-rose-700 dark:text-rose-300">
+                <Heart className="w-4 h-4 fill-current shrink-0" />
+                <span>
+                  Bạn đang có {pendingIncomingProposalsCount} lời cầu hôn chờ phản hồi!
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => openMarriageHub('incoming')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <HeartHandshake className="w-3.5 h-3.5" />
+                <span>Xem & Phản hồi</span>
+              </button>
+            </div>
+          ) : null}
+
           <Pilot3DCanvas
             equipped={effectiveEquipped}
             celebrateTrigger={celebrateCounter}
@@ -848,33 +1192,47 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
           <HangarLofiPlayer />
         </div>
 
-        {/* Right: Dual Store (Pilot Wardrobe + Aircraft Fleet Showroom) */}
+        {/* Right: Store & Personal Stall (Pilot Wardrobe + Aircraft Fleet + My Stall) */}
         <div className="xl:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
-          {/* Primary Store Switcher: Trang bị Phi công vs Gian hàng Máy bay */}
-          <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
+          {/* Primary Store Switcher */}
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
             <button
               type="button"
               onClick={() => handleSwitchShopSection('gear')}
-              className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 shopSection === 'gear'
                   ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <ShoppingBag className="w-4 h-4 shrink-0" />
-              <span>Trang bị Phi công</span>
+              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
+              <span>Trang bị</span>
             </button>
             <button
               type="button"
               onClick={() => handleSwitchShopSection('aircraft')}
-              className={`inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 shopSection === 'aircraft'
                   ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Plane className="w-4 h-4 shrink-0" />
-              <span>Gian hàng Máy bay</span>
+              <Plane className="w-3.5 h-3.5 shrink-0" />
+              <span>Máy bay</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchShopSection('stall')}
+              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+                shopSection === 'stall'
+                  ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs ring-1 ring-emerald-500/35'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <Store className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Gian hàng{myActiveListings.length > 0 ? ` (${myActiveListings.length})` : ''}
+              </span>
             </button>
           </div>
 
@@ -885,7 +1243,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   Cửa hàng Trang bị Phi công
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Nhấn "Thử 3D" để ướm trực tiếp lên nhân vật trước khi đổi Ngọc.
+                  Nhấn &ldquo;Thử 3D&rdquo; trước khi mua. Đồ đã mua có thể bán nhanh 50% hoặc đăng lên Gian hàng tự đặt giá.
                 </p>
               </div>
 
@@ -925,7 +1283,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 {itemsInSlot.map(renderShopCard)}
               </div>
             </>
-          ) : (
+          ) : shopSection === 'aircraft' ? (
             <>
               <div>
                 <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
@@ -933,7 +1291,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   Gian hàng Máy bay 3D (6 Hạng)
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Đủ bộ Trực thăng, UAV không người lái, Tiêm kích &amp; Oanh tạc cơ chiến lược Mỹ – Nga (MQ-9 Reaper, B-2 Spirit, SR-71, Su-57, Tu-160...) — nhấn &ldquo;Xem thử 3D&rdquo; để đưa ngay ra sàn bay.
+                  Đủ bộ Trực thăng, UAV, Tiêm kích &amp; Oanh tạc cơ chiến lược — máy bay đã mua cũng có thể bán lại 50% hoặc bày bán ở Gian hàng riêng.
                 </p>
               </div>
 
@@ -971,6 +1329,331 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
 
               <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
                 {filteredAircrafts.map(renderShopCard)}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <Store className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                    Gian hàng cá nhân của bạn
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                    Đăng bán đồ đã mua theo mức Ngọc mong muốn. Học viên khác trên Bảng xếp hạng có thể vào gian hàng của bạn để mua trực tiếp.
+                  </p>
+                </div>
+
+                {/* Stall Quick Summary */}
+                <div className="grid grid-cols-3 gap-2 tabular-nums">
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Đang bán</div>
+                    <div className="text-base font-extrabold text-emerald-600 dark:text-emerald-400">
+                      {myActiveListings.length}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Đã bán</div>
+                    <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                      {mySoldListings.length}
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3 py-2">
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">Doanh thu</div>
+                    <div className="text-base font-extrabold text-sky-600 dark:text-sky-400 truncate">
+                      +{myStallRevenueGems.toLocaleString('vi-VN')}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Stall Sub-tabs */}
+                <div className="grid grid-cols-3 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setStallSubTab('active')}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                      stallSubTab === 'active'
+                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40'
+                    }`}
+                  >
+                    Đang bán ({myActiveListings.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStallSubTab('inventory')}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                      stallSubTab === 'inventory'
+                        ? 'border-[#FF6B00] bg-[#FF6B00] text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/40'
+                    }`}
+                  >
+                    Đăng từ kho ({sellableOwnedItems.length})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStallSubTab('sold')}
+                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                      stallSubTab === 'sold'
+                        ? 'border-sky-600 bg-sky-600 text-white'
+                        : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-sky-500/40'
+                    }`}
+                  >
+                    Đã bán ({mySoldListings.length})
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1">
+                {stallSubTab === 'active' ? (
+                  myActiveListings.length === 0 ? (
+                    <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                      <Store className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                        Chưa có vật phẩm nào đang đăng bán
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Chọn mục &ldquo;Đăng từ kho&rdquo; để bày bán trang bị hoặc máy bay theo giá bạn mong muốn.
+                      </p>
+                      {sellableOwnedItems.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setStallSubTab('inventory')}
+                          className="mt-1 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <Store className="w-3.5 h-3.5" />
+                          <span>Chọn đồ đăng bán ngay</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    myActiveListings.map((listing) => {
+                      const catalogItem = PILOT_GEAR_BY_ID[listing.itemId];
+                      const rarityMeta = PILOT_GEAR_RARITY_META[listing.rarity];
+                      const slotLabel = PILOT_GEAR_SLOT_LABELS[listing.slot];
+                      const isCancelling = cancellingListingId === listing.listingId;
+                      const isAircraft = listing.slot === 'aircraft';
+                      return (
+                        <div
+                          key={listing.listingId}
+                          className="rounded-xl border border-emerald-500/35 bg-emerald-500/[0.04] dark:bg-emerald-500/10 p-3.5"
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className="w-10 h-10 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700 flex items-center justify-center"
+                              style={{
+                                background: catalogItem
+                                  ? `linear-gradient(135deg, ${catalogItem.swatchHex} 0%, ${catalogItem.swatchHex} 58%, ${catalogItem.accentHex} 58%, ${catalogItem.accentHex} 100%)`
+                                  : '#334155',
+                              }}
+                            >
+                              {isAircraft && (
+                                <span className="w-5 h-5 rounded-md bg-slate-950/65 text-white flex items-center justify-center">
+                                  <Plane className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                    {catalogItem?.nameVi || listing.itemNameVi}
+                                  </h4>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+                                    <span className={`font-semibold ${rarityMeta.textClass}`}>
+                                      {rarityMeta.labelVi}
+                                    </span>
+                                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span className="text-slate-500 dark:text-slate-400">
+                                      {slotLabel}
+                                    </span>
+                                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span className="text-slate-500 dark:text-slate-400">
+                                      Giá gốc {listing.originalPriceGems.toLocaleString('vi-VN')}
+                                    </span>
+                                  </div>
+                                </div>
+
+                                <div className="text-right shrink-0 tabular-nums">
+                                  <div className="inline-flex items-center gap-1 text-sm font-extrabold text-sky-600 dark:text-sky-400">
+                                    <Gem className="w-3.5 h-3.5" />
+                                    {listing.askingPriceGems.toLocaleString('vi-VN')}
+                                  </div>
+                                  <div className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                                    Đang công khai
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openEditStallPriceModal(listing)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  <Pencil className="w-3 h-3" />
+                                  <span>Đổi giá bán</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isCancelling}
+                                  onClick={() => void handleCancelListing(listing.listingId)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/30 hover:bg-rose-100 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-50"
+                                >
+                                  <RotateCcw className="w-3 h-3" />
+                                  <span>{isCancelling ? 'Đang thu hồi...' : 'Thu hồi về kho'}</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )
+                ) : stallSubTab === 'inventory' ? (
+                  sellableOwnedItems.length === 0 ? (
+                    <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
+                      <ShoppingBag className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                      <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                        Kho hiện chưa có vật phẩm đã mua để bán
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        Vật phẩm mặc định không thể bán. Hãy mua trang bị hoặc máy bay từ cửa hàng trước nhé!
+                      </p>
+                    </div>
+                  ) : (
+                    sellableOwnedItems.map((item) => {
+                      const rarityMeta = PILOT_GEAR_RARITY_META[item.rarity];
+                      const quickSellGems = getPilotGearQuickSellGems(item);
+                      const isEquipped = hangarState.equipped[item.slot] === item.id;
+                      const isAircraft = item.slot === 'aircraft';
+                      return (
+                        <div
+                          key={item.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-3.5"
+                        >
+                          <div className="flex items-start gap-3">
+                            <div
+                              className="w-10 h-10 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700 flex items-center justify-center"
+                              style={{
+                                background: `linear-gradient(135deg, ${item.swatchHex} 0%, ${item.swatchHex} 58%, ${item.accentHex} 58%, ${item.accentHex} 100%)`,
+                              }}
+                            >
+                              {isAircraft && (
+                                <span className="w-5 h-5 rounded-md bg-slate-950/65 text-white flex items-center justify-center">
+                                  <Plane className="w-3 h-3" />
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="min-w-0 flex-1 space-y-1">
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="min-w-0">
+                                  <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                                    {item.nameVi}
+                                  </h4>
+                                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] tabular-nums">
+                                    <span className={`font-semibold ${rarityMeta.textClass}`}>
+                                      {rarityMeta.labelVi}
+                                    </span>
+                                    <span className="text-slate-300 dark:text-slate-700">·</span>
+                                    <span className="text-slate-500 dark:text-slate-400">
+                                      {PILOT_GEAR_SLOT_LABELS[item.slot]}
+                                    </span>
+                                    {isEquipped && (
+                                      <>
+                                        <span className="text-slate-300 dark:text-slate-700">·</span>
+                                        <span className="font-semibold text-emerald-600 dark:text-emerald-400">
+                                          Đang trang bị
+                                        </span>
+                                      </>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="text-right shrink-0 tabular-nums">
+                                  <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                                    Gốc: {item.priceGems.toLocaleString('vi-VN')}
+                                  </div>
+                                  <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                                    50%: +{quickSellGems.toLocaleString('vi-VN')}
+                                  </div>
+                                </div>
+                              </div>
+
+                              <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => openListOnStallModal(item)}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  <Store className="w-3.5 h-3.5" />
+                                  <span>Đăng Gian hàng tự chọn giá</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    playTileClick();
+                                    setPendingQuickSellItem(item);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                                >
+                                  <Coins className="w-3.5 h-3.5" />
+                                  <span>Bán 50% (+{quickSellGems.toLocaleString('vi-VN')})</span>
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )
+                ) : mySoldListings.length === 0 ? (
+                  <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-1.5">
+                    <Gem className="w-8 h-8 text-slate-300 dark:text-slate-600 mx-auto" />
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                      Chưa có đơn hàng nào được bán
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Khi học viên khác mua đồ từ Gian hàng của bạn, Ngọc sẽ tự động cộng vào kho của bạn.
+                    </p>
+                  </div>
+                ) : (
+                  mySoldListings.map((listing) => {
+                    const catalogItem = PILOT_GEAR_BY_ID[listing.itemId];
+                    return (
+                      <div
+                        key={listing.listingId}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/40 p-3.5 flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                            {catalogItem?.nameVi || listing.itemNameVi}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                            Người mua:{' '}
+                            <strong className="text-slate-700 dark:text-slate-200">
+                              {listing.buyerName || 'Phi công'}
+                            </strong>
+                            {listing.soldAtMs > 0 && (
+                              <> · {formatTimestampVi(new Date(listing.soldAtMs))}</>
+                            )}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0 tabular-nums">
+                          <div className="inline-flex items-center gap-1 text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                            <Gem className="w-3.5 h-3.5" />+
+                            {listing.askingPriceGems.toLocaleString('vi-VN')}
+                          </div>
+                          <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                            {listing.sellerClaimed ? 'Đã cộng vào kho' : 'Đang cộng Ngọc...'}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
               </div>
             </>
           )}
@@ -1297,6 +1980,442 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 </div>
               );
             })()}
+          </div>,
+          document.body
+        )}
+
+      {/* Quick-Sell 50% Confirmation Modal */}
+      {pendingQuickSellItem &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[96] flex items-center justify-center bg-slate-950/80 px-4 py-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-quick-sell-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !quickSelling) {
+                setPendingQuickSellItem(null);
+              }
+            }}
+          >
+            {(() => {
+              const item = pendingQuickSellItem;
+              const refundGems = getPilotGearQuickSellGems(item);
+              const isEquipped = hangarState.equipped[item.slot] === item.id;
+              const afterGems = gemBreakdown.availableGems + refundGems;
+              return (
+                <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-950/70">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                        Bán nhanh vật phẩm (50%)
+                      </div>
+                      <h3
+                        id="confirm-quick-sell-title"
+                        className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5 truncate"
+                      >
+                        Bán &ldquo;{item.nameVi}&rdquo;?
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={quickSelling}
+                      onClick={() => setPendingQuickSellItem(null)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      aria-label="Đóng hộp thoại bán vật phẩm"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-center gap-3">
+                      <div
+                        className="w-11 h-11 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700"
+                        style={{
+                          background: `linear-gradient(135deg, ${item.swatchHex} 0%, ${item.swatchHex} 58%, ${item.accentHex} 58%, ${item.accentHex} 100%)`,
+                        }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {item.nameVi}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400">
+                          {PILOT_GEAR_RARITY_META[item.rarity].labelVi} ·{' '}
+                          {PILOT_GEAR_SLOT_LABELS[item.slot]}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2 text-xs tabular-nums">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">Giá mua mới</span>
+                        <span className="font-bold text-slate-700 dark:text-slate-200">
+                          {item.priceGems.toLocaleString('vi-VN')} Ngọc
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Hoàn lại ngay (50%)
+                        </span>
+                        <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
+                          +{refundGems.toLocaleString('vi-VN')} Ngọc
+                        </span>
+                      </div>
+                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                          Ngọc sau khi bán
+                        </span>
+                        <span className="font-extrabold text-sky-600 dark:text-sky-400 inline-flex items-center gap-1">
+                          <Gem className="w-3.5 h-3.5" />
+                          {afterGems.toLocaleString('vi-VN')} Ngọc
+                        </span>
+                      </div>
+                    </div>
+
+                    {isEquipped && (
+                      <p className="text-xs text-amber-700 dark:text-amber-300 bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl px-3 py-2">
+                        Vật phẩm này đang được trang bị trên Phi Công 3D — sau khi bán sẽ tự động chuyển về món mặc định.
+                      </p>
+                    )}
+
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={quickSelling}
+                        onClick={() => void handleConfirmQuickSell()}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-60 tabular-nums"
+                      >
+                        <Coins className="w-4 h-4" />
+                        <span>
+                          {quickSelling
+                            ? 'Đang xử lý...'
+                            : `Xác nhận bán (+${refundGems.toLocaleString('vi-VN')} Ngọc)`}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={quickSelling}
+                        onClick={() => {
+                          setPendingQuickSellItem(null);
+                          openListOnStallModal(item);
+                        }}
+                        className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/80 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <Store className="w-4 h-4" />
+                        <span>Muốn bán giá cao hơn? Đăng lên Gian hàng riêng</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={quickSelling}
+                        onClick={() => setPendingQuickSellItem(null)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>,
+          document.body
+        )}
+
+      {/* List on Stall / Edit Asking Price Modal */}
+      {stallPriceModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[96] flex items-center justify-center bg-slate-950/80 px-4 py-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="stall-price-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !stallSubmitting) {
+                setStallPriceModal(null);
+              }
+            }}
+          >
+            {(() => {
+              const { item, mode } = stallPriceModal;
+              const quickSellGems = getPilotGearQuickSellGems(item);
+              const parsedPrice = Math.floor(Number(stallPriceInput));
+              const isValidPrice =
+                Number.isFinite(parsedPrice) &&
+                parsedPrice >= PILOT_MARKET_MIN_PRICE_GEMS &&
+                parsedPrice <= PILOT_MARKET_MAX_PRICE_GEMS;
+              const presets = [
+                { label: '70%', price: Math.max(1, Math.round(item.priceGems * 0.7)) },
+                { label: '85%', price: Math.max(1, Math.round(item.priceGems * 0.85)) },
+                { label: '100%', price: item.priceGems },
+                { label: '120%', price: Math.max(2, Math.round(item.priceGems * 1.2)) },
+              ];
+              const diffVsShop = isValidPrice ? item.priceGems - parsedPrice : 0;
+              const diffPct =
+                item.priceGems > 0 ? Math.round((diffVsShop / item.priceGems) * 100) : 0;
+
+              return (
+                <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-950/70">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                        {mode === 'create' ? 'Đăng bán lên Gian hàng' : 'Cập nhật giá bán'}
+                      </div>
+                      <h3
+                        id="stall-price-modal-title"
+                        className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5 truncate"
+                      >
+                        {item.nameVi}
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={stallSubmitting}
+                      onClick={() => setStallPriceModal(null)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      aria-label="Đóng hộp thoại giá Gian hàng"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-3 text-xs tabular-nums rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 px-3.5 py-2.5">
+                      <div>
+                        <span className="text-slate-500 dark:text-slate-400">Giá shop gốc: </span>
+                        <strong className="text-slate-900 dark:text-white">
+                          {item.priceGems.toLocaleString('vi-VN')} Ngọc
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500 dark:text-slate-400">Bán nhanh 50%: </span>
+                        <strong className="text-amber-600 dark:text-amber-400">
+                          {quickSellGems.toLocaleString('vi-VN')} Ngọc
+                        </strong>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      <label
+                        htmlFor="stall-asking-price-input"
+                        className="block text-xs font-bold text-slate-700 dark:text-slate-200"
+                      >
+                        Nhập giá bạn muốn bán (Ngọc)
+                      </label>
+                      <div className="relative">
+                        <Gem className="w-4 h-4 text-sky-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <input
+                          id="stall-asking-price-input"
+                          type="number"
+                          min={PILOT_MARKET_MIN_PRICE_GEMS}
+                          max={PILOT_MARKET_MAX_PRICE_GEMS}
+                          step={1}
+                          value={stallPriceInput}
+                          onChange={(e) => setStallPriceInput(e.target.value)}
+                          placeholder="Ví dụ: 50"
+                          className="w-full pl-10 pr-16 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 text-base font-extrabold text-slate-900 dark:text-white tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        />
+                        <span className="absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400">
+                          Ngọc
+                        </span>
+                      </div>
+
+                      {/* Quick Preset Price Buttons */}
+                      <div className="grid grid-cols-4 gap-1.5 pt-0.5">
+                        {presets.map((p) => (
+                          <button
+                            key={p.label}
+                            type="button"
+                            onClick={() => {
+                              playTileClick();
+                              setStallPriceInput(String(p.price));
+                            }}
+                            className={`px-2 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                              parsedPrice === p.price
+                                ? 'border-emerald-600 bg-emerald-600 text-white'
+                                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-200 hover:border-emerald-500/50'
+                            }`}
+                          >
+                            <div>{p.label}</div>
+                            <div className="text-[10px] opacity-85">
+                              {p.price.toLocaleString('vi-VN')}
+                            </div>
+                          </button>
+                        ))}
+                      </div>
+
+                      {isValidPrice ? (
+                        <div className="text-xs font-semibold tabular-nums pt-1">
+                          {diffPct > 0 ? (
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              Rẻ hơn shop {diffPct}% — rất hấp dẫn với người mua trên Bảng xếp hạng!
+                            </span>
+                          ) : diffPct === 0 ? (
+                            <span className="text-slate-500 dark:text-slate-400">
+                              Bằng giá mua mới trong cửa hàng ({item.priceGems.toLocaleString('vi-VN')} Ngọc).
+                            </span>
+                          ) : (
+                            <span className="text-amber-600 dark:text-amber-400">
+                              Cao hơn giá shop {Math.abs(diffPct)}% (+{Math.abs(diffVsShop).toLocaleString('vi-VN')} Ngọc).
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                          Vui lòng nhập số nguyên từ {PILOT_MARKET_MIN_PRICE_GEMS} đến{' '}
+                          {PILOT_MARKET_MAX_PRICE_GEMS.toLocaleString('vi-VN')} Ngọc.
+                        </div>
+                      )}
+                    </div>
+
+                    {mode === 'create' && (
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                        Khi đăng bán, vật phẩm sẽ tạm chuyển ra Gian hàng công khai (bạn có thể thu hồi về kho bất cứ lúc nào nếu chưa có người mua). Khi có người mua, Ngọc sẽ tự động cộng vào kho của bạn!
+                      </p>
+                    )}
+
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={stallSubmitting}
+                        onClick={() => setStallPriceModal(null)}
+                        className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+                      >
+                        Hủy
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!isValidPrice || stallSubmitting}
+                        onClick={() => void handleSubmitStallPrice()}
+                        className="flex-[1.5] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Store className="w-4 h-4" />
+                        <span>
+                          {stallSubmitting
+                            ? 'Đang lưu...'
+                            : mode === 'create'
+                              ? 'Đăng lên Gian hàng'
+                              : 'Lưu giá bán mới'}
+                        </span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>,
+          document.body
+        )}
+
+      {/* Organize Wedding Confirmation Modal (Male Pilot >= 20,000 Gems) */}
+      {confirmWeddingOpen &&
+        myActiveEngagement &&
+        isEngagedGroom &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[97] flex items-center justify-center bg-slate-950/80 px-4 py-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wedding-confirm-modal-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !organizingWedding) {
+                setConfirmWeddingOpen(false);
+              }
+            }}
+          >
+            <div className="w-full max-w-md rounded-2xl border border-rose-300/60 dark:border-rose-500/40 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+              <div className="px-5 py-4 border-b border-rose-200/70 dark:border-rose-900/50 bg-gradient-to-r from-rose-50 via-pink-50/70 to-amber-50/60 dark:from-rose-950/60 dark:via-pink-950/40 dark:to-amber-950/30 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0">
+                    <Crown className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400">
+                      Lễ cưới Phi Công 3D
+                    </div>
+                    <h3
+                      id="wedding-confirm-modal-title"
+                      className="text-base font-extrabold text-slate-900 dark:text-white truncate"
+                    >
+                      Xác nhận tổ chức đám cưới
+                    </h3>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={organizingWedding}
+                  onClick={() => setConfirmWeddingOpen(false)}
+                  className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  aria-label="Đóng hộp thoại tổ chức đám cưới"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <div className="p-5 space-y-4">
+                <div className="rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50/60 dark:bg-rose-950/30 p-3.5 text-center space-y-1">
+                  <div className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                    Cặp đôi chính thức trở thành Vợ Chồng
+                  </div>
+                  <div className="text-base font-extrabold text-slate-900 dark:text-white">
+                    ♂ {myActiveEngagement.groomName} ❤️ ♀ {myActiveEngagement.brideName}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2 text-xs tabular-nums">
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Chi phí tổ chức đám cưới</span>
+                    <span className="font-extrabold text-rose-600 dark:text-rose-400 inline-flex items-center gap-1">
+                      <Gem className="w-3.5 h-3.5" />
+                      {WEDDING_COST_GEMS.toLocaleString('vi-VN')} Ngọc
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Ngọc hiện có của bạn</span>
+                    <span className="font-bold text-slate-900 dark:text-white">
+                      {availableGemsInt.toLocaleString('vi-VN')} Ngọc
+                    </span>
+                  </div>
+                  <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                    <span className="text-slate-500 dark:text-slate-400">Còn lại sau lễ cưới</span>
+                    <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
+                      {Math.max(0, availableGemsInt - WEDDING_COST_GEMS).toLocaleString('vi-VN')} Ngọc
+                    </span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Sau khi tổ chức đám cưới thành công, hai nhân vật sẽ chính thức trở thành Vợ Chồng và hiển thị danh hiệu Vợ Chồng trên Bảng xếp hạng cùng Hangar Phi Công 3D.
+                </p>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    disabled={organizingWedding}
+                    onClick={() => setConfirmWeddingOpen(false)}
+                    className="flex-1 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!canOrganizeWedding || organizingWedding}
+                    onClick={() => void handleConfirmOrganizeWedding()}
+                    className="flex-[1.6] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-600 hover:via-pink-600 hover:to-amber-600 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-extrabold transition-all cursor-pointer whitespace-nowrap shadow-[0_6px_18px_rgba(244,63,94,0.32)]"
+                  >
+                    <Crown className="w-4 h-4" />
+                    <span>
+                      {organizingWedding ? 'Đang cử hành lễ cưới...' : 'Xác nhận tổ chức đám cưới'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            </div>
           </div>,
           document.body
         )}

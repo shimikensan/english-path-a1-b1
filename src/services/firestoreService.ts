@@ -7,6 +7,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   Timestamp,
@@ -32,8 +33,12 @@ import {
   DEFAULT_HANGAR_STATE,
   DEFAULT_LUCKY_WHEEL_STATE,
   DEFAULT_OWNED_ITEMS,
+  isPilotGearSellable,
+  PILOT_GEAR_BY_ID,
   PILOT_GEAR_CATALOG,
   PILOT_GENDER_CHANGE_COST_GEMS,
+  PILOT_MARKET_MAX_PRICE_GEMS,
+  PILOT_MARKET_MIN_PRICE_GEMS,
   resolveLeaderboardCurrentGems,
   type PilotGender,
   type PilotHangarState,
@@ -76,6 +81,7 @@ import type {
   LuckyWheelSpinRecord,
   LuckyWheelState,
   PilotHangarDoc,
+  PilotMarketListingDoc,
   QuizRating,
   QuizResultDoc,
   ReadingPassageDoc,
@@ -2763,7 +2769,7 @@ export function normalizeLuckyWheelState(raw?: Partial<LuckyWheelState> | null):
   const totalSpins = Math.max(0, Math.min(100000, Math.floor(Number(raw.totalSpins ?? 0) || 0)));
   const totalGemsWon = Math.max(
     0,
-    Math.min(1000000, Math.floor(Number(raw.totalGemsWon ?? 0) || 0))
+    Math.min(10000000, Math.floor(Number(raw.totalGemsWon ?? 0) || 0))
   );
   const lastRewardLabel = truncate(
     typeof raw.lastRewardLabel === 'string' ? raw.lastRewardLabel.trim() : '',
@@ -2853,7 +2859,7 @@ export function mergeLuckyWheelStates(
   };
 }
 
-function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangarState {
+export function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangarState {
   if (!raw) return DEFAULT_HANGAR_STATE;
 
   const ownedSet = new Set<string>(DEFAULT_OWNED_ITEMS);
@@ -2881,7 +2887,7 @@ function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangar
 
   return {
     pilotGender: validPilotGender,
-    ownedItemIds: Array.from(ownedSet).slice(0, 60),
+    ownedItemIds: Array.from(ownedSet).slice(0, 100),
     equipped: {
       ...(validPilotGender ? { gender: validPilotGender } : {}),
       helmet: pickValidSlot(raw.equipped?.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
@@ -2892,10 +2898,49 @@ function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangar
       companion: pickValidSlot(raw.equipped?.companion, DEFAULT_EQUIPPED_GEAR.companion),
       aircraft: pickValidSlot(raw.equipped?.aircraft, DEFAULT_EQUIPPED_GEAR.aircraft),
     },
-    spentGems: Math.max(0, Math.min(1000000, Math.floor(Number(raw.spentGems ?? 0) || 0))),
-    bonusGems: Math.max(0, Math.min(1000000, Math.floor(Number(raw.bonusGems ?? 0) || 0))),
+    spentGems: Math.max(0, Math.min(100000000, Math.floor(Number(raw.spentGems ?? 0) || 0))),
+    bonusGems: Math.max(0, Math.min(100000000, Math.floor(Number(raw.bonusGems ?? 0) || 0))),
     luckyWheel: normalizeLuckyWheelState(raw.luckyWheel),
   };
+}
+
+export function buildCleanPilotHangarPayload(
+  uid: string,
+  state: PilotHangarState
+): Record<string, unknown> {
+  const safe = normalizeHangarState(state);
+  const cleanEquipped: Record<string, string> = {
+    helmet: safe.equipped.helmet,
+    goggles: safe.equipped.goggles,
+    suit: safe.equipped.suit,
+    scarf: safe.equipped.scarf,
+    backpack: safe.equipped.backpack,
+    companion: safe.equipped.companion,
+    aircraft: safe.equipped.aircraft,
+  };
+  if (safe.pilotGender) {
+    cleanEquipped.gender = safe.pilotGender;
+  }
+
+  const payload: Record<string, unknown> = {
+    uid,
+    ownedItemIds: safe.ownedItemIds,
+    equipped: cleanEquipped,
+    spentGems: safe.spentGems,
+    bonusGems: safe.bonusGems,
+    luckyWheel: normalizeLuckyWheelState(safe.luckyWheel),
+    updatedAt: serverTimestamp(),
+  };
+  if (safe.pilotGender) {
+    payload.pilotGender = safe.pilotGender;
+  }
+  return payload;
+}
+
+export function safeExistingMonotonicInt(value: unknown, max: number): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(max, Math.ceil(num));
 }
 
 export function subscribePilotHangar(
@@ -2925,86 +2970,127 @@ export function subscribePilotHangar(
 
 export async function savePilotHangarState(
   uid: string,
-  state: PilotHangarState
+  state: PilotHangarState,
+  options?: { allowGenderChange?: boolean; removeItemIds?: string[] }
 ): Promise<PilotHangarState> {
   const path = `pilot_hangar/${uid}`;
   const ref = doc(db, 'pilot_hangar', uid);
   const safe = normalizeHangarState(state);
 
-  try {
-    const existing = await getDoc(ref);
-    if (existing.exists()) {
-      const existingData = existing.data() as Partial<PilotHangarDoc>;
-      const existingGender: PilotGender | null =
-        existingData.pilotGender === 'male' || existingData.pilotGender === 'female'
-          ? existingData.pilotGender
-          : existingData.equipped?.gender === 'male' || existingData.equipped?.gender === 'female'
-            ? existingData.equipped.gender
-            : null;
-      const resolvedGender = safe.pilotGender ?? existingGender;
-      const mergedEquipped = {
-        helmet: safe.equipped.helmet,
-        goggles: safe.equipped.goggles,
-        suit: safe.equipped.suit,
-        scarf: safe.equipped.scarf,
-        backpack: safe.equipped.backpack,
-        companion: safe.equipped.companion,
-        aircraft: safe.equipped.aircraft,
-        ...(resolvedGender ? { gender: resolvedGender } : {}),
-      };
-      const existingSpent = Math.floor(Number(existingData.spentGems ?? 0) || 0);
-      const isGenderChange = Boolean(
-        existingGender && resolvedGender && existingGender !== resolvedGender
-      );
-      const minRequiredSpent = isGenderChange
-        ? existingSpent + PILOT_GENDER_CHANGE_COST_GEMS
-        : existingSpent;
-      const mergedSpent = Math.min(1000000, Math.max(safe.spentGems, minRequiredSpent));
-      const mergedBonus = Math.max(
-        safe.bonusGems,
-        Math.floor(Number(existingData.bonusGems ?? 0) || 0)
-      );
-      const mergedWheel = mergeLuckyWheelStates(
-        safe.luckyWheel,
-        normalizeLuckyWheelState(existingData.luckyWheel)
-      );
-      const updatePayload: Record<string, unknown> = {
-        ownedItemIds: safe.ownedItemIds,
-        equipped: mergedEquipped,
-        spentGems: mergedSpent,
-        bonusGems: mergedBonus,
-        luckyWheel: mergedWheel,
-        updatedAt: serverTimestamp(),
-      };
-      if (resolvedGender) {
-        updatePayload.pilotGender = resolvedGender;
-      }
-      await updateDoc(ref, updatePayload);
-      return {
-        ...safe,
-        pilotGender: resolvedGender,
-        equipped: mergedEquipped,
-        spentGems: mergedSpent,
-        bonusGems: mergedBonus,
-        luckyWheel: mergedWheel,
-      };
-    }
-
-    const createPayload: Record<string, unknown> = {
-      uid,
-      ownedItemIds: safe.ownedItemIds,
-      equipped: safe.equipped,
-      spentGems: safe.spentGems,
-      bonusGems: safe.bonusGems,
-      luckyWheel: safe.luckyWheel,
-      updatedAt: serverTimestamp(),
-    };
-    if (safe.pilotGender) {
-      createPayload.pilotGender = safe.pilotGender;
-    }
-
-    await setDoc(ref, createPayload);
+  // Skip Firestore writes before authentication/email verification is established
+  if (!auth.currentUser || !auth.currentUser.emailVerified || auth.currentUser.uid !== uid) {
     return safe;
+  }
+
+  const removeSet = new Set(
+    (options?.removeItemIds ?? []).filter((id) => !DEFAULT_OWNED_ITEMS.includes(id))
+  );
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const existing = await tx.get(ref);
+      if (existing.exists()) {
+        const existingData = existing.data() as Partial<PilotHangarDoc>;
+        const existingSafe = normalizeHangarState(existingData);
+        const existingGender: PilotGender | null =
+          existingData.pilotGender === 'male' || existingData.pilotGender === 'female'
+            ? existingData.pilotGender
+            : existingData.equipped?.gender === 'male' || existingData.equipped?.gender === 'female'
+              ? existingData.equipped.gender
+              : null;
+
+        // Only explicit gender-selection flows may switch an already-locked pilotGender;
+        // background writes (gear, RPS settlement, lucky wheel) preserve existingGender.
+        const resolvedGender: PilotGender | null = options?.allowGenderChange
+          ? safe.pilotGender ?? existingGender
+          : existingGender ?? safe.pilotGender;
+
+        const mergedOwnedIds = Array.from(
+          new Set([
+            ...DEFAULT_OWNED_ITEMS,
+            ...existingSafe.ownedItemIds,
+            ...safe.ownedItemIds,
+          ])
+        )
+          .filter((id) => !removeSet.has(id))
+          .slice(0, 100);
+
+        const ownedLookup = new Set(mergedOwnedIds);
+        const resolveSlot = (val: string, fallback: string) =>
+          ownedLookup.has(val) ? val : fallback;
+
+        const mergedEquipped = {
+          helmet: resolveSlot(safe.equipped.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
+          goggles: resolveSlot(safe.equipped.goggles, DEFAULT_EQUIPPED_GEAR.goggles),
+          suit: resolveSlot(safe.equipped.suit, DEFAULT_EQUIPPED_GEAR.suit),
+          scarf: resolveSlot(safe.equipped.scarf, DEFAULT_EQUIPPED_GEAR.scarf),
+          backpack: resolveSlot(safe.equipped.backpack, DEFAULT_EQUIPPED_GEAR.backpack),
+          companion: resolveSlot(safe.equipped.companion, DEFAULT_EQUIPPED_GEAR.companion),
+          aircraft: resolveSlot(safe.equipped.aircraft, DEFAULT_EQUIPPED_GEAR.aircraft),
+          ...(resolvedGender ? { gender: resolvedGender } : {}),
+        };
+
+        const existingSpent = safeExistingMonotonicInt(existingData.spentGems, 100000000);
+        const existingBonus = safeExistingMonotonicInt(existingData.bonusGems, 100000000);
+        const isGenderChange = Boolean(
+          existingGender && resolvedGender && existingGender !== resolvedGender
+        );
+        const minRequiredSpent = isGenderChange
+          ? existingSpent + PILOT_GENDER_CHANGE_COST_GEMS
+          : existingSpent;
+        const mergedSpent = Math.min(100000000, Math.max(safe.spentGems, minRequiredSpent));
+        const mergedBonus = Math.min(100000000, Math.max(safe.bonusGems, existingBonus));
+        const existingRawWheel =
+          existingData.luckyWheel && typeof existingData.luckyWheel === 'object'
+            ? existingData.luckyWheel
+            : null;
+        const mergedWheelBase = mergeLuckyWheelStates(
+          safe.luckyWheel,
+          normalizeLuckyWheelState(existingRawWheel)
+        );
+        const mergedWheel: LuckyWheelState = {
+          ...mergedWheelBase,
+          totalSpins: Math.max(
+            mergedWheelBase.totalSpins,
+            safeExistingMonotonicInt(existingRawWheel?.totalSpins, 100000)
+          ),
+          totalGemsWon: Math.max(
+            mergedWheelBase.totalGemsWon,
+            safeExistingMonotonicInt(existingRawWheel?.totalGemsWon, 10000000)
+          ),
+        };
+
+        const nextState: PilotHangarState = {
+          pilotGender: resolvedGender,
+          ownedItemIds: mergedOwnedIds,
+          equipped: mergedEquipped,
+          spentGems: mergedSpent,
+          bonusGems: mergedBonus,
+          luckyWheel: mergedWheel,
+        };
+
+        // Write full normalized document to strip any legacy/null keys and satisfy strict schema rules
+        tx.set(ref, buildCleanPilotHangarPayload(uid, nextState));
+        return nextState;
+      }
+
+      const createState: PilotHangarState = {
+        ...safe,
+        equipped: {
+          helmet: safe.equipped.helmet,
+          goggles: safe.equipped.goggles,
+          suit: safe.equipped.suit,
+          scarf: safe.equipped.scarf,
+          backpack: safe.equipped.backpack,
+          companion: safe.equipped.companion,
+          aircraft: safe.equipped.aircraft,
+          ...(safe.pilotGender ? { gender: safe.pilotGender } : {}),
+        },
+      };
+
+      tx.set(ref, buildCleanPilotHangarPayload(uid, createState));
+      return createState;
+    });
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       return safe;
@@ -3036,44 +3122,40 @@ export async function adminGrantGemsToUser(params: {
   const hangarRef = doc(db, 'pilot_hangar', targetUid);
 
   try {
-    const existingSnap = await getDoc(hangarRef);
-    let previousBonusGems = 0;
-    let nextBonusGems = 0;
-    let addedGems = 0;
+    const { previousBonusGems, nextBonusGems, addedGems } = await runTransaction(db, async (tx) => {
+      const existingSnap = await tx.get(hangarRef);
+      if (existingSnap.exists()) {
+        const existingData = existingSnap.data() as Partial<PilotHangarDoc>;
+        const existingSafe = normalizeHangarState(existingData);
+        const prevBonus = safeExistingMonotonicInt(existingData.bonusGems, 100000000);
+        const nextBonus = Math.min(100000000, prevBonus + safeAmount);
+        const delta = nextBonus - prevBonus;
 
-    if (existingSnap.exists()) {
-      const existingData = existingSnap.data() as Partial<PilotHangarDoc>;
-      previousBonusGems = Math.max(
-        0,
-        Math.min(1000000, Math.floor(Number(existingData.bonusGems ?? 0) || 0))
-      );
-      nextBonusGems = Math.min(1000000, previousBonusGems + safeAmount);
-      addedGems = nextBonusGems - previousBonusGems;
+        if (delta <= 0) {
+          throw new Error('Tài khoản này đã đạt giới hạn tối đa Ngọc thưởng.');
+        }
 
-      if (addedGems <= 0) {
-        throw new Error('Tài khoản này đã đạt giới hạn tối đa 1.000.000 Ngọc thưởng.');
+        const nextState: PilotHangarState = {
+          ...existingSafe,
+          spentGems: safeExistingMonotonicInt(existingData.spentGems, 100000000),
+          bonusGems: nextBonus,
+        };
+        tx.set(hangarRef, buildCleanPilotHangarPayload(targetUid, nextState));
+        return { previousBonusGems: prevBonus, nextBonusGems: nextBonus, addedGems: delta };
       }
 
-      await updateDoc(hangarRef, {
-        bonusGems: nextBonusGems,
-        updatedAt: serverTimestamp(),
-      });
-    } else {
-      previousBonusGems = 0;
-      nextBonusGems = Math.min(1000000, safeAmount);
-      addedGems = nextBonusGems;
+      const nextBonus = Math.min(100000000, safeAmount);
       const safeDefault = normalizeHangarState(DEFAULT_HANGAR_STATE);
-
-      await setDoc(hangarRef, {
-        uid: targetUid,
-        ownedItemIds: safeDefault.ownedItemIds,
-        equipped: safeDefault.equipped,
-        spentGems: 0,
-        bonusGems: nextBonusGems,
-        luckyWheel: safeDefault.luckyWheel,
-        updatedAt: serverTimestamp(),
-      });
-    }
+      tx.set(
+        hangarRef,
+        buildCleanPilotHangarPayload(targetUid, {
+          ...safeDefault,
+          spentGems: 0,
+          bonusGems: nextBonus,
+        })
+      );
+      return { previousBonusGems: 0, nextBonusGems: nextBonus, addedGems: nextBonus };
+    });
 
     // Mirror granted Gems onto existing leaderboard entry so BXH & Admin UI update immediately
     let updatedAvailableGems: number | null = null;
@@ -3132,6 +3214,531 @@ export async function adminGrantGemsToUser(params: {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
     }
     handleFirestoreError(error, OperationType.WRITE, hangarPath);
+  }
+}
+
+// --- Player-to-Player 3D Pilot Gear Marketplace (Stalls) ---
+
+function normalizeMarketListingDoc(
+  id: string,
+  raw: Record<string, unknown>
+): PilotMarketListingDoc | null {
+  const itemId = typeof raw.itemId === 'string' ? raw.itemId : '';
+  const catalogItem = PILOT_GEAR_BY_ID[itemId];
+  const sellerUid = typeof raw.sellerUid === 'string' ? raw.sellerUid : '';
+  if (!sellerUid || !catalogItem || catalogItem.rarity === 'starter') {
+    return null;
+  }
+  const status =
+    raw.status === 'active' || raw.status === 'sold' || raw.status === 'cancelled'
+      ? raw.status
+      : 'active';
+  return {
+    listingId: typeof raw.listingId === 'string' && raw.listingId ? raw.listingId : id,
+    sellerUid,
+    sellerName: truncate(
+      typeof raw.sellerName === 'string' && raw.sellerName.trim() ? raw.sellerName.trim() : 'Phi công',
+      100
+    ),
+    itemId: catalogItem.id,
+    slot: catalogItem.slot,
+    itemNameVi: truncate(
+      typeof raw.itemNameVi === 'string' && raw.itemNameVi.trim()
+        ? raw.itemNameVi.trim()
+        : catalogItem.nameVi,
+      120
+    ),
+    rarity: catalogItem.rarity,
+    originalPriceGems: Math.max(1, Math.floor(Number(raw.originalPriceGems ?? catalogItem.priceGems) || catalogItem.priceGems)),
+    askingPriceGems: Math.max(
+      PILOT_MARKET_MIN_PRICE_GEMS,
+      Math.min(
+        PILOT_MARKET_MAX_PRICE_GEMS,
+        Math.floor(Number(raw.askingPriceGems ?? catalogItem.priceGems) || catalogItem.priceGems)
+      )
+    ),
+    status,
+    buyerUid: typeof raw.buyerUid === 'string' ? raw.buyerUid : '',
+    buyerName: typeof raw.buyerName === 'string' ? truncate(raw.buyerName, 100) : '',
+    sellerClaimed: Boolean(raw.sellerClaimed),
+    createdAtMs: Math.max(0, Math.floor(Number(raw.createdAtMs ?? 0) || 0)),
+    soldAtMs: Math.max(0, Math.floor(Number(raw.soldAtMs ?? 0) || 0)),
+    createdAt: raw.createdAt as PilotMarketListingDoc['createdAt'],
+    updatedAt: raw.updatedAt as PilotMarketListingDoc['updatedAt'],
+  };
+}
+
+export function subscribeActiveMarketListings(
+  onData: (listings: PilotMarketListingDoc[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'pilot_market_listings'),
+    where('status', '==', 'active')
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: PilotMarketListingDoc[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = normalizeMarketListingDoc(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed && parsed.status === 'active') {
+          list.push(parsed);
+        }
+      });
+      list.sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onData(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, 'pilot_market_listings');
+      }
+    }
+  );
+}
+
+export function subscribeSellerMarketListings(
+  sellerUid: string,
+  onData: (listings: PilotMarketListingDoc[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'pilot_market_listings'),
+    where('sellerUid', '==', sellerUid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: PilotMarketListingDoc[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = normalizeMarketListingDoc(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed) {
+          list.push(parsed);
+        }
+      });
+      list.sort((a, b) => (b.soldAtMs || b.createdAtMs) - (a.soldAtMs || a.createdAtMs));
+      onData(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, `pilot_market_listings(seller=${sellerUid})`);
+      }
+    }
+  );
+}
+
+export async function createMarketListing(params: {
+  sellerUid: string;
+  sellerName: string;
+  itemId: string;
+  askingPriceGems: number;
+}): Promise<{ hangar: PilotHangarState; listing: PilotMarketListingDoc }> {
+  const { sellerUid, sellerName, itemId } = params;
+  const item = PILOT_GEAR_BY_ID[itemId];
+  if (!item || !isPilotGearSellable(item) || item.rarity === 'starter') {
+    throw new Error('Vật phẩm mặc định không thể đăng bán lên gian hàng.');
+  }
+  const listingRarity: 'rare' | 'epic' | 'legendary' = item.rarity;
+
+  const safePrice = Math.floor(Number(params.askingPriceGems));
+  if (
+    !Number.isFinite(safePrice) ||
+    safePrice < PILOT_MARKET_MIN_PRICE_GEMS ||
+    safePrice > PILOT_MARKET_MAX_PRICE_GEMS
+  ) {
+    throw new Error(
+      `Giá bán phải là số nguyên từ ${PILOT_MARKET_MIN_PRICE_GEMS.toLocaleString('vi-VN')} đến ${PILOT_MARKET_MAX_PRICE_GEMS.toLocaleString('vi-VN')} Ngọc.`
+    );
+  }
+
+  const nowMs = Date.now();
+  const rawListingId = `mkt_${sellerUid.slice(0, 12)}_${item.id}_${nowMs.toString(36)}`;
+  const listingId = sanitizeId(rawListingId).slice(0, 120);
+  const listingPath = `pilot_market_listings/${listingId}`;
+  const listingRef = doc(db, 'pilot_market_listings', listingId);
+  const hangarRef = doc(db, 'pilot_hangar', sellerUid);
+  const safeSellerName = truncate(sellerName.trim() || 'Phi công', 100);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const hangarSnap = await tx.get(hangarRef);
+      if (!hangarSnap.exists()) {
+        throw new Error('Bạn chưa sở hữu vật phẩm này trong kho.');
+      }
+      const existingData = hangarSnap.data() as Partial<PilotHangarDoc>;
+      const existingSafe = normalizeHangarState(existingData);
+      if (!existingSafe.ownedItemIds.includes(item.id)) {
+        throw new Error('Vật phẩm này không có trong kho của bạn hoặc đang được đăng bán.');
+      }
+
+      const nextOwnedIds = Array.from(
+        new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds])
+      )
+        .filter((id) => id !== item.id)
+        .slice(0, 100);
+
+      const nextEquipped = {
+        helmet: existingSafe.equipped.helmet,
+        goggles: existingSafe.equipped.goggles,
+        suit: existingSafe.equipped.suit,
+        scarf: existingSafe.equipped.scarf,
+        backpack: existingSafe.equipped.backpack,
+        companion: existingSafe.equipped.companion,
+        aircraft: existingSafe.equipped.aircraft,
+        ...(existingSafe.pilotGender ? { gender: existingSafe.pilotGender } : {}),
+      };
+      if (nextEquipped[item.slot] === item.id) {
+        nextEquipped[item.slot] = DEFAULT_EQUIPPED_GEAR[item.slot];
+      }
+
+      const nextHangar: PilotHangarState = {
+        ...existingSafe,
+        ownedItemIds: nextOwnedIds,
+        equipped: nextEquipped,
+        spentGems: safeExistingMonotonicInt(existingData.spentGems, 100000000),
+        bonusGems: safeExistingMonotonicInt(existingData.bonusGems, 100000000),
+      };
+
+      const listingDoc: PilotMarketListingDoc = {
+        listingId,
+        sellerUid,
+        sellerName: safeSellerName,
+        itemId: item.id,
+        slot: item.slot,
+        itemNameVi: truncate(item.nameVi, 120),
+        rarity: listingRarity,
+        originalPriceGems: item.priceGems,
+        askingPriceGems: safePrice,
+        status: 'active',
+        buyerUid: '',
+        buyerName: '',
+        sellerClaimed: false,
+        createdAtMs: nowMs,
+        soldAtMs: 0,
+      };
+
+      tx.set(hangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
+      tx.set(listingRef, {
+        ...listingDoc,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      return {
+        hangar: nextHangar,
+        listing: listingDoc,
+      };
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('không có trong kho') ||
+        error.message.includes('chưa sở hữu') ||
+        error.message.includes('Giá bán') ||
+        error.message.includes('mặc định'))
+    ) {
+      throw error;
+    }
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, listingPath);
+  }
+}
+
+export async function updateMarketListingPrice(params: {
+  listingId: string;
+  askingPriceGems: number;
+}): Promise<void> {
+  const safePrice = Math.floor(Number(params.askingPriceGems));
+  if (
+    !Number.isFinite(safePrice) ||
+    safePrice < PILOT_MARKET_MIN_PRICE_GEMS ||
+    safePrice > PILOT_MARKET_MAX_PRICE_GEMS
+  ) {
+    throw new Error(
+      `Giá bán phải là số nguyên từ ${PILOT_MARKET_MIN_PRICE_GEMS.toLocaleString('vi-VN')} đến ${PILOT_MARKET_MAX_PRICE_GEMS.toLocaleString('vi-VN')} Ngọc.`
+    );
+  }
+
+  const listingPath = `pilot_market_listings/${params.listingId}`;
+  try {
+    await updateDoc(doc(db, 'pilot_market_listings', params.listingId), {
+      askingPriceGems: safePrice,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    handleFirestoreError(error, OperationType.UPDATE, listingPath);
+  }
+}
+
+export async function cancelMarketListing(params: {
+  listingId: string;
+  sellerUid: string;
+}): Promise<{ hangar: PilotHangarState; itemId: string }> {
+  const { listingId, sellerUid } = params;
+  const listingPath = `pilot_market_listings/${listingId}`;
+  const listingRef = doc(db, 'pilot_market_listings', listingId);
+  const hangarRef = doc(db, 'pilot_hangar', sellerUid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const listingSnap = await tx.get(listingRef);
+      const hangarSnap = await tx.get(hangarRef);
+
+      if (!listingSnap.exists()) {
+        throw new Error('Không tìm thấy vật phẩm đang đăng bán này.');
+      }
+      const listing = normalizeMarketListingDoc(
+        listingSnap.id,
+        listingSnap.data() as Record<string, unknown>
+      );
+      if (!listing || listing.sellerUid !== sellerUid) {
+        throw new Error('Bạn không có quyền thu hồi vật phẩm này.');
+      }
+      if (listing.status !== 'active') {
+        throw new Error(
+          listing.status === 'sold'
+            ? 'Vật phẩm này vừa được người chơi khác mua rồi!'
+            : 'Vật phẩm này đã được thu hồi trước đó.'
+        );
+      }
+
+      const existingRaw = hangarSnap.exists()
+        ? (hangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const existingSafe = existingRaw
+        ? normalizeHangarState(existingRaw)
+        : DEFAULT_HANGAR_STATE;
+
+      const nextOwnedIds = Array.from(
+        new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
+      ).slice(0, 100);
+
+      const nextHangar: PilotHangarState = {
+        ...existingSafe,
+        ownedItemIds: nextOwnedIds,
+        spentGems: existingRaw
+          ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+          : existingSafe.spentGems,
+        bonusGems: existingRaw
+          ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+          : existingSafe.bonusGems,
+      };
+
+      tx.update(listingRef, {
+        status: 'cancelled',
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(hangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
+
+      return {
+        hangar: nextHangar,
+        itemId: listing.itemId,
+      };
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('thu hồi') ||
+        error.message.includes('vừa được') ||
+        error.message.includes('Không tìm thấy'))
+    ) {
+      throw error;
+    }
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, listingPath);
+  }
+}
+
+export async function purchaseMarketListing(params: {
+  listingId: string;
+  buyerUid: string;
+  buyerName: string;
+  availableGems: number;
+}): Promise<{ hangar: PilotHangarState; listing: PilotMarketListingDoc }> {
+  const { listingId, buyerUid, buyerName, availableGems } = params;
+  const listingPath = `pilot_market_listings/${listingId}`;
+  const listingRef = doc(db, 'pilot_market_listings', listingId);
+  const buyerHangarRef = doc(db, 'pilot_hangar', buyerUid);
+  const safeBuyerName = truncate(buyerName.trim() || 'Phi công', 100);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const listingSnap = await tx.get(listingRef);
+      const buyerHangarSnap = await tx.get(buyerHangarRef);
+
+      if (!listingSnap.exists()) {
+        throw new Error('Vật phẩm này không còn tồn tại trên gian hàng.');
+      }
+      const listing = normalizeMarketListingDoc(
+        listingSnap.id,
+        listingSnap.data() as Record<string, unknown>
+      );
+      if (!listing || listing.status !== 'active') {
+        throw new Error('Vật phẩm này vừa được người khác mua hoặc đã bị thu hồi.');
+      }
+      if (listing.sellerUid === buyerUid) {
+        throw new Error('Bạn không thể tự mua vật phẩm trong gian hàng của chính mình.');
+      }
+      if (availableGems < listing.askingPriceGems) {
+        const missing = listing.askingPriceGems - availableGems;
+        throw new Error(`Bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc để mua vật phẩm này.`);
+      }
+
+      const existingRaw = buyerHangarSnap.exists()
+        ? (buyerHangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const existingSafe = existingRaw
+        ? normalizeHangarState(existingRaw)
+        : DEFAULT_HANGAR_STATE;
+
+      if (existingSafe.ownedItemIds.includes(listing.itemId)) {
+        throw new Error('Bạn đã sở hữu vật phẩm này trong kho rồi.');
+      }
+
+      const nextOwnedIds = Array.from(
+        new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
+      ).slice(0, 100);
+      const baseSpent = existingRaw
+        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+        : existingSafe.spentGems;
+      const baseBonus = existingRaw
+        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+        : existingSafe.bonusGems;
+      const nextSpentGems = Math.min(100000000, baseSpent + listing.askingPriceGems);
+      const soldAtMs = Date.now();
+
+      const nextHangar: PilotHangarState = {
+        ...existingSafe,
+        ownedItemIds: nextOwnedIds,
+        spentGems: nextSpentGems,
+        bonusGems: baseBonus,
+      };
+
+      tx.update(listingRef, {
+        status: 'sold',
+        buyerUid,
+        buyerName: safeBuyerName,
+        soldAtMs,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(buyerHangarRef, buildCleanPilotHangarPayload(buyerUid, nextHangar));
+
+      return {
+        hangar: nextHangar,
+        listing: {
+          ...listing,
+          status: 'sold',
+          buyerUid,
+          buyerName: safeBuyerName,
+          soldAtMs,
+        },
+      };
+    });
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message.includes('không còn tồn tại') ||
+        error.message.includes('vừa được người khác') ||
+        error.message.includes('không thể tự mua') ||
+        error.message.includes('còn thiếu') ||
+        error.message.includes('đã sở hữu'))
+    ) {
+      throw error;
+    }
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    handleFirestoreError(error, OperationType.WRITE, listingPath);
+  }
+}
+
+export async function claimSoldMarketListingProceeds(params: {
+  listingId: string;
+  sellerUid: string;
+}): Promise<{
+  listing: PilotMarketListingDoc;
+  creditedGems: number;
+  hangar: PilotHangarState;
+} | null> {
+  const { listingId, sellerUid } = params;
+  const listingPath = `pilot_market_listings/${listingId}`;
+  const listingRef = doc(db, 'pilot_market_listings', listingId);
+  const sellerHangarRef = doc(db, 'pilot_hangar', sellerUid);
+
+  try {
+    return await runTransaction(db, async (tx) => {
+      const listingSnap = await tx.get(listingRef);
+      const sellerHangarSnap = await tx.get(sellerHangarRef);
+
+      if (!listingSnap.exists()) return null;
+      const listing = normalizeMarketListingDoc(
+        listingSnap.id,
+        listingSnap.data() as Record<string, unknown>
+      );
+      if (
+        !listing ||
+        listing.sellerUid !== sellerUid ||
+        listing.status !== 'sold' ||
+        listing.sellerClaimed
+      ) {
+        return null;
+      }
+
+      const existingRaw = sellerHangarSnap.exists()
+        ? (sellerHangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const existingSafe = existingRaw
+        ? normalizeHangarState(existingRaw)
+        : DEFAULT_HANGAR_STATE;
+
+      const baseSpent = existingRaw
+        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+        : existingSafe.spentGems;
+      const baseBonus = existingRaw
+        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+        : existingSafe.bonusGems;
+      const nextBonusGems = Math.min(100000000, baseBonus + listing.askingPriceGems);
+
+      const nextHangar: PilotHangarState = {
+        ...existingSafe,
+        spentGems: baseSpent,
+        bonusGems: nextBonusGems,
+      };
+
+      tx.update(listingRef, {
+        sellerClaimed: true,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(sellerHangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
+
+      return {
+        listing: { ...listing, sellerClaimed: true },
+        creditedGems: listing.askingPriceGems,
+        hangar: nextHangar,
+      };
+    });
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      return null;
+    }
+    handleFirestoreError(error, OperationType.WRITE, listingPath);
   }
 }
 

@@ -596,6 +596,46 @@
   animation: lw-sparkle-twinkle 2.1s ease-in-out 1.05s infinite;
 }
 
+/* Married Pilot Floating Golden Ring Animation on Leaderboard Avatars */
+@keyframes married-ring-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) rotate(-4deg);
+  }
+  50% {
+    transform: translate3d(0, -3.5px, 0) rotate(4deg);
+  }
+}
+
+@keyframes married-ring-glint {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.72);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.16);
+  }
+}
+
+.married-ring-float {
+  will-change: transform;
+  animation: married-ring-float 3.2s ease-in-out infinite;
+  filter: drop-shadow(0 2px 4px rgba(217, 119, 6, 0.42));
+}
+
+.dark .married-ring-float {
+  filter: drop-shadow(0 2px 6px rgba(251, 191, 36, 0.52));
+}
+
+.married-ring-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+  animation: married-ring-glint 2.6s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .flashcard-inner,
   .cockpit-radar-panel-interactive {
@@ -610,7 +650,9 @@
   .levelup-sunburst-spin,
   .levelup-shockwave-1,
   .levelup-shockwave-2,
-  .levelup-halo-pulse {
+  .levelup-halo-pulse,
+  .married-ring-float,
+  .married-ring-glint {
     animation: none;
   }
   .lucky-wheel-shimmer::after,

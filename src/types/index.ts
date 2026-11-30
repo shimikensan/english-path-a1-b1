@@ -605,6 +605,79 @@ export interface RpsDuelTarget {
   source: RpsChallengeSource;
 }
 
+export type PilotMarketListingStatus = 'active' | 'sold' | 'cancelled';
+
+export interface PilotMarketListingDoc {
+  listingId: string;
+  sellerUid: string;
+  sellerName: string;
+  itemId: string;
+  slot: 'helmet' | 'goggles' | 'suit' | 'scarf' | 'backpack' | 'companion' | 'aircraft';
+  itemNameVi: string;
+  rarity: 'rare' | 'epic' | 'legendary';
+  originalPriceGems: number;
+  askingPriceGems: number;
+  status: PilotMarketListingStatus;
+  buyerUid: string;
+  buyerName: string;
+  sellerClaimed: boolean;
+  createdAtMs: number;
+  soldAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export type PilotProposalStatus =
+  | 'pending'
+  | 'accepted'
+  | 'declined'
+  | 'cancelled'
+  | 'married';
+
+export interface PilotProposalDoc {
+  proposalId: string;
+  proposerUid: string;
+  proposerName: string;
+  proposerGender: 'male' | 'female';
+  recipientUid: string;
+  recipientName: string;
+  recipientGender: 'male' | 'female';
+  groomUid: string;
+  groomName: string;
+  brideUid: string;
+  brideName: string;
+  participantUids: [string, string];
+  feeGems: number;
+  message: string;
+  status: PilotProposalStatus;
+  marriageId: string;
+  createdAtMs: number;
+  respondedAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface PilotMarriageDoc {
+  marriageId: string;
+  proposalId: string;
+  groomUid: string;
+  groomName: string;
+  brideUid: string;
+  brideName: string;
+  coupleUids: [string, string];
+  weddingCostGems: number;
+  status: 'married';
+  marriedAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface ProposalTarget {
+  recipientUid: string;
+  recipientName: string;
+  recipientGender: 'male' | 'female';
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'pilot-hangar'

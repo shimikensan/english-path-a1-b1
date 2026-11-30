@@ -1091,7 +1091,7 @@
         },
         "ownedItemIds": {
           "type": "array",
-          "description": "Bounded list of unlocked 3D pilot gear item IDs (max 40)."
+          "description": "Bounded list of unlocked 3D pilot gear item IDs (max 100)."
         },
         "equipped": {
           "type": "object",
@@ -1099,11 +1099,11 @@
         },
         "spentGems": {
           "type": "number",
-          "description": "Total gems spent purchasing 3D pilot gear."
+          "description": "Total gems spent purchasing 3D pilot gear and gender changes (0 to 100,000,000)."
         },
         "bonusGems": {
           "type": "number",
-          "description": "Additional gems earned from mini-games, daily lucky wheel spins, and special activities."
+          "description": "Additional gems earned from mini-games, daily lucky wheel spins, marketplace sales, admin grants, and special activities (0 to 100,000,000)."
         },
         "luckyWheel": {
           "type": "object",
@@ -1517,6 +1517,304 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PilotMarketListing": {
+      "title": "PilotMarketListing",
+      "description": "PII-free player-to-player 3D Pilot gear stall listing where learners sell owned gear at a custom Gem price.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "sellerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["helmet", "goggles", "suit", "scarf", "backpack", "companion", "aircraft"]
+        },
+        "itemNameVi": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "rarity": {
+          "type": "string",
+          "enum": ["rare", "epic", "legendary"]
+        },
+        "originalPriceGems": {
+          "type": "number",
+          "description": "Official shop price in Gems (1 to 100,000)."
+        },
+        "askingPriceGems": {
+          "type": "number",
+          "description": "Seller's custom asking price in Gems (1 to 1,000,000)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "sold", "cancelled"]
+        },
+        "buyerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "buyerName": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "sellerClaimed": {
+          "type": "boolean"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "soldAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listingId",
+        "sellerUid",
+        "sellerName",
+        "itemId",
+        "slot",
+        "itemNameVi",
+        "rarity",
+        "originalPriceGems",
+        "askingPriceGems",
+        "status",
+        "buyerUid",
+        "buyerName",
+        "sellerClaimed",
+        "createdAtMs",
+        "soldAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PilotProposal": {
+      "title": "PilotProposal",
+      "description": "Marriage proposal between two opposite-gender 3D Pilots (requires >= 10,000 Gems to propose, 2,000 Gems fee, recipient acceptance before wedding).",
+      "type": "object",
+      "properties": {
+        "proposalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "proposerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "proposerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "proposerGender": {
+          "type": "string",
+          "enum": ["male", "female"]
+        },
+        "recipientUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "recipientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "recipientGender": {
+          "type": "string",
+          "enum": ["male", "female"]
+        },
+        "groomUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groomName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "brideUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brideName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Exactly 2 UIDs: [proposerUid, recipientUid]."
+        },
+        "feeGems": {
+          "type": "number",
+          "description": "Proposal fee paid in Gems (2000)."
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "cancelled", "married"]
+        },
+        "marriageId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "respondedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "proposalId",
+        "proposerUid",
+        "proposerName",
+        "proposerGender",
+        "recipientUid",
+        "recipientName",
+        "recipientGender",
+        "groomUid",
+        "groomName",
+        "brideUid",
+        "brideName",
+        "participantUids",
+        "feeGems",
+        "message",
+        "status",
+        "marriageId",
+        "createdAtMs",
+        "respondedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PilotMarriage": {
+      "title": "PilotMarriage",
+      "description": "Official marriage record created once the engaged Male Pilot organizes the wedding (20,000 Gems).",
+      "type": "object",
+      "properties": {
+        "marriageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "proposalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groomUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "groomName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "brideUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brideName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "coupleUids": {
+          "type": "array",
+          "description": "Exactly 2 UIDs: [groomUid, brideUid]."
+        },
+        "weddingCostGems": {
+          "type": "number",
+          "description": "Wedding ceremony cost paid by the Groom in Gems (20000)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["married"]
+        },
+        "marriedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "marriageId",
+        "proposalId",
+        "groomUid",
+        "groomName",
+        "brideUid",
+        "brideName",
+        "coupleUids",
+        "weddingCostGems",
+        "status",
+        "marriedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1603,6 +1901,18 @@
     "/rps_challenges/{challengeId}": {
       "schema": { "$ref": "#/entities/RpsChallenge" },
       "description": "Real-time Rock-Paper-Scissors (Oan Tu Ti) gem wager duels between two learners."
+    },
+    "/pilot_market_listings/{listingId}": {
+      "schema": { "$ref": "#/entities/PilotMarketListing" },
+      "description": "PII-free player-to-player 3D Pilot gear stall listings browsable from the Leaderboard."
+    },
+    "/pilot_proposals/{proposalId}": {
+      "schema": { "$ref": "#/entities/PilotProposal" },
+      "description": "Marriage proposals and engagements between opposite-gender 3D Pilots."
+    },
+    "/pilot_marriages/{marriageId}": {
+      "schema": { "$ref": "#/entities/PilotMarriage" },
+      "description": "PII-free official married couple records displayed across Pilot 3D Hangar and Leaderboard."
     }
   }
 }

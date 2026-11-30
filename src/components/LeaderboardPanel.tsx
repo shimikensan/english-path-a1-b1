@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,10 +10,13 @@ import {
   Eye,
   Flame,
   Gem,
+  Heart,
+  HeartHandshake,
   Medal,
   Plane,
   RefreshCw,
   Search,
+  Store,
   Swords,
   Trophy,
   Users,
@@ -23,6 +26,11 @@ import { PILOT_RANKS } from '../data';
 import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
 import { FIRESTORE_PRICING_URL, FIRESTORE_UPGRADE_URL } from '../firebase';
 import {
+  openMarriageHub,
+  openProposalComposer,
+  PROPOSAL_MIN_GEMS_REQUIRED,
+} from '../services/marriageService';
+import {
   openRpsChallengeComposer,
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
@@ -30,8 +38,10 @@ import {
 import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
 import {
   LeaderboardPilotModal,
+  type PilotModalProposalAction,
   type RankedLeaderboardEntry,
 } from './pilot3d/LeaderboardPilotModal';
+import { PlayerStallModal } from './pilot3d/PlayerStallModal';
 
 interface LeaderboardPanelProps {
   compact?: boolean;
@@ -48,6 +58,130 @@ function getInitials(name: string): string {
   if (parts.length === 0) return 'P';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+interface LeaderboardAvatarProps {
+  displayName: string;
+  avatarBg: string;
+  size: 'sm' | 'md';
+  spouseName?: string | null;
+}
+
+function LeaderboardAvatar({
+  displayName,
+  avatarBg,
+  size,
+  spouseName,
+}: LeaderboardAvatarProps) {
+  const gradId = useId();
+  const isMarried = Boolean(spouseName);
+  const sizeClass =
+    size === 'md' ? 'w-11 h-11 text-sm font-extrabold' : 'w-9 h-9 text-xs font-bold';
+  const ringPosClass =
+    size === 'md' ? '-top-3.5 w-9 h-[18px]' : '-top-3 w-8 h-4';
+
+  return (
+    <div
+      className={`relative shrink-0 ${isMarried ? 'mt-2' : 'mt-0.5'}`}
+      title={spouseName ? `Đã kết hôn cùng ${spouseName}` : undefined}
+    >
+      {isMarried && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none select-none absolute left-1/2 -translate-x-1/2 z-10 ${ringPosClass}`}
+        >
+          <svg
+            viewBox="0 0 36 18"
+            fill="none"
+            className="w-full h-full overflow-visible married-ring-float"
+          >
+            <defs>
+              <linearGradient
+                id={`${gradId}-band`}
+                x1="3"
+                y1="5"
+                x2="33"
+                y2="15"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0%" stopColor="#FEF08A" />
+                <stop offset="28%" stopColor="#FACC15" />
+                <stop offset="56%" stopColor="#F59E0B" />
+                <stop offset="82%" stopColor="#D97706" />
+                <stop offset="100%" stopColor="#FDE68A" />
+              </linearGradient>
+              <linearGradient
+                id={`${gradId}-shine`}
+                x1="8"
+                y1="6"
+                x2="28"
+                y2="14"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
+                <stop offset="50%" stopColor="#FEF9C3" stopOpacity="0.65" />
+                <stop offset="100%" stopColor="#F59E0B" stopOpacity="0.15" />
+              </linearGradient>
+              <linearGradient
+                id={`${gradId}-gem`}
+                x1="15"
+                y1="1"
+                x2="21"
+                y2="7"
+                gradientUnits="userSpaceOnUse"
+              >
+                <stop offset="0%" stopColor="#FFFFFF" />
+                <stop offset="55%" stopColor="#E0F2FE" />
+                <stop offset="100%" stopColor="#7DD3FC" />
+              </linearGradient>
+            </defs>
+
+            {/* Golden Ring Halo Band */}
+            <ellipse
+              cx="18"
+              cy="10.5"
+              rx="13.5"
+              ry="4.8"
+              stroke={`url(#${gradId}-band)`}
+              strokeWidth="2.8"
+            />
+            {/* Crisp Specular Rim Highlight */}
+            <ellipse
+              cx="18"
+              cy="10.1"
+              rx="13.1"
+              ry="4.3"
+              stroke={`url(#${gradId}-shine)`}
+              strokeWidth="0.9"
+            />
+            {/* Mounted Wedding Diamond Accent */}
+            <polygon
+              points="18,1.4 20.8,4.1 18,6.7 15.2,4.1"
+              fill={`url(#${gradId}-gem)`}
+              stroke="#F59E0B"
+              strokeWidth="0.7"
+              strokeLinejoin="round"
+            />
+            {/* Gentle Twinkling Glint Star */}
+            <path
+              d="M25.5 2.5 L26.1 4.1 L27.7 4.7 L26.1 5.3 L25.5 6.9 L24.9 5.3 L23.3 4.7 L24.9 4.1 Z"
+              fill="#FEF9C3"
+              className="married-ring-glint"
+            />
+          </svg>
+        </span>
+      )}
+      <div
+        className={`rounded-full border flex items-center justify-center ${sizeClass} ${avatarBg} ${
+          isMarried
+            ? 'ring-2 ring-amber-400/80 dark:ring-amber-300/80 ring-offset-1 ring-offset-white dark:ring-offset-slate-900'
+            : ''
+        }`}
+      >
+        {getInitials(displayName)}
+      </div>
+    </div>
+  );
 }
 
 function getRankVisual(rank: number) {
@@ -112,12 +246,187 @@ export function LeaderboardPanel({
     lessons,
     gemBreakdown,
     hangarState,
+    activeMarketListings,
+    myProposals,
+    activeMarriages,
+    myActiveEngagement,
+    myMarriage,
+    pendingIncomingProposalsCount,
+    addToast,
   } = useApp();
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('ALL');
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>('completion');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPilotEntry, setSelectedPilotEntry] = useState<RankedLeaderboardEntry | null>(null);
+  const [selectedStallEntry, setSelectedStallEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
+
+  const stallCountByUid = useMemo(() => {
+    const counts = new Map<string, number>();
+    activeMarketListings.forEach((listing) => {
+      if (listing.status === 'active') {
+        counts.set(listing.sellerUid, (counts.get(listing.sellerUid) ?? 0) + 1);
+      }
+    });
+    return counts;
+  }, [activeMarketListings]);
+
+  const spouseByUid = useMemo(() => {
+    const map = new Map<string, { spouseUid: string; spouseName: string }>();
+    activeMarriages.forEach((m) => {
+      if (m.status !== 'married') return;
+      map.set(m.groomUid, { spouseUid: m.brideUid, spouseName: m.brideName });
+      map.set(m.brideUid, { spouseUid: m.groomUid, spouseName: m.groomName });
+    });
+    return map;
+  }, [activeMarriages]);
+
+  const getProposalActionForEntry = (
+    entry: RankedLeaderboardEntry | null
+  ): PilotModalProposalAction | null => {
+    if (!entry || !profile?.uid || entry.uid === profile.uid) return null;
+    const myGender = hangarState.pilotGender;
+    const rawTargetGender = entry.pilotEquipped?.gender;
+    const targetGender =
+      rawTargetGender === 'male' || rawTargetGender === 'female' ? rawTargetGender : null;
+
+    // Require BOTH players to have chosen their Pilot gender AND be opposite genders
+    if (!myGender || !targetGender || myGender === targetGender) return null;
+
+    // Already married (either current user or target)
+    if (myMarriage || spouseByUid.has(entry.uid)) return null;
+
+    // Already engaged
+    if (myActiveEngagement) {
+      const isEngagedWithEntry =
+        myActiveEngagement.proposerUid === entry.uid ||
+        myActiveEngagement.recipientUid === entry.uid;
+      if (isEngagedWithEntry) {
+        return {
+          kind: 'engaged_with',
+          lit: true,
+          missingGems: 0,
+          onClick: () => openMarriageHub('status'),
+        };
+      }
+      return null;
+    }
+
+    // Pending proposal between current user and target
+    const pendingReceived = myProposals.find(
+      (p) =>
+        p.status === 'pending' &&
+        p.proposerUid === entry.uid &&
+        p.recipientUid === profile.uid
+    );
+    if (pendingReceived) {
+      return {
+        kind: 'pending_received',
+        lit: true,
+        missingGems: 0,
+        onClick: () => openMarriageHub('incoming'),
+      };
+    }
+
+    const pendingSent = myProposals.find(
+      (p) =>
+        p.status === 'pending' &&
+        p.proposerUid === profile.uid &&
+        p.recipientUid === entry.uid
+    );
+    if (pendingSent) {
+      return {
+        kind: 'pending_sent',
+        lit: true,
+        missingGems: 0,
+        onClick: () => openMarriageHub('sent'),
+      };
+    }
+
+    const available = Math.max(0, Math.floor(gemBreakdown.availableGems));
+    const lit = available >= PROPOSAL_MIN_GEMS_REQUIRED;
+    const missingGems = Math.max(0, PROPOSAL_MIN_GEMS_REQUIRED - available);
+
+    return {
+      kind: 'propose',
+      lit,
+      missingGems,
+      onClick: () => {
+        if (!lit) {
+          addToast(
+            'info',
+            `Cần có ít nhất ${PROPOSAL_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc thì nút "Cầu hôn" mới sáng lên (bạn còn thiếu ${missingGems.toLocaleString('vi-VN')} Ngọc).`
+          );
+          return;
+        }
+        openProposalComposer({
+          recipientUid: entry.uid,
+          recipientName: entry.displayName,
+          recipientGender: targetGender,
+        });
+      },
+    };
+  };
+
+  const renderProposalButton = (entry: RankedLeaderboardEntry, size: 'sm' | 'md') => {
+    const action = getProposalActionForEntry(entry);
+    if (!action) return null;
+
+    const sizingClass =
+      size === 'md' ? 'px-2.5 py-1.5 text-xs' : 'px-2.5 py-1 text-[11px]';
+    const iconClass = size === 'md' ? 'w-3.5 h-3.5' : 'w-3 h-3';
+
+    const styleClass =
+      action.kind === 'pending_received'
+        ? 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-extrabold shadow-xs'
+        : action.kind === 'engaged_with'
+          ? 'border border-rose-300 dark:border-rose-700/80 bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-700 dark:text-rose-300 font-bold'
+          : action.kind === 'pending_sent'
+            ? 'border border-pink-300 dark:border-pink-700/80 bg-pink-50 dark:bg-pink-950/40 hover:bg-pink-100 dark:hover:bg-pink-900/50 text-pink-700 dark:text-pink-300 font-bold'
+            : action.lit
+              ? 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white font-extrabold shadow-[0_3px_10px_rgba(244,63,94,0.32)]'
+              : 'border border-slate-200 dark:border-slate-700/80 bg-slate-100/80 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 font-semibold';
+
+    const label =
+      action.kind === 'pending_received'
+        ? 'Đồng ý cầu hôn'
+        : action.kind === 'pending_sent'
+          ? 'Đã cầu hôn'
+          : action.kind === 'engaged_with'
+            ? 'Đã đính hôn'
+            : 'Cầu hôn';
+
+    const title =
+      action.kind === 'propose'
+        ? action.lit
+          ? `Cầu hôn ${entry.displayName} (Phí 2.000 Ngọc)`
+          : `Cần ít nhất ${PROPOSAL_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc để sáng nút Cầu hôn (còn thiếu ${action.missingGems.toLocaleString('vi-VN')} Ngọc)`
+        : action.kind === 'pending_received'
+          ? `${entry.displayName} đã gửi lời cầu hôn cho bạn`
+          : action.kind === 'pending_sent'
+            ? `Đã gửi lời cầu hôn cho ${entry.displayName}`
+            : `Đang đính hôn cùng ${entry.displayName}`;
+
+    return (
+      <button
+        type="button"
+        onClick={action.onClick}
+        title={title}
+        className={`inline-flex items-center justify-center gap-1 rounded-lg transition-all whitespace-nowrap cursor-pointer ${sizingClass} ${styleClass}`}
+      >
+        {action.kind === 'engaged_with' ? (
+          <HeartHandshake className={iconClass} />
+        ) : (
+          <Heart
+            className={`${iconClass} ${
+              action.lit || action.kind === 'pending_received' ? 'fill-current' : ''
+            }`}
+          />
+        )}
+        <span>{label}</span>
+      </button>
+    );
+  };
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
 
@@ -335,14 +644,15 @@ export function LeaderboardPanel({
                     )}
                   </div>
 
-                  <div
-                    className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${visual.avatarBg}`}
-                  >
-                    {getInitials(entry.displayName)}
-                  </div>
+                  <LeaderboardAvatar
+                    displayName={entry.displayName}
+                    avatarBg={visual.avatarBg}
+                    size="sm"
+                    spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                  />
 
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 min-w-0">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                       <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                         {entry.displayName}
                       </span>
@@ -351,6 +661,16 @@ export function LeaderboardPanel({
                           (Bạn)
                         </span>
                       )}
+                      {(() => {
+                        const spouse = spouseByUid.get(entry.uid);
+                        if (!spouse) return null;
+                        return (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 shrink-0">
+                            <Heart className="w-3 h-3 fill-current" />
+                            <span>Vợ chồng · {spouse.spouseName}</span>
+                          </span>
+                        );
+                      })()}
                     </div>
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                       {profile?.uid && !isMe && (
@@ -371,6 +691,7 @@ export function LeaderboardPanel({
                           <span>Oẳn Tù Tì</span>
                         </button>
                       )}
+                      {renderProposalButton(entry, 'sm')}
                       <button
                         type="button"
                         onClick={() => setSelectedPilotEntry(entry)}
@@ -380,6 +701,28 @@ export function LeaderboardPanel({
                         <Eye className="w-3 h-3" />
                         <span>My Pilot</span>
                       </button>
+                      {(() => {
+                        const stallCount = stallCountByUid.get(entry.uid) ?? 0;
+                        return (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedStallEntry(entry)}
+                            title={
+                              stallCount > 0
+                                ? `Xem Gian hàng của ${entry.displayName} (${stallCount} vật phẩm đang bán)`
+                                : `Xem Gian hàng của ${entry.displayName}`
+                            }
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                              stallCount > 0
+                                ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/50'
+                                : 'border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                            }`}
+                          >
+                            <Store className="w-3 h-3" />
+                            <span>Gian hàng{stallCount > 0 ? ` (${stallCount})` : ''}</span>
+                          </button>
+                        );
+                      })()}
                     </div>
                     <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums flex flex-wrap items-center gap-x-1.5">
                       <span>
@@ -418,7 +761,20 @@ export function LeaderboardPanel({
           entry={selectedPilotEntry}
           liveOwnEquipped={hangarState.equipped}
           isCurrentUser={Boolean(selectedPilotEntry && profile?.uid === selectedPilotEntry.uid)}
+          stallCount={selectedPilotEntry ? stallCountByUid.get(selectedPilotEntry.uid) ?? 0 : 0}
+          spouseName={
+            selectedPilotEntry ? spouseByUid.get(selectedPilotEntry.uid)?.spouseName ?? null : null
+          }
+          proposalAction={getProposalActionForEntry(selectedPilotEntry)}
+          onOpenStall={(entry) => setSelectedStallEntry(entry)}
           onClose={() => setSelectedPilotEntry(null)}
+        />
+
+        <PlayerStallModal
+          seller={selectedStallEntry}
+          onRequireLogin={onRequireLogin}
+          onOpenPilot3D={(entry) => setSelectedPilotEntry(entry)}
+          onClose={() => setSelectedStallEntry(null)}
         />
       </section>
     );
@@ -506,11 +862,12 @@ export function LeaderboardPanel({
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-start gap-3 min-w-0">
-                      <div
-                        className={`w-11 h-11 rounded-full border flex items-center justify-center text-sm font-extrabold shrink-0 mt-0.5 ${visual.avatarBg}`}
-                      >
-                        {getInitials(entry.displayName)}
-                      </div>
+                      <LeaderboardAvatar
+                        displayName={entry.displayName}
+                        avatarBg={visual.avatarBg}
+                        size="md"
+                        spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                      />
                       <div className="min-w-0">
                         <p className={`text-xs font-bold ${visual.numberColor}`}>{visual.label}</p>
                         <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
@@ -524,6 +881,16 @@ export function LeaderboardPanel({
                         <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                           {pilotRank.rankVi} · CEFR {entry.currentLevel}
                         </p>
+                        {(() => {
+                          const spouse = spouseByUid.get(entry.uid);
+                          if (!spouse) return null;
+                          return (
+                            <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                              <Heart className="w-3 h-3 fill-current shrink-0" />
+                              <span className="truncate">Vợ chồng · {spouse.spouseName}</span>
+                            </p>
+                          );
+                        })()}
                         <div className="mt-2 flex flex-wrap items-center gap-1.5">
                           {profile?.uid && !isMe && (
                             <button
@@ -543,6 +910,7 @@ export function LeaderboardPanel({
                               <span>Oẳn Tù Tì</span>
                             </button>
                           )}
+                          {renderProposalButton(entry, 'md')}
                           <button
                             type="button"
                             onClick={() => setSelectedPilotEntry(entry)}
@@ -552,6 +920,28 @@ export function LeaderboardPanel({
                             <Eye className="w-3.5 h-3.5" />
                             <span>My Pilot</span>
                           </button>
+                          {(() => {
+                            const stallCount = stallCountByUid.get(entry.uid) ?? 0;
+                            return (
+                              <button
+                                type="button"
+                                onClick={() => setSelectedStallEntry(entry)}
+                                title={
+                                  stallCount > 0
+                                    ? `Xem Gian hàng của ${entry.displayName} (${stallCount} vật phẩm đang bán)`
+                                    : `Xem Gian hàng của ${entry.displayName}`
+                                }
+                                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                                  stallCount > 0
+                                    ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/90 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                                    : 'border-slate-200 dark:border-slate-700/80 bg-slate-50/90 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                }`}
+                              >
+                                <Store className="w-3.5 h-3.5" />
+                                <span>Gian hàng{stallCount > 0 ? ` (${stallCount})` : ''}</span>
+                              </button>
+                            );
+                          })()}
                         </div>
                       </div>
                     </div>
@@ -678,28 +1068,64 @@ export function LeaderboardPanel({
               />
             </div>
             {profile?.uid && (
-              <button
-                type="button"
-                onClick={() => openRpsDuelHub()}
-                title={
-                  rpsPendingCount > 0
-                    ? `Bạn có ${rpsPendingCount} lời mời Oẳn Tù Tì đang chờ phản hồi`
-                    : 'Mở hộp kèo & lịch sử đấu Oẳn Tù Tì cược Ngọc'
-                }
-                className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
-                  rpsPendingCount > 0
-                    ? 'bg-[#FF6B00] hover:bg-[#E55800] border-[#FF6B00] text-white shadow-[0_6px_16px_rgba(255,107,0,0.32)]'
-                    : 'bg-[#FF6B00]/12 hover:bg-[#FF6B00] border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] hover:text-white'
-                }`}
-              >
-                <Swords className="w-3.5 h-3.5" />
-                <span>Hộp kèo Oẳn Tù Tì</span>
-                {rpsPendingCount > 0 && (
-                  <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/80">
-                    {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
-                  </span>
-                )}
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() =>
+                    openMarriageHub(
+                      pendingIncomingProposalsCount > 0
+                        ? 'incoming'
+                        : myMarriage || myActiveEngagement
+                          ? 'status'
+                          : 'incoming'
+                    )
+                  }
+                  title={
+                    pendingIncomingProposalsCount > 0
+                      ? `Bạn có ${pendingIncomingProposalsCount} lời cầu hôn đang chờ phản hồi`
+                      : 'Mở Hộp Cầu hôn & Tình trạng Hôn nhân'
+                  }
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
+                    pendingIncomingProposalsCount > 0
+                      ? 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 border-rose-500 text-white shadow-[0_6px_16px_rgba(244,63,94,0.32)]'
+                      : 'bg-rose-500/10 hover:bg-rose-500 border-rose-500/35 text-rose-600 dark:text-rose-400 hover:text-white'
+                  }`}
+                >
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      pendingIncomingProposalsCount > 0 || myMarriage ? 'fill-current' : ''
+                    }`}
+                  />
+                  <span>{myMarriage ? 'Vợ Chồng' : 'Hộp Cầu hôn'}</span>
+                  {pendingIncomingProposalsCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-rose-600 text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                      {pendingIncomingProposalsCount > 99 ? '99+' : pendingIncomingProposalsCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openRpsDuelHub()}
+                  title={
+                    rpsPendingCount > 0
+                      ? `Bạn có ${rpsPendingCount} lời mời Oẳn Tù Tì đang chờ phản hồi`
+                      : 'Mở hộp kèo & lịch sử đấu Oẳn Tù Tì cược Ngọc'
+                  }
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
+                    rpsPendingCount > 0
+                      ? 'bg-[#FF6B00] hover:bg-[#E55800] border-[#FF6B00] text-white shadow-[0_6px_16px_rgba(255,107,0,0.32)]'
+                      : 'bg-[#FF6B00]/12 hover:bg-[#FF6B00] border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] hover:text-white'
+                  }`}
+                >
+                  <Swords className="w-3.5 h-3.5" />
+                  <span>Hộp kèo Oẳn Tù Tì</span>
+                  {rpsPendingCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/80">
+                      {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                    </span>
+                  )}
+                </button>
+              </>
             )}
             <button
               type="button"
@@ -846,19 +1272,32 @@ export function LeaderboardPanel({
 
                       <td className="py-3.5 px-4">
                         <div className="flex items-start gap-3 min-w-0">
-                          <div
-                            className={`w-9 h-9 rounded-full border flex items-center justify-center text-xs font-bold shrink-0 mt-0.5 ${visual.avatarBg}`}
-                          >
-                            {getInitials(entry.displayName)}
-                          </div>
+                          <LeaderboardAvatar
+                            displayName={entry.displayName}
+                            avatarBg={visual.avatarBg}
+                            size="sm"
+                            spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                          />
                           <div className="min-w-0">
-                            <div className="font-semibold text-slate-900 dark:text-white truncate">
-                              {entry.displayName}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                              <span className="font-semibold text-slate-900 dark:text-white truncate">
+                                {entry.displayName}
+                              </span>
                               {isMe && (
-                                <span className="ml-1.5 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524]">
+                                <span className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524]">
                                   (Bạn)
                                 </span>
                               )}
+                              {(() => {
+                                const spouse = spouseByUid.get(entry.uid);
+                                if (!spouse) return null;
+                                return (
+                                  <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-600 dark:text-rose-400">
+                                    <Heart className="w-3 h-3 fill-current" />
+                                    <span>Vợ chồng · {spouse.spouseName}</span>
+                                  </span>
+                                );
+                              })()}
                             </div>
                             <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                               {pilotRank.rankVi} · CEFR {entry.currentLevel}
@@ -882,6 +1321,7 @@ export function LeaderboardPanel({
                                   <span>Oẳn Tù Tì</span>
                                 </button>
                               )}
+                              {renderProposalButton(entry, 'sm')}
                               <button
                                 type="button"
                                 onClick={() => setSelectedPilotEntry(entry)}
@@ -891,6 +1331,28 @@ export function LeaderboardPanel({
                                 <Eye className="w-3 h-3" />
                                 <span>My Pilot</span>
                               </button>
+                              {(() => {
+                                const stallCount = stallCountByUid.get(entry.uid) ?? 0;
+                                return (
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedStallEntry(entry)}
+                                    title={
+                                      stallCount > 0
+                                        ? `Xem Gian hàng của ${entry.displayName} (${stallCount} vật phẩm đang bán)`
+                                        : `Xem Gian hàng của ${entry.displayName}`
+                                    }
+                                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                                      stallCount > 0
+                                        ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300'
+                                        : 'border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    <Store className="w-3 h-3" />
+                                    <span>Gian hàng{stallCount > 0 ? ` (${stallCount})` : ''}</span>
+                                  </button>
+                                );
+                              })()}
                             </div>
                           </div>
                         </div>
@@ -970,7 +1432,20 @@ export function LeaderboardPanel({
         entry={selectedPilotEntry}
         liveOwnEquipped={hangarState.equipped}
         isCurrentUser={Boolean(selectedPilotEntry && profile?.uid === selectedPilotEntry.uid)}
+        stallCount={selectedPilotEntry ? stallCountByUid.get(selectedPilotEntry.uid) ?? 0 : 0}
+        spouseName={
+          selectedPilotEntry ? spouseByUid.get(selectedPilotEntry.uid)?.spouseName ?? null : null
+        }
+        proposalAction={getProposalActionForEntry(selectedPilotEntry)}
+        onOpenStall={(entry) => setSelectedStallEntry(entry)}
         onClose={() => setSelectedPilotEntry(null)}
+      />
+
+      <PlayerStallModal
+        seller={selectedStallEntry}
+        onRequireLogin={onRequireLogin}
+        onOpenPilot3D={(entry) => setSelectedPilotEntry(entry)}
+        onClose={() => setSelectedStallEntry(null)}
       />
     </div>
   );

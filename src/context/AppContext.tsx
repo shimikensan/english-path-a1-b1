@@ -23,10 +23,16 @@ import {
 import {
   calculateWeeklyActivityGems,
   computeGemBreakdown,
+  DEFAULT_EQUIPPED_GEAR,
   DEFAULT_HANGAR_STATE,
+  DEFAULT_OWNED_ITEMS,
   getLessonGemReward,
+  getPilotGearQuickSellGems,
+  isPilotGearSellable,
   PILOT_GEAR_CATALOG,
   PILOT_GENDER_CHANGE_COST_GEMS,
+  PILOT_MARKET_MAX_PRICE_GEMS,
+  PILOT_MARKET_MIN_PRICE_GEMS,
   type GemBreakdown,
   type PilotGearSlot,
   type PilotGender,
@@ -51,8 +57,11 @@ import {
   markLevelCompletionCelebrated,
 } from '../utils/levelCelebration';
 import {
+  cancelMarketListing,
   checkIsAdmin,
   checkUserRevoked,
+  claimSoldMarketListingProceeds,
+  createMarketListing,
   ensureUserProfile,
   fetchLessonsOnce,
   fetchLevelsOnce,
@@ -61,24 +70,43 @@ import {
   getCachedLeaderboardSnapshot,
   mergeLuckyWheelStates,
   normalizeLuckyWheelState,
+  purchaseMarketListing,
   savePilotHangarState,
   seedCurriculumToFirestore,
+  subscribeActiveMarketListings,
   subscribePilotHangar,
   subscribeQuizResults,
+  subscribeSellerMarketListings,
   subscribeUserProfile,
   subscribeUserProgress,
   subscribeUserVocabulary,
   submitQuizAttempt,
   syncUserLeaderboardEntry,
   toggleUserVocabularyState,
+  updateMarketListingPrice,
   updateUserAccessTime,
   updateUserProfileData,
 } from '../services/firestoreService';
+import {
+  organizeWeddingCeremony,
+  PROPOSAL_FEE_GEMS,
+  PROPOSAL_MIN_GEMS_REQUIRED,
+  respondToMarriageProposal,
+  sendMarriageProposal,
+  subscribeActiveMarriages,
+  subscribeMyProposals,
+  triggerMarriageCelebration,
+  WEDDING_COST_GEMS,
+  WEDDING_MIN_GEMS_REQUIRED,
+} from '../services/marriageService';
 import type {
   LeaderboardEntryDoc,
   LearnerCEFRLevel,
   LessonDoc,
   LevelDoc,
+  PilotMarketListingDoc,
+  PilotMarriageDoc,
+  PilotProposalDoc,
   QuizRating,
   QuizResultDoc,
   ReadingPassageDoc,
@@ -222,12 +250,35 @@ interface AppContextValue {
   selectPilotGender: (gender: PilotGender) => Promise<boolean>;
   purchasePilotGear: (itemId: string) => Promise<boolean>;
   equipPilotGear: (slot: PilotGearSlot, itemId: string) => Promise<void>;
+  activeMarketListings: PilotMarketListingDoc[];
+  myMarketListings: PilotMarketListingDoc[];
+  quickSellPilotGear: (itemId: string) => Promise<boolean>;
+  listPilotGearOnStall: (itemId: string, askingPriceGems: number) => Promise<boolean>;
+  updateMyStallListingPrice: (listingId: string, askingPriceGems: number) => Promise<boolean>;
+  cancelMyStallListing: (listingId: string) => Promise<boolean>;
+  buyFromPlayerStall: (listingId: string) => Promise<boolean>;
   awardBonusGems: (amount: number, reason?: string) => void;
   consumeLuckyWheelTurn: () => boolean;
   consumePaidLuckyWheelTurn: () => boolean;
   grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
   buyLuckyWheelSpinWithGems: () => Promise<boolean>;
   settleRpsDuelGems: (params: { deltaGems: number; opponentName: string }) => Promise<void>;
+  myProposals: PilotProposalDoc[];
+  activeMarriages: PilotMarriageDoc[];
+  myActiveEngagement: PilotProposalDoc | null;
+  myMarriage: PilotMarriageDoc | null;
+  pendingIncomingProposalsCount: number;
+  proposeMarriage: (params: {
+    recipientUid: string;
+    recipientName: string;
+    recipientGender: PilotGender;
+    message?: string;
+  }) => Promise<boolean>;
+  respondProposal: (
+    proposalId: string,
+    action: 'accepted' | 'declined' | 'cancelled'
+  ) => Promise<boolean>;
+  organizeWedding: (proposal: PilotProposalDoc) => Promise<PilotMarriageDoc | null>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -293,6 +344,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hangarState, setHangarState] = useState<PilotHangarState>(DEFAULT_HANGAR_STATE);
   const hangarStateRef = useRef<PilotHangarState>(DEFAULT_HANGAR_STATE);
   hangarStateRef.current = hangarState;
+  const [activeMarketListings, setActiveMarketListings] = useState<PilotMarketListingDoc[]>([]);
+  const [myMarketListings, setMyMarketListings] = useState<PilotMarketListingDoc[]>([]);
+  const [myProposals, setMyProposals] = useState<PilotProposalDoc[]>([]);
+  const [activeMarriages, setActiveMarriages] = useState<PilotMarriageDoc[]>([]);
+  const claimingListingIdsRef = useRef<Set<string>>(new Set());
   const [gemFlightEvent, setGemFlightEvent] = useState<GemFlightEvent | null>(null);
 
   const triggerGemFlight = useCallback((params: Omit<GemFlightEvent, 'key'>) => {
@@ -479,6 +535,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setQuizHydrated(false);
         setVocabHydrated(false);
         setHangarHydrated(false);
+        setMyMarketListings([]);
+        setMyProposals([]);
+        claimingListingIdsRef.current.clear();
         autoSeededRef.current = false;
         lastLeaderboardSigRef.current = '';
         trackedAccessUidRef.current = null;
@@ -498,6 +557,38 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refreshLeaderboard(false);
   }, [refreshLeaderboard]);
+
+  // Subscribe to public active player stalls so Leaderboard & Stall modals stay live
+  useEffect(() => {
+    if (quotaExceeded || !isOnline) return;
+    const unsub = subscribeActiveMarketListings(
+      (listings) => {
+        setActiveMarketListings(listings);
+      },
+      (err) => {
+        if (isFirestoreQuotaError(err)) {
+          notifyQuotaExceeded();
+        }
+      }
+    );
+    return () => unsub();
+  }, [quotaExceeded, isOnline, notifyQuotaExceeded]);
+
+  // Subscribe to public PII-free married couples so Leaderboard & Pilot 3D badges stay live
+  useEffect(() => {
+    if (quotaExceeded || !isOnline) return;
+    const unsub = subscribeActiveMarriages(
+      (marriages) => {
+        setActiveMarriages(marriages);
+      },
+      (err) => {
+        if (isFirestoreQuotaError(err)) {
+          notifyQuotaExceeded();
+        }
+      }
+    );
+    return () => unsub();
+  }, [quotaExceeded, isOnline, notifyQuotaExceeded]);
 
   const needsEmailVerification = Boolean(firebaseUser && !firebaseUser.emailVerified);
 
@@ -612,13 +703,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           (remoteHangar) => {
             if (!cancelled) {
               setHangarState((prev) => {
-                const mergedOwned = Array.from(
-                  new Set([...prev.ownedItemIds, ...remoteHangar.ownedItemIds])
+                // Trust Firestore's ownedItemIds as authoritative so sold or escrowed items never reappear from stale local cache
+                const authoritativeOwned = Array.from(
+                  new Set([...DEFAULT_OWNED_ITEMS, ...remoteHangar.ownedItemIds])
                 );
                 const resolvedGender = remoteHangar.pilotGender ?? prev.pilotGender ?? null;
                 const merged: PilotHangarState = {
                   pilotGender: resolvedGender,
-                  ownedItemIds: mergedOwned,
+                  ownedItemIds: authoritativeOwned,
                   equipped: {
                     ...remoteHangar.equipped,
                     ...(resolvedGender ? { gender: resolvedGender } : {}),
@@ -644,6 +736,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             // Keep local hangar state seamlessly if Firestore is temporarily offline or quota-limited
             if (!cancelled) {
               setHangarHydrated(true);
+            }
+          }
+        )
+      );
+      unsubscribers.push(
+        subscribeSellerMarketListings(
+          firebaseUser.uid,
+          (listings) => {
+            if (!cancelled) {
+              setMyMarketListings(listings);
+            }
+          },
+          (err) => {
+            if (isFirestoreQuotaError(err)) {
+              notifyQuotaExceeded();
+            }
+          }
+        )
+      );
+      unsubscribers.push(
+        subscribeMyProposals(
+          firebaseUser.uid,
+          (proposals) => {
+            if (!cancelled) {
+              setMyProposals(proposals);
+            }
+          },
+          (err) => {
+            if (isFirestoreQuotaError(err)) {
+              notifyQuotaExceeded();
             }
           }
         )
@@ -1424,24 +1546,94 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   );
 
   const persistHangar = useCallback(
-    async (uid: string, next: PilotHangarState) => {
+    async (
+      uid: string,
+      next: PilotHangarState,
+      options?: { allowGenderChange?: boolean; removeItemIds?: string[] }
+    ): Promise<boolean> => {
       setHangarState(next);
+      hangarStateRef.current = next;
       try {
         window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
       } catch {
         // Ignore storage quota errors
       }
-      if (!navigator.onLine) return;
+      if (!navigator.onLine) return true;
       try {
-        await savePilotHangarState(uid, next);
+        const persisted = await savePilotHangarState(uid, next, options);
+        setHangarState(persisted);
+        hangarStateRef.current = persisted;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(persisted));
+        } catch {
+          // Ignore storage quota errors
+        }
+        return true;
       } catch (err) {
         if (isFirestoreQuotaError(err)) {
           notifyQuotaExceeded();
+          return true;
         }
+        return false;
       }
     },
     [notifyQuotaExceeded]
   );
+
+  // Automatically settle Gems into the seller's vault whenever another learner buys an item from their Stall
+  useEffect(() => {
+    if (!firebaseUser?.uid || !firebaseUser.emailVerified || quotaExceeded || !isOnline) {
+      return;
+    }
+    const unclaimed = myMarketListings.filter(
+      (listing) => listing.status === 'sold' && !listing.sellerClaimed
+    );
+    if (unclaimed.length === 0) return;
+
+    let cancelled = false;
+    const sellerUid = firebaseUser.uid;
+
+    unclaimed.forEach((listing) => {
+      if (claimingListingIdsRef.current.has(listing.listingId)) return;
+      claimingListingIdsRef.current.add(listing.listingId);
+
+      void claimSoldMarketListingProceeds({
+        listingId: listing.listingId,
+        sellerUid,
+      })
+        .then((res) => {
+          if (cancelled || !res) return;
+          setHangarState(res.hangar);
+          hangarStateRef.current = res.hangar;
+          try {
+            window.localStorage.setItem(
+              `pilot_hangar_v1_${sellerUid}`,
+              JSON.stringify(res.hangar)
+            );
+          } catch {
+            // Ignore storage quota errors
+          }
+          triggerGemFlight({
+            amount: res.creditedGems,
+            lessonCompleted: false,
+            label: `Gian hàng đã bán · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc`,
+          });
+          addToast(
+            'success',
+            `${res.listing.buyerName || 'Một phi công khác'} vừa mua "${res.listing.itemNameVi}" từ Gian hàng của bạn! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc.`,
+            { durationMs: 6500 }
+          );
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          claimingListingIdsRef.current.delete(listing.listingId);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, quotaExceeded, isOnline, myMarketListings, triggerGemFlight, addToast]);
 
   const awardBonusGems = useCallback(
     (amount: number, reason?: string) => {
@@ -1513,14 +1705,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const nextLuckyWheel = {
         ...lw,
         extraSpins: Math.min(50, lw.extraSpins + safeExtra),
-        totalGemsWon: Math.min(1000000, lw.totalGemsWon + safeGems),
+        totalGemsWon: Math.min(10000000, lw.totalGemsWon + safeGems),
         lastRewardLabel: segment.label,
         recentHistory: [newRecord, ...lw.recentHistory].slice(0, 8),
       };
 
       const next: PilotHangarState = {
         ...current,
-        bonusGems: Math.min(1000000, current.bonusGems + safeGems),
+        bonusGems: Math.min(10000000, current.bonusGems + safeGems),
         luckyWheel: nextLuckyWheel,
       };
       hangarStateRef.current = next;
@@ -1562,7 +1754,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const next: PilotHangarState = {
       ...current,
-      spentGems: Math.min(1000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
+      spentGems: Math.min(10000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
       luckyWheel: {
         ...lw,
         extraSpins: Math.min(50, lw.extraSpins + 1),
@@ -1595,7 +1787,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     const next: PilotHangarState = {
       ...current,
-      spentGems: Math.min(1000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
+      spentGems: Math.min(10000000, current.spentGems + LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS),
       luckyWheel: {
         ...lw,
         totalSpins: lw.totalSpins + 1,
@@ -1623,7 +1815,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         if (winAmount <= 0) return;
         const next: PilotHangarState = {
           ...current,
-          bonusGems: Math.min(1000000, current.bonusGems + winAmount),
+          bonusGems: Math.min(10000000, current.bonusGems + winAmount),
         };
         hangarStateRef.current = next;
         await persistHangar(uid, next);
@@ -1644,7 +1836,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (actualLoss <= 0) return;
       const next: PilotHangarState = {
         ...current,
-        spentGems: Math.min(1000000, current.spentGems + actualLoss),
+        spentGems: Math.min(10000000, current.spentGems + actualLoss),
       };
       hangarStateRef.current = next;
       await persistHangar(uid, next);
@@ -1854,11 +2046,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           gender: safeGender,
         },
         spentGems: isChangingExisting
-          ? current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS
+          ? Math.min(10000000, current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS)
           : current.spentGems,
       };
       hangarStateRef.current = next;
-      await persistHangar(uid, next);
+      const saved = await persistHangar(uid, next, { allowGenderChange: true });
+      if (!saved) {
+        hangarStateRef.current = current;
+        setHangarState(current);
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(current));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast('error', 'Không thể lưu giới tính phi công lên hệ thống. Vui lòng thử lại.');
+        return false;
+      }
       if (isChangingExisting) {
         addToast(
           'success',
@@ -1883,6 +2086,523 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       persistHangar,
       addToast,
     ]
+  );
+
+  const quickSellPilotGear = useCallback(
+    async (itemId: string): Promise<boolean> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return false;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để bán vật phẩm.');
+        return false;
+      }
+      const item = PILOT_GEAR_CATALOG.find((g) => g.id === itemId);
+      if (!item || !isPilotGearSellable(item)) {
+        addToast('info', 'Vật phẩm mặc định không thể bán.');
+        return false;
+      }
+      const current = hangarStateRef.current;
+      if (!current.ownedItemIds.includes(item.id)) {
+        addToast('info', 'Bạn không sở hữu vật phẩm này trong kho.');
+        return false;
+      }
+
+      const refundGems = getPilotGearQuickSellGems(item);
+      const nextOwnedIds = Array.from(
+        new Set([...DEFAULT_OWNED_ITEMS, ...current.ownedItemIds])
+      ).filter((id) => id !== item.id);
+      const nextEquipped = {
+        ...current.equipped,
+        ...(current.equipped[item.slot] === item.id
+          ? { [item.slot]: DEFAULT_EQUIPPED_GEAR[item.slot] }
+          : {}),
+      };
+      const next: PilotHangarState = {
+        ...current,
+        ownedItemIds: nextOwnedIds,
+        equipped: nextEquipped,
+        bonusGems: Math.min(10000000, current.bonusGems + refundGems),
+      };
+
+      const saved = await persistHangar(uid, next, { removeItemIds: [item.id] });
+      if (!saved) {
+        hangarStateRef.current = current;
+        setHangarState(current);
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(current));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast('error', 'Không thể bán vật phẩm lúc này. Vui lòng thử lại.');
+        return false;
+      }
+
+      triggerGemFlight({
+        amount: refundGems,
+        lessonCompleted: false,
+        label: `Bán 50% · +${refundGems.toLocaleString('vi-VN')} Ngọc`,
+      });
+      addToast(
+        'success',
+        `Đã bán "${item.nameVi}" thu về +${refundGems.toLocaleString('vi-VN')} Ngọc (50% giá gốc)!`
+      );
+      return true;
+    },
+    [profile?.uid, firebaseUser?.uid, persistHangar, triggerGemFlight, addToast]
+  );
+
+  const listPilotGearOnStall = useCallback(
+    async (itemId: string, askingPriceGems: number): Promise<boolean> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return false;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để đăng bán lên Gian hàng.');
+        return false;
+      }
+      const item = PILOT_GEAR_CATALOG.find((g) => g.id === itemId);
+      if (!item || !isPilotGearSellable(item)) {
+        addToast('info', 'Vật phẩm mặc định không thể đăng lên Gian hàng.');
+        return false;
+      }
+      const current = hangarStateRef.current;
+      if (!current.ownedItemIds.includes(item.id)) {
+        addToast('info', 'Vật phẩm này không còn trong kho của bạn.');
+        return false;
+      }
+      const safePrice = Math.floor(Number(askingPriceGems));
+      if (
+        !Number.isFinite(safePrice) ||
+        safePrice < PILOT_MARKET_MIN_PRICE_GEMS ||
+        safePrice > PILOT_MARKET_MAX_PRICE_GEMS
+      ) {
+        addToast(
+          'error',
+          `Giá bán phải từ ${PILOT_MARKET_MIN_PRICE_GEMS.toLocaleString('vi-VN')} đến ${PILOT_MARKET_MAX_PRICE_GEMS.toLocaleString('vi-VN')} Ngọc.`
+        );
+        return false;
+      }
+
+      const sellerName =
+        profile?.fullName?.trim() ||
+        firebaseUser?.displayName?.trim() ||
+        firebaseUser?.email?.split('@')[0] ||
+        'Phi công';
+
+      try {
+        const res = await createMarketListing({
+          sellerUid: uid,
+          sellerName,
+          itemId: item.id,
+          askingPriceGems: safePrice,
+        });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast(
+          'success',
+          `Đã đăng "${item.nameVi}" lên Gian hàng với giá ${safePrice.toLocaleString('vi-VN')} Ngọc!`
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không thể đăng bán vật phẩm lên Gian hàng. Vui lòng thử lại.';
+        addToast('error', msg);
+        return false;
+      }
+    },
+    [profile?.uid, profile?.fullName, firebaseUser?.uid, firebaseUser?.displayName, firebaseUser?.email, addToast]
+  );
+
+  const updateMyStallListingPrice = useCallback(
+    async (listingId: string, askingPriceGems: number): Promise<boolean> => {
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để cập nhật giá bán.');
+        return false;
+      }
+      const safePrice = Math.floor(Number(askingPriceGems));
+      if (
+        !Number.isFinite(safePrice) ||
+        safePrice < PILOT_MARKET_MIN_PRICE_GEMS ||
+        safePrice > PILOT_MARKET_MAX_PRICE_GEMS
+      ) {
+        addToast(
+          'error',
+          `Giá bán phải từ ${PILOT_MARKET_MIN_PRICE_GEMS.toLocaleString('vi-VN')} đến ${PILOT_MARKET_MAX_PRICE_GEMS.toLocaleString('vi-VN')} Ngọc.`
+        );
+        return false;
+      }
+      try {
+        await updateMarketListingPrice({ listingId, askingPriceGems: safePrice });
+        addToast('success', `Đã cập nhật giá bán mới: ${safePrice.toLocaleString('vi-VN')} Ngọc.`);
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Không thể cập nhật giá bán. Vui lòng thử lại.';
+        addToast('error', msg);
+        return false;
+      }
+    },
+    [addToast]
+  );
+
+  const cancelMyStallListing = useCallback(
+    async (listingId: string): Promise<boolean> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return false;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để thu hồi vật phẩm.');
+        return false;
+      }
+      try {
+        const res = await cancelMarketListing({ listingId, sellerUid: uid });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+        } catch {
+          // Ignore storage quota errors
+        }
+        const item = PILOT_GEAR_CATALOG.find((g) => g.id === res.itemId);
+        addToast(
+          'success',
+          `Đã thu hồi "${item?.nameVi || 'vật phẩm'}" về kho Phi công 3D của bạn.`
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Không thể thu hồi vật phẩm lúc này.';
+        addToast('error', msg);
+        return false;
+      }
+    },
+    [profile?.uid, firebaseUser?.uid, addToast]
+  );
+
+  const buyFromPlayerStall = useCallback(
+    async (listingId: string): Promise<boolean> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) {
+        addToast('info', 'Vui lòng đăng nhập để mua vật phẩm từ Gian hàng học viên.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để mua hàng từ Gian hàng.');
+        return false;
+      }
+      const existing = activeMarketListings.find((l) => l.listingId === listingId);
+      if (existing) {
+        if (existing.sellerUid === uid) {
+          addToast('info', 'Bạn không thể tự mua vật phẩm trong Gian hàng của chính mình.');
+          return false;
+        }
+        if (hangarStateRef.current.ownedItemIds.includes(existing.itemId)) {
+          addToast('info', 'Bạn đã sở hữu vật phẩm này trong kho rồi.');
+          return false;
+        }
+        if (gemBreakdown.availableGems < existing.askingPriceGems) {
+          const missing = existing.askingPriceGems - gemBreakdown.availableGems;
+          addToast(
+            'info',
+            `Bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc để mua "${existing.itemNameVi}".`
+          );
+          return false;
+        }
+      }
+
+      const buyerName =
+        profile?.fullName?.trim() ||
+        firebaseUser?.displayName?.trim() ||
+        firebaseUser?.email?.split('@')[0] ||
+        'Phi công';
+
+      try {
+        const res = await purchaseMarketListing({
+          listingId,
+          buyerUid: uid,
+          buyerName,
+          availableGems: gemBreakdown.availableGems,
+        });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast(
+          'success',
+          `Đã mua "${res.listing.itemNameVi}" từ Gian hàng của ${res.listing.sellerName} (-${res.listing.askingPriceGems.toLocaleString('vi-VN')} Ngọc)! Vào Phi Công 3D để trang bị ngay.`
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không thể hoàn tất giao dịch lúc này. Vui lòng thử lại.';
+        addToast('error', msg);
+        return false;
+      }
+    },
+    [
+      profile?.uid,
+      profile?.fullName,
+      firebaseUser?.uid,
+      firebaseUser?.displayName,
+      firebaseUser?.email,
+      activeMarketListings,
+      gemBreakdown.availableGems,
+      addToast,
+    ]
+  );
+
+  const currentAuthUid = profile?.uid || firebaseUser?.uid || '';
+
+  const myMarriage = useMemo(() => {
+    if (!currentAuthUid) return null;
+    return (
+      activeMarriages.find(
+        (m) => m.groomUid === currentAuthUid || m.brideUid === currentAuthUid
+      ) ?? null
+    );
+  }, [activeMarriages, currentAuthUid]);
+
+  const myActiveEngagement = useMemo(() => {
+    if (!currentAuthUid || myMarriage) return null;
+    return myProposals.find((p) => p.status === 'accepted') ?? null;
+  }, [myProposals, currentAuthUid, myMarriage]);
+
+  const pendingIncomingProposalsCount = useMemo(() => {
+    if (!currentAuthUid) return 0;
+    return myProposals.filter(
+      (p) => p.status === 'pending' && p.recipientUid === currentAuthUid
+    ).length;
+  }, [myProposals, currentAuthUid]);
+
+  const proposeMarriage = useCallback(
+    async (params: {
+      recipientUid: string;
+      recipientName: string;
+      recipientGender: PilotGender;
+      message?: string;
+    }): Promise<boolean> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) {
+        addToast('info', 'Vui lòng đăng nhập để gửi lời cầu hôn.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để gửi lời cầu hôn.');
+        return false;
+      }
+      const myGender = hangarStateRef.current.pilotGender;
+      if (!myGender) {
+        addToast('info', 'Bạn cần chọn giới tính Phi Công 3D trước khi cầu hôn.');
+        return false;
+      }
+      if (myGender === params.recipientGender) {
+        addToast('info', 'Chỉ có thể cầu hôn người chơi khác giới tính.');
+        return false;
+      }
+      if (myMarriage) {
+        addToast('info', 'Bạn đã kết hôn rồi nên không thể cầu hôn thêm.');
+        return false;
+      }
+      if (myActiveEngagement) {
+        addToast('info', 'Bạn đang trong thời gian đính hôn rồi.');
+        return false;
+      }
+      const targetMarried = activeMarriages.some(
+        (m) => m.groomUid === params.recipientUid || m.brideUid === params.recipientUid
+      );
+      if (targetMarried) {
+        addToast('info', `${params.recipientName} đã kết hôn rồi.`);
+        return false;
+      }
+      const alreadyPending = myProposals.some(
+        (p) =>
+          p.status === 'pending' &&
+          ((p.proposerUid === uid && p.recipientUid === params.recipientUid) ||
+            (p.proposerUid === params.recipientUid && p.recipientUid === uid))
+      );
+      if (alreadyPending) {
+        addToast('info', `Đang có lời cầu hôn chờ phản hồi giữa bạn và ${params.recipientName}.`);
+        return false;
+      }
+      if (gemBreakdown.availableGems < PROPOSAL_MIN_GEMS_REQUIRED) {
+        const missing = PROPOSAL_MIN_GEMS_REQUIRED - gemBreakdown.availableGems;
+        addToast(
+          'info',
+          `Cần có ít nhất ${PROPOSAL_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc để cầu hôn (bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc).`
+        );
+        return false;
+      }
+
+      const proposerName =
+        profile?.fullName?.trim() ||
+        firebaseUser?.displayName?.trim() ||
+        firebaseUser?.email?.split('@')[0] ||
+        'Phi công';
+
+      try {
+        const res = await sendMarriageProposal({
+          proposerUid: uid,
+          proposerName,
+          proposerGender: myGender,
+          recipientUid: params.recipientUid,
+          recipientName: params.recipientName,
+          recipientGender: params.recipientGender,
+          availableGems: gemBreakdown.availableGems,
+          message: params.message,
+        });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast(
+          'success',
+          `Đã gửi lời cầu hôn tới ${params.recipientName} (-${PROPOSAL_FEE_GEMS.toLocaleString('vi-VN')} Ngọc)! Hãy chờ đối phương đồng ý nhé.`
+        );
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Không thể gửi lời cầu hôn lúc này. Vui lòng thử lại.';
+        addToast('error', msg);
+        return false;
+      }
+    },
+    [
+      profile?.uid,
+      profile?.fullName,
+      firebaseUser?.uid,
+      firebaseUser?.displayName,
+      firebaseUser?.email,
+      myMarriage,
+      myActiveEngagement,
+      activeMarriages,
+      myProposals,
+      gemBreakdown.availableGems,
+      addToast,
+    ]
+  );
+
+  const respondProposal = useCallback(
+    async (
+      proposalId: string,
+      action: 'accepted' | 'declined' | 'cancelled'
+    ): Promise<boolean> => {
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để phản hồi lời cầu hôn.');
+        return false;
+      }
+      if (action === 'accepted') {
+        if (myMarriage) {
+          addToast('info', 'Bạn đã kết hôn rồi nên không thể đồng ý lời cầu hôn khác.');
+          return false;
+        }
+        if (myActiveEngagement) {
+          addToast('info', 'Bạn đang đính hôn với người khác rồi.');
+          return false;
+        }
+        const targetProposal = myProposals.find((p) => p.proposalId === proposalId);
+        if (targetProposal) {
+          const proposerMarried = activeMarriages.some(
+            (m) =>
+              m.groomUid === targetProposal.proposerUid ||
+              m.brideUid === targetProposal.proposerUid
+          );
+          if (proposerMarried) {
+            addToast('info', `${targetProposal.proposerName} đã kết hôn mất rồi.`);
+            return false;
+          }
+        }
+      }
+      try {
+        await respondToMarriageProposal({ proposalId, action });
+        if (action === 'accepted') {
+          addToast(
+            'success',
+            'Chúc mừng! Bạn đã đồng ý lời cầu hôn. Nhân vật Nam có thể vào mục Phi Công 3D để tổ chức đám cưới khi đủ 20.000 Ngọc!'
+          );
+        } else if (action === 'declined') {
+          addToast('info', 'Đã từ chối lời cầu hôn.');
+        } else {
+          addToast('info', 'Đã hủy lời cầu hôn.');
+        }
+        return true;
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Không thể cập nhật lời cầu hôn. Vui lòng thử lại.';
+        addToast('error', msg);
+        return false;
+      }
+    },
+    [myMarriage, myActiveEngagement, myProposals, activeMarriages, addToast]
+  );
+
+  const organizeWedding = useCallback(
+    async (proposal: PilotProposalDoc): Promise<PilotMarriageDoc | null> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return null;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để tổ chức đám cưới.');
+        return null;
+      }
+      if (proposal.groomUid !== uid) {
+        addToast('info', 'Chỉ nhân vật Phi Công Nam mới có thể bấm tổ chức đám cưới.');
+        return null;
+      }
+      if (myMarriage) {
+        addToast('info', 'Hai bạn đã tổ chức đám cưới rồi!');
+        return myMarriage;
+      }
+      if (gemBreakdown.availableGems < WEDDING_MIN_GEMS_REQUIRED) {
+        const missing = WEDDING_MIN_GEMS_REQUIRED - gemBreakdown.availableGems;
+        addToast(
+          'info',
+          `Nhân vật Nam cần có ít nhất ${WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc để tổ chức đám cưới (còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc).`
+        );
+        return null;
+      }
+
+      try {
+        const res = await organizeWeddingCeremony({
+          proposal,
+          groomUid: uid,
+          availableGems: gemBreakdown.availableGems,
+        });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+        } catch {
+          // Ignore storage quota errors
+        }
+        addToast(
+          'success',
+          `Tổ chức đám cưới thành công (-${WEDDING_COST_GEMS.toLocaleString('vi-VN')} Ngọc)! Chúc mừng ${res.marriage.groomName} & ${res.marriage.brideName} chính thức trở thành vợ chồng!`,
+          { durationMs: 7000 }
+        );
+        triggerMarriageCelebration(res.marriage);
+        return res.marriage;
+      } catch (err) {
+        const msg =
+          err instanceof Error
+            ? err.message
+            : 'Không thể tổ chức đám cưới lúc này. Vui lòng thử lại.';
+        addToast('error', msg);
+        return null;
+      }
+    },
+    [profile?.uid, firebaseUser?.uid, myMarriage, gemBreakdown.availableGems, addToast]
   );
 
   return (
@@ -1940,12 +2660,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         selectPilotGender,
         purchasePilotGear,
         equipPilotGear,
+        activeMarketListings,
+        myMarketListings,
+        quickSellPilotGear,
+        listPilotGearOnStall,
+        updateMyStallListingPrice,
+        cancelMyStallListing,
+        buyFromPlayerStall,
         awardBonusGems,
         consumeLuckyWheelTurn,
         consumePaidLuckyWheelTurn,
         grantLuckyWheelReward,
         buyLuckyWheelSpinWithGems,
         settleRpsDuelGems,
+        myProposals,
+        activeMarriages,
+        myActiveEngagement,
+        myMarriage,
+        pendingIncomingProposalsCount,
+        proposeMarriage,
+        respondProposal,
+        organizeWedding,
       }}
     >
       {children}

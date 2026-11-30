@@ -469,9 +469,9 @@ service cloud.firestore {
         && lw.lastDailySpinDate is string
         && lw.lastDailySpinDate.size() <= 10
         && lw.lastDailySpinDate.matches('^$|^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-        && lw.extraSpins is int && lw.extraSpins >= 0 && lw.extraSpins <= 50
-        && lw.totalSpins is int && lw.totalSpins >= 0 && lw.totalSpins <= 100000
-        && lw.totalGemsWon is int && lw.totalGemsWon >= 0 && lw.totalGemsWon <= 1000000
+        && lw.extraSpins is number && lw.extraSpins >= 0 && lw.extraSpins <= 50
+        && lw.totalSpins is number && lw.totalSpins >= 0 && lw.totalSpins <= 100000
+        && lw.totalGemsWon is number && lw.totalGemsWon >= 0 && lw.totalGemsWon <= 10000000
         && lw.lastRewardLabel is string && lw.lastRewardLabel.size() <= 80
         && lw.recentHistory is list
         && lw.recentHistory.size() <= 8
@@ -485,13 +485,27 @@ service cloud.firestore {
           ])
           && isValidId(lw.recentHistory[0].segmentId)
           && lw.recentHistory[0].label is string && lw.recentHistory[0].label.size() <= 80
-          && lw.recentHistory[0].gemsWon is int && lw.recentHistory[0].gemsWon >= 0 && lw.recentHistory[0].gemsWon <= 1000
-          && lw.recentHistory[0].extraSpinsWon is int && lw.recentHistory[0].extraSpinsWon >= 0 && lw.recentHistory[0].extraSpinsWon <= 3
+          && lw.recentHistory[0].gemsWon is number && lw.recentHistory[0].gemsWon >= 0 && lw.recentHistory[0].gemsWon <= 1000
+          && lw.recentHistory[0].extraSpinsWon is number && lw.recentHistory[0].extraSpinsWon >= 0 && lw.recentHistory[0].extraSpinsWon <= 3
           && lw.recentHistory[0].dateKey is string
           && lw.recentHistory[0].dateKey.size() == 10
           && lw.recentHistory[0].dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && lw.recentHistory[0].spunAtMs is int && lw.recentHistory[0].spunAtMs >= 0
+          && lw.recentHistory[0].spunAtMs is number && lw.recentHistory[0].spunAtMs >= 0
         ));
+    }
+
+    function hasValidPilotGenderField(data) {
+      return 'pilotGender' in data
+        && data.pilotGender is string
+        && data.pilotGender in ['male', 'female'];
+    }
+
+    function hasValidEquippedGender(data) {
+      return 'equipped' in data
+        && data.equipped is map
+        && 'gender' in data.equipped
+        && data.equipped.gender is string
+        && data.equipped.gender in ['male', 'female'];
     }
 
     function isValidPilotHangar(data) {
@@ -505,7 +519,7 @@ service cloud.firestore {
         && (!('pilotGender' in data) || (data.pilotGender is string && data.pilotGender in ['male', 'female']))
         && data.ownedItemIds is list
         && data.ownedItemIds.size() >= 1
-        && data.ownedItemIds.size() <= 60
+        && data.ownedItemIds.size() <= 100
         && data.equipped is map
         && data.equipped.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
         && data.equipped.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
@@ -517,9 +531,115 @@ service cloud.firestore {
         && isValidId(data.equipped.backpack)
         && isValidId(data.equipped.companion)
         && (!('aircraft' in data.equipped) || isValidId(data.equipped.aircraft))
-        && data.spentGems is int && data.spentGems >= 0 && data.spentGems <= 1000000
-        && data.bonusGems is int && data.bonusGems >= 0 && data.bonusGems <= 1000000
+        && data.spentGems is number && data.spentGems >= 0 && data.spentGems <= 100000000
+        && data.bonusGems is number && data.bonusGems >= 0 && data.bonusGems <= 100000000
         && (!('luckyWheel' in data) || isValidLuckyWheelState(data.luckyWheel))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPilotMarketListing(data) {
+      return data.keys().hasAll([
+          'listingId', 'sellerUid', 'sellerName', 'itemId', 'slot',
+          'itemNameVi', 'rarity', 'originalPriceGems', 'askingPriceGems',
+          'status', 'buyerUid', 'buyerName', 'sellerClaimed',
+          'createdAtMs', 'soldAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'listingId', 'sellerUid', 'sellerName', 'itemId', 'slot',
+          'itemNameVi', 'rarity', 'originalPriceGems', 'askingPriceGems',
+          'status', 'buyerUid', 'buyerName', 'sellerClaimed',
+          'createdAtMs', 'soldAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.listingId)
+        && isValidId(data.sellerUid)
+        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 100
+        && isValidId(data.itemId)
+        && data.slot is string && data.slot in ['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft']
+        && data.itemNameVi is string && data.itemNameVi.size() >= 1 && data.itemNameVi.size() <= 120
+        && data.rarity is string && data.rarity in ['rare', 'epic', 'legendary']
+        && data.originalPriceGems is number && data.originalPriceGems >= 1 && data.originalPriceGems <= 100000
+        && data.askingPriceGems is number && data.askingPriceGems >= 1 && data.askingPriceGems <= 1000000
+        && data.status is string && data.status in ['active', 'sold', 'cancelled']
+        && data.buyerUid is string && data.buyerUid.size() <= 128 && (data.buyerUid == '' || isValidId(data.buyerUid))
+        && data.buyerName is string && data.buyerName.size() <= 100
+        && data.sellerClaimed is bool
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.soldAtMs is number && data.soldAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPilotProposal(data) {
+      return data.keys().hasAll([
+          'proposalId', 'proposerUid', 'proposerName', 'proposerGender',
+          'recipientUid', 'recipientName', 'recipientGender',
+          'groomUid', 'groomName', 'brideUid', 'brideName',
+          'participantUids', 'feeGems', 'message', 'status', 'marriageId',
+          'createdAtMs', 'respondedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'proposalId', 'proposerUid', 'proposerName', 'proposerGender',
+          'recipientUid', 'recipientName', 'recipientGender',
+          'groomUid', 'groomName', 'brideUid', 'brideName',
+          'participantUids', 'feeGems', 'message', 'status', 'marriageId',
+          'createdAtMs', 'respondedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.proposalId)
+        && isValidId(data.proposerUid)
+        && data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 100
+        && data.proposerGender is string && data.proposerGender in ['male', 'female']
+        && isValidId(data.recipientUid)
+        && data.recipientUid != data.proposerUid
+        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100
+        && data.recipientGender is string && data.recipientGender in ['male', 'female']
+        && data.proposerGender != data.recipientGender
+        && isValidId(data.groomUid)
+        && data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 100
+        && isValidId(data.brideUid)
+        && data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 100
+        && data.groomUid != data.brideUid
+        && ((data.proposerGender == 'male' && data.groomUid == data.proposerUid && data.brideUid == data.recipientUid)
+            || (data.proposerGender == 'female' && data.brideUid == data.proposerUid && data.groomUid == data.recipientUid))
+        && data.participantUids is list
+        && data.participantUids.size() == 2
+        && data.proposerUid in data.participantUids
+        && data.recipientUid in data.participantUids
+        && data.feeGems is number && data.feeGems == 2000
+        && data.message is string && data.message.size() <= 200
+        && data.status is string && data.status in ['pending', 'accepted', 'declined', 'cancelled', 'married']
+        && data.marriageId is string && (data.marriageId == '' || isValidId(data.marriageId))
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.respondedAtMs is number && data.respondedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPilotMarriage(data) {
+      return data.keys().hasAll([
+          'marriageId', 'proposalId', 'groomUid', 'groomName',
+          'brideUid', 'brideName', 'coupleUids', 'weddingCostGems',
+          'status', 'marriedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'marriageId', 'proposalId', 'groomUid', 'groomName',
+          'brideUid', 'brideName', 'coupleUids', 'weddingCostGems',
+          'status', 'marriedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.marriageId)
+        && isValidId(data.proposalId)
+        && isValidId(data.groomUid)
+        && data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 100
+        && isValidId(data.brideUid)
+        && data.brideUid != data.groomUid
+        && data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 100
+        && data.coupleUids is list
+        && data.coupleUids.size() == 2
+        && data.groomUid in data.coupleUids
+        && data.brideUid in data.coupleUids
+        && data.weddingCostGems is number && data.weddingCostGems == 20000
+        && data.status is string && data.status == 'married'
+        && data.marriedAtMs is number && data.marriedAtMs >= 0
+        && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
@@ -1146,46 +1266,61 @@ service cloud.firestore {
         && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && (!('pilotGender' in incoming()) || ('gender' in incoming().equipped && incoming().equipped.gender == incoming().pilotGender))
-        && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/users/$(userId));
+        && (
+          (!('pilotGender' in incoming()) && !('gender' in incoming().equipped))
+          || (hasValidPilotGenderField(incoming()) && hasValidEquippedGender(incoming()) && incoming().equipped.gender == incoming().pilotGender)
+        )
+        && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
         && isValidId(userId)
         && isValidPilotHangar(incoming())
-        && incoming().uid == existing().uid
+        && incoming().uid == userId
+        && (!('uid' in existing()) || existing().uid == userId)
         && incoming().updatedAt == request.time
         && (
           (
             isOwner(userId)
             && !isRevokedUser()
-            && incoming().spentGems >= existing().spentGems
-            && incoming().bonusGems >= existing().bonusGems
-            && (!('pilotGender' in existing()) || 'pilotGender' in incoming())
-            && (!('gender' in existing().equipped) || 'gender' in incoming().equipped)
-            && (!('pilotGender' in incoming()) || ('gender' in incoming().equipped && incoming().equipped.gender == incoming().pilotGender))
+            && (!('spentGems' in existing()) || !(existing().spentGems is number) || incoming().spentGems >= existing().spentGems)
+            && (!('bonusGems' in existing()) || !(existing().bonusGems is number) || incoming().bonusGems >= existing().bonusGems)
             && (
-              (!('pilotGender' in existing()) && !('gender' in existing().equipped))
-              || (
-                (!('pilotGender' in existing()) || incoming().pilotGender == existing().pilotGender)
-                && (!('gender' in existing().equipped) || incoming().equipped.gender == existing().equipped.gender)
-              )
-              || incoming().spentGems >= existing().spentGems + 10000
+              (!('pilotGender' in incoming()) && !('gender' in incoming().equipped))
+              || (hasValidPilotGenderField(incoming()) && hasValidEquippedGender(incoming()) && incoming().equipped.gender == incoming().pilotGender)
             )
-            && (!('luckyWheel' in existing()) || (
+            && (
+              (!hasValidPilotGenderField(existing()) && !hasValidEquippedGender(existing()))
+              || (
+                hasValidPilotGenderField(incoming())
+                && hasValidEquippedGender(incoming())
+                && (
+                  (
+                    (!hasValidPilotGenderField(existing()) || incoming().pilotGender == existing().pilotGender)
+                    && (!hasValidEquippedGender(existing()) || incoming().equipped.gender == existing().equipped.gender)
+                  )
+                  || (
+                    'spentGems' in existing()
+                    && existing().spentGems is number
+                    && incoming().spentGems >= existing().spentGems + 10000
+                  )
+                  || (
+                    (!('spentGems' in existing()) || !(existing().spentGems is number))
+                    && incoming().spentGems >= 10000
+                  )
+                )
+              )
+            )
+            && (!('luckyWheel' in existing()) || !(existing().luckyWheel is map) || (
               'luckyWheel' in incoming()
-              && incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins
-              && incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon
+              && (!('totalSpins' in existing().luckyWheel) || !(existing().luckyWheel.totalSpins is number) || incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins)
+              && (!('totalGemsWon' in existing().luckyWheel) || !(existing().luckyWheel.totalGemsWon is number) || incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon)
             ))
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
-            ])
           )
           || (
             isAdmin()
-            && incoming().bonusGems >= existing().bonusGems
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'bonusGems', 'updatedAt'
-            ])
+            && (!('bonusGems' in existing()) || !(existing().bonusGems is number) || incoming().bonusGems >= existing().bonusGems)
+            && (!('spentGems' in existing()) || !(existing().spentGems is number) || incoming().spentGems == existing().spentGems)
+            && (!hasValidPilotGenderField(existing()) || (hasValidPilotGenderField(incoming()) && incoming().pilotGender == existing().pilotGender))
+            && (!hasValidEquippedGender(existing()) || (hasValidEquippedGender(incoming()) && incoming().equipped.gender == existing().equipped.gender))
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
@@ -1558,6 +1693,195 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(challengeId) && isAdmin();
+    }
+
+    // --- Collection: pilot_market_listings (Player-to-Player 3D Pilot Gear Stalls) ---
+    match /pilot_market_listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status == 'active'
+        || (isSignedIn() && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid))
+        || isAdmin()
+      );
+      allow list: if existing().status == 'active'
+        || (isSignedIn() && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid))
+        || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(listingId)
+        && isValidPilotMarketListing(incoming())
+        && incoming().listingId == listingId
+        && incoming().sellerUid == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().buyerUid == ''
+        && incoming().buyerName == ''
+        && incoming().sellerClaimed == false
+        && incoming().soldAtMs == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(listingId)
+        && isValidPilotMarketListing(incoming())
+        && incoming().listingId == existing().listingId
+        && incoming().sellerUid == existing().sellerUid
+        && incoming().sellerName == existing().sellerName
+        && incoming().itemId == existing().itemId
+        && incoming().slot == existing().slot
+        && incoming().itemNameVi == existing().itemNameVi
+        && incoming().rarity == existing().rarity
+        && incoming().originalPriceGems == existing().originalPriceGems
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Seller edits custom asking price while listing is still active
+          || (
+            existing().status == 'active'
+            && incoming().status == 'active'
+            && existing().sellerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['askingPriceGems', 'updatedAt'])
+          )
+          // Action 2: Seller cancels active listing and reclaims item to own hangar
+          || (
+            existing().status == 'active'
+            && incoming().status == 'cancelled'
+            && existing().sellerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Action 3: Verified buyer purchases active listing atomically with own hangar update
+          || (
+            existing().status == 'active'
+            && incoming().status == 'sold'
+            && existing().sellerUid != request.auth.uid
+            && incoming().buyerUid == request.auth.uid
+            && incoming().buyerName.size() >= 1
+            && incoming().sellerClaimed == false
+            && incoming().soldAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'buyerUid', 'buyerName', 'soldAtMs', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Action 4: Seller claims Gem proceeds once sold (terminal state locked thereafter)
+          || (
+            existing().status == 'sold'
+            && existing().sellerUid == request.auth.uid
+            && existing().sellerClaimed == false
+            && incoming().sellerClaimed == true
+            && incoming().diff(existing()).affectedKeys().hasOnly(['sellerClaimed', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(listingId) && isAdmin();
+    }
+
+    // --- Collection: pilot_proposals (Marriage Proposals Between Opposite-Gender 3D Pilots) ---
+    match /pilot_proposals/{proposalId} {
+      allow get: if isValidId(proposalId) && (
+        (isSignedIn() && request.auth.uid in existing().participantUids)
+        || isAdmin()
+      );
+      allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(proposalId)
+        && isValidPilotProposal(incoming())
+        && incoming().proposalId == proposalId
+        && incoming().proposerUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().marriageId == ''
+        && incoming().respondedAtMs == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(proposalId)
+        && isValidPilotProposal(incoming())
+        && incoming().proposalId == existing().proposalId
+        && incoming().proposerUid == existing().proposerUid
+        && incoming().proposerName == existing().proposerName
+        && incoming().proposerGender == existing().proposerGender
+        && incoming().recipientUid == existing().recipientUid
+        && incoming().recipientName == existing().recipientName
+        && incoming().recipientGender == existing().recipientGender
+        && incoming().groomUid == existing().groomUid
+        && incoming().groomName == existing().groomName
+        && incoming().brideUid == existing().brideUid
+        && incoming().brideName == existing().brideName
+        && incoming().participantUids == existing().participantUids
+        && incoming().feeGems == existing().feeGems
+        && incoming().message == existing().message
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Opposite-gender recipient accepts pending proposal
+          || (
+            existing().status == 'pending'
+            && incoming().status == 'accepted'
+            && existing().recipientUid == request.auth.uid
+            && incoming().marriageId == ''
+            && incoming().respondedAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
+          )
+          // Action 2: Opposite-gender recipient declines pending proposal
+          || (
+            existing().status == 'pending'
+            && incoming().status == 'declined'
+            && existing().recipientUid == request.auth.uid
+            && incoming().marriageId == ''
+            && incoming().respondedAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
+          )
+          // Action 3: Proposer cancels pending proposal before response
+          || (
+            existing().status == 'pending'
+            && incoming().status == 'cancelled'
+            && existing().proposerUid == request.auth.uid
+            && incoming().marriageId == ''
+            && incoming().respondedAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
+          )
+          // Action 4: Engaged Groom (Male Pilot) organizes wedding atomically with 20,000 Gems & marriage doc
+          || (
+            existing().status == 'accepted'
+            && incoming().status == 'married'
+            && existing().groomUid == request.auth.uid
+            && isValidId(incoming().marriageId)
+            && incoming().respondedAtMs == existing().respondedAtMs
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marriageId', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_marriages/$(incoming().marriageId))
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(proposalId) && isAdmin();
+    }
+
+    // --- Collection: pilot_marriages (PII-Free Official Married Couples) ---
+    match /pilot_marriages/{marriageId} {
+      allow get: if isValidId(marriageId) && (existing().status == 'married' || isAdmin());
+      allow list: if existing().status == 'married' || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(marriageId)
+        && isValidPilotMarriage(incoming())
+        && incoming().marriageId == marriageId
+        && incoming().groomUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/pilot_proposals/$(incoming().proposalId))
+        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+      allow update: if isAdmin()
+        && isValidId(marriageId)
+        && isValidPilotMarriage(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(marriageId) && isAdmin();
     }
   }
 }

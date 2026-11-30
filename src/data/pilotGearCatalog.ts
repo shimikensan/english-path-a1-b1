@@ -44,6 +44,19 @@ export type PilotGender = 'male' | 'female';
 
 export const PILOT_GENDER_CHANGE_COST_GEMS = 10000;
 
+export const PILOT_QUICK_SELL_RATE = 0.5;
+export const PILOT_MARKET_MIN_PRICE_GEMS = 1;
+export const PILOT_MARKET_MAX_PRICE_GEMS = 1000000;
+
+export function isPilotGearSellable(item: Pick<PilotGearItem, 'id' | 'priceGems' | 'rarity'>): boolean {
+  return item.priceGems > 0 && item.rarity !== 'starter' && !DEFAULT_OWNED_ITEMS.includes(item.id);
+}
+
+export function getPilotGearQuickSellGems(item: Pick<PilotGearItem, 'priceGems'>): number {
+  if (item.priceGems <= 0) return 0;
+  return Math.max(1, Math.floor(item.priceGems * PILOT_QUICK_SELL_RATE));
+}
+
 export const PILOT_GENDER_META: Record<
   PilotGender,
   {

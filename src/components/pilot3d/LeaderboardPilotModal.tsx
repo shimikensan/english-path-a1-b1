@@ -4,8 +4,11 @@ import {
   BookOpen,
   CheckCircle2,
   Gem,
+  Heart,
+  HeartHandshake,
   Plane,
   Sparkles,
+  Store,
   Trophy,
   X,
 } from 'lucide-react';
@@ -28,10 +31,21 @@ export type RankedLeaderboardEntry = LeaderboardEntryDoc & {
   gemsCount: number;
 };
 
+export interface PilotModalProposalAction {
+  kind: 'propose' | 'pending_sent' | 'pending_received' | 'engaged_with';
+  lit: boolean;
+  missingGems: number;
+  onClick: () => void;
+}
+
 interface LeaderboardPilotModalProps {
   entry: RankedLeaderboardEntry | null;
   liveOwnEquipped?: EquippedPilotGear;
   isCurrentUser?: boolean;
+  stallCount?: number;
+  spouseName?: string | null;
+  proposalAction?: PilotModalProposalAction | null;
+  onOpenStall?: (entry: RankedLeaderboardEntry) => void;
   onClose: () => void;
 }
 
@@ -49,6 +63,10 @@ export function LeaderboardPilotModal({
   entry,
   liveOwnEquipped,
   isCurrentUser = false,
+  stallCount = 0,
+  spouseName = null,
+  proposalAction = null,
+  onOpenStall,
   onClose,
 }: LeaderboardPilotModalProps) {
   const [celebrateTrigger, setCelebrateTrigger] = useState(0);
@@ -161,6 +179,15 @@ export function LeaderboardPilotModal({
               >
                 {isFemalePilot ? '♀ Phi Công Nữ' : '♂ Phi Công Nam'}
               </span>
+              {spouseName && (
+                <>
+                  <span className="text-slate-300 dark:text-slate-700">·</span>
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-600 dark:text-rose-400">
+                    <Heart className="w-3 h-3 fill-current" />
+                    <span>Vợ chồng · {spouseName}</span>
+                  </span>
+                </>
+              )}
             </div>
             <h3
               id="leaderboard-pilot-modal-title"
@@ -175,7 +202,78 @@ export function LeaderboardPilotModal({
             </h3>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+            {proposalAction && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (proposalAction.kind !== 'propose' || proposalAction.lit) {
+                    onClose();
+                  }
+                  proposalAction.onClick();
+                }}
+                title={
+                  proposalAction.kind === 'propose'
+                    ? proposalAction.lit
+                      ? `Cầu hôn ${entry.displayName} (Phí 2.000 Ngọc)`
+                      : `Cần có ít nhất 10.000 Ngọc để nút Cầu hôn sáng lên (còn thiếu ${proposalAction.missingGems.toLocaleString('vi-VN')} Ngọc)`
+                    : proposalAction.kind === 'pending_received'
+                      ? `${entry.displayName} đang cầu hôn bạn — bấm để phản hồi`
+                      : proposalAction.kind === 'pending_sent'
+                        ? `Bạn đã gửi lời cầu hôn tới ${entry.displayName}`
+                        : `Bạn đã đính hôn cùng ${entry.displayName}`
+                }
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-extrabold transition-all whitespace-nowrap shrink-0 cursor-pointer ${
+                  proposalAction.kind === 'pending_received'
+                    ? 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white shadow-[0_4px_14px_rgba(244,63,94,0.35)]'
+                    : proposalAction.kind === 'engaged_with'
+                      ? 'border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60'
+                      : proposalAction.kind === 'pending_sent'
+                        ? 'border border-pink-300 dark:border-pink-700 bg-pink-50 dark:bg-pink-950/50 text-pink-700 dark:text-pink-300 hover:bg-pink-100 dark:hover:bg-pink-900/60'
+                        : proposalAction.lit
+                          ? 'bg-gradient-to-r from-rose-500 to-pink-600 hover:from-rose-600 hover:to-pink-700 text-white shadow-[0_4px_14px_rgba(244,63,94,0.35)]'
+                          : 'border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/60 text-slate-400 dark:text-slate-500 hover:text-slate-500 dark:hover:text-slate-400'
+                }`}
+              >
+                {proposalAction.kind === 'engaged_with' ? (
+                  <HeartHandshake className="w-3.5 h-3.5" />
+                ) : (
+                  <Heart
+                    className={`w-3.5 h-3.5 ${
+                      proposalAction.lit || proposalAction.kind === 'pending_received'
+                        ? 'fill-current'
+                        : ''
+                    }`}
+                  />
+                )}
+                <span>
+                  {proposalAction.kind === 'pending_received'
+                    ? 'Đồng ý cầu hôn'
+                    : proposalAction.kind === 'pending_sent'
+                      ? 'Đã cầu hôn'
+                      : proposalAction.kind === 'engaged_with'
+                        ? 'Đã đính hôn'
+                        : 'Cầu hôn'}
+                </span>
+              </button>
+            )}
+            {onOpenStall && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenStall(entry);
+                }}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
+                  stallCount > 0
+                    ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/60'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>Gian hàng{stallCount > 0 ? ` (${stallCount})` : ''}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => setCelebrateTrigger((c) => c + 1)}
