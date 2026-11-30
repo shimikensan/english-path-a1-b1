@@ -26,8 +26,10 @@ import {
   DEFAULT_HANGAR_STATE,
   getLessonGemReward,
   PILOT_GEAR_CATALOG,
+  PILOT_GENDER_CHANGE_COST_GEMS,
   type GemBreakdown,
   type PilotGearSlot,
+  type PilotGender,
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
 import {
@@ -212,10 +214,12 @@ interface AppContextValue {
     durationSeconds: number;
   }) => Promise<string>;
   hangarState: PilotHangarState;
+  hangarHydrated: boolean;
   gemBreakdown: GemBreakdown;
   gemFlightEvent: GemFlightEvent | null;
   triggerGemFlight: (params: Omit<GemFlightEvent, 'key'>) => void;
   clearGemFlight: () => void;
+  selectPilotGender: (gender: PilotGender) => Promise<boolean>;
   purchasePilotGear: (itemId: string) => Promise<boolean>;
   equipPilotGear: (slot: PilotGearSlot, itemId: string) => Promise<void>;
   awardBonusGems: (amount: number, reason?: string) => void;
@@ -611,9 +615,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 const mergedOwned = Array.from(
                   new Set([...prev.ownedItemIds, ...remoteHangar.ownedItemIds])
                 );
+                const resolvedGender = remoteHangar.pilotGender ?? prev.pilotGender ?? null;
                 const merged: PilotHangarState = {
+                  pilotGender: resolvedGender,
                   ownedItemIds: mergedOwned,
-                  equipped: remoteHangar.equipped,
+                  equipped: {
+                    ...remoteHangar.equipped,
+                    ...(resolvedGender ? { gender: resolvedGender } : {}),
+                  },
                   spentGems: Math.max(prev.spentGems, remoteHangar.spentGems),
                   bonusGems: Math.max(prev.bonusGems, remoteHangar.bonusGems),
                   luckyWheel: mergeLuckyWheelStates(prev.luckyWheel, remoteHangar.luckyWheel),
@@ -650,13 +659,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const rawHangar = window.localStorage.getItem(`pilot_hangar_v1_${firebaseUser.uid}`);
         if (rawHangar) {
           const parsed = JSON.parse(rawHangar) as Partial<PilotHangarState>;
+          const cachedGender: PilotGender | null =
+            parsed.pilotGender === 'male' || parsed.pilotGender === 'female'
+              ? parsed.pilotGender
+              : parsed.equipped?.gender === 'male' || parsed.equipped?.gender === 'female'
+                ? parsed.equipped.gender
+                : null;
           setHangarState({
+            pilotGender: cachedGender,
             ownedItemIds: Array.isArray(parsed.ownedItemIds)
               ? Array.from(new Set([...DEFAULT_HANGAR_STATE.ownedItemIds, ...parsed.ownedItemIds]))
               : [...DEFAULT_HANGAR_STATE.ownedItemIds],
             equipped: {
               ...DEFAULT_HANGAR_STATE.equipped,
               ...(parsed.equipped || {}),
+              ...(cachedGender ? { gender: cachedGender } : {}),
             },
             spentGems: Math.max(0, Math.floor(Number(parsed.spentGems ?? 0) || 0)),
             bonusGems: Math.max(0, Math.floor(Number(parsed.bonusGems ?? 0) || 0)),
@@ -1054,7 +1071,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     const displayName = (profile.fullName || 'Phi công tập sự').trim();
+    const resolvedGender = hangarState.pilotGender ?? hangarState.equipped.gender;
     const pilotEquipped = {
+      ...(resolvedGender ? { gender: resolvedGender } : {}),
       helmet: hangarState.equipped.helmet,
       goggles: hangarState.equipped.goggles,
       suit: hangarState.equipped.suit,
@@ -1064,6 +1083,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       aircraft: hangarState.equipped.aircraft,
     };
     const pilotSig = [
+      resolvedGender || 'unset',
       pilotEquipped.helmet,
       pilotEquipped.goggles,
       pilotEquipped.suit,
@@ -1193,6 +1213,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     quizResults,
     gemBreakdown.totalEarned,
     gemBreakdown.availableGems,
+    hangarState.pilotGender,
     hangarState.equipped,
     notifyQuotaExceeded,
   ]);
@@ -1762,6 +1783,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
 
       const next: PilotHangarState = {
+        pilotGender: current.pilotGender,
         ownedItemIds: Array.from(new Set([...current.ownedItemIds, item.id])),
         equipped: {
           ...current.equipped,
@@ -1799,6 +1821,68 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await persistHangar(uid, next);
     },
     [profile?.uid, firebaseUser?.uid, persistHangar]
+  );
+
+  const selectPilotGender = useCallback(
+    async (gender: PilotGender): Promise<boolean> => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return false;
+      const safeGender: PilotGender = gender === 'female' ? 'female' : 'male';
+      const current = hangarStateRef.current;
+
+      if (current.pilotGender === safeGender) {
+        return true;
+      }
+
+      const isChangingExisting = current.pilotGender !== null;
+      if (isChangingExisting) {
+        if (gemBreakdown.availableGems < PILOT_GENDER_CHANGE_COST_GEMS) {
+          const missing = PILOT_GENDER_CHANGE_COST_GEMS - gemBreakdown.availableGems;
+          addToast(
+            'info',
+            `Đổi giới tính phi công cần ${PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc (bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc).`
+          );
+          return false;
+        }
+      }
+
+      const next: PilotHangarState = {
+        ...current,
+        pilotGender: safeGender,
+        equipped: {
+          ...current.equipped,
+          gender: safeGender,
+        },
+        spentGems: isChangingExisting
+          ? current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS
+          : current.spentGems,
+      };
+      hangarStateRef.current = next;
+      await persistHangar(uid, next);
+      if (isChangingExisting) {
+        addToast(
+          'success',
+          safeGender === 'female'
+            ? `Đã đổi sang nhân vật Phi Công Nữ 3D (-${PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc)!`
+            : `Đã đổi sang nhân vật Phi Công Nam 3D (-${PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc)!`
+        );
+      } else {
+        addToast(
+          'success',
+          safeGender === 'female'
+            ? 'Đã chọn nhân vật Phi Công Nữ 3D!'
+            : 'Đã chọn nhân vật Phi Công Nam 3D!'
+        );
+      }
+      return true;
+    },
+    [
+      profile?.uid,
+      firebaseUser?.uid,
+      gemBreakdown.availableGems,
+      persistHangar,
+      addToast,
+    ]
   );
 
   return (
@@ -1848,10 +1932,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         toggleVocabState,
         saveQuizAttempt,
         hangarState,
+        hangarHydrated,
         gemBreakdown,
         gemFlightEvent,
         triggerGemFlight,
         clearGemFlight,
+        selectPilotGender,
         purchasePilotGear,
         equipPilotGear,
         awardBonusGems,

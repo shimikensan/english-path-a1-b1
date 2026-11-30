@@ -83,6 +83,7 @@ export function LeaderboardPilotModal({
     }
     const raw = entry?.pilotEquipped;
     return {
+      gender: raw?.gender === 'female' ? 'female' : 'male',
       helmet: raw?.helmet || DEFAULT_EQUIPPED_GEAR.helmet,
       goggles: raw?.goggles || DEFAULT_EQUIPPED_GEAR.goggles,
       suit: raw?.suit || DEFAULT_EQUIPPED_GEAR.suit,
@@ -123,9 +124,11 @@ export function LeaderboardPilotModal({
     Boolean(resolvedEquipped.aircraft) && resolvedEquipped.aircraft !== 'aircraft_none';
   const hasSyncedCustomGear = Boolean(isCurrentUser || entry.pilotEquipped);
 
+  const isFemalePilot = resolvedEquipped.gender === 'female';
+
   const modalContent = (
     <div
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/75 backdrop-blur-xs px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+      className="fixed inset-0 z-[90] flex items-center justify-center bg-slate-950/80 px-3 sm:px-5 pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="leaderboard-pilot-modal-title"
@@ -147,6 +150,16 @@ export function LeaderboardPilotModal({
               <span className="text-slate-300 dark:text-slate-700">·</span>
               <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {pilotRank.rankVi} · CEFR {entry.currentLevel}
+              </span>
+              <span className="text-slate-300 dark:text-slate-700">·</span>
+              <span
+                className={`text-xs font-bold ${
+                  isFemalePilot
+                    ? 'text-pink-600 dark:text-pink-400'
+                    : 'text-sky-600 dark:text-sky-400'
+                }`}
+              >
+                {isFemalePilot ? '♀ Phi Công Nữ' : '♂ Phi Công Nam'}
               </span>
             </div>
             <h3

@@ -531,9 +531,9 @@ export function ClubScene3D({
           statusText: member.statusText,
         };
 
-        const nextGearSig = computePilotGearSignature(member.pilotEquipped);
+        const nextGearSig = computePilotGearSignature(member.pilotEquipped, member.avatarGender);
 
-        // Recreate 3D Pilot rig if equipped Hangar gear changed
+        // Recreate 3D Pilot rig if equipped Hangar gear or gender changed
         if (existing && existing.rig.gearSignature !== nextGearSig) {
           avatarsGroup.remove(existing.rig.root);
           existing.rig.dispose();
@@ -544,6 +544,7 @@ export function ClubScene3D({
         if (!current) {
           const rig = createClubPilotAvatar({
             uid: member.uid,
+            avatarGender: member.avatarGender,
             pilotEquipped: member.pilotEquipped,
             label: labelOpts,
             isSoftwareGl,

@@ -1,4 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -19,6 +20,7 @@ import {
   ShoppingBag,
   Sparkles,
   Timer,
+  X,
 } from 'lucide-react';
 import { LuckyWheelModal } from '../components/LuckyWheelModal';
 import { AircraftPurchaseAnimation } from '../components/pilot3d/AircraftPurchaseAnimation';
@@ -36,11 +38,14 @@ import {
   PILOT_GEAR_CATALOG,
   PILOT_GEAR_RARITY_META,
   PILOT_GEAR_SLOT_LABELS,
+  PILOT_GENDER_CHANGE_COST_GEMS,
+  PILOT_GENDER_META,
   STUDY_TIME_MILESTONES,
   type AircraftCategory,
   type EquippedPilotGear,
   type PilotGearItem,
   type PilotGearSlot,
+  type PilotGender,
 } from '../data/pilotGearCatalog';
 import type { AppRoute } from '../types';
 import {
@@ -86,6 +91,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     progressMap,
     hangarState,
     gemBreakdown,
+    selectPilotGender,
     purchasePilotGear,
     equipPilotGear,
   } = useApp();
@@ -97,6 +103,8 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
   const [celebrateCounter, setCelebrateCounter] = useState(0);
   const [requestedPreset, setRequestedPreset] = useState<HangarCameraPresetId | undefined>(undefined);
   const [purchasingId, setPurchasingId] = useState<string | null>(null);
+  const [switchingGender, setSwitchingGender] = useState<PilotGender | null>(null);
+  const [pendingGenderChange, setPendingGenderChange] = useState<PilotGender | null>(null);
   const [purchasedAircraftEvent, setPurchasedAircraftEvent] = useState<{
     item: PilotGearItem;
     key: number;
@@ -114,13 +122,70 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
   }, []);
 
   const ownedSet = useMemo(() => new Set(hangarState.ownedItemIds), [hangarState.ownedItemIds]);
+  const activePilotGender: PilotGender =
+    hangarState.pilotGender === 'female' || hangarState.equipped.gender === 'female'
+      ? 'female'
+      : 'male';
+  const hasLockedInitialGender = hangarState.pilotGender !== null;
+  const isPreviewingOtherGender = Boolean(
+    previewGear.gender && previewGear.gender !== activePilotGender
+  );
+
+  const handleRequestPilotGenderChange = (targetGender: PilotGender) => {
+    if (switchingGender) return;
+    if (targetGender === activePilotGender) {
+      if (previewGear.gender) {
+        playTileClick();
+        setPreviewGear((prev) => {
+          const next = { ...prev };
+          delete next.gender;
+          return next;
+        });
+      }
+      return;
+    }
+    playTileClick();
+    if (!hasLockedInitialGender) {
+      void handleConfirmPilotGenderChange(targetGender);
+      return;
+    }
+    setPendingGenderChange(targetGender);
+  };
+
+  const handleConfirmPilotGenderChange = async (targetGender: PilotGender) => {
+    if (switchingGender) return;
+    setSwitchingGender(targetGender);
+    try {
+      const ok = await selectPilotGender(targetGender);
+      if (ok) {
+        playCorrectChime();
+        setPreviewGear((prev) => {
+          const next = { ...prev };
+          delete next.gender;
+          return next;
+        });
+        setPendingGenderChange(null);
+        setCelebrateCounter((c) => c + 1);
+      }
+    } finally {
+      setSwitchingGender(null);
+    }
+  };
+
+  const handlePreviewOppositeGender = (targetGender: PilotGender) => {
+    playTileClick();
+    setPendingGenderChange(null);
+    setPreviewGear((prev) => ({ ...prev, gender: targetGender }));
+    setCelebrateCounter((c) => c + 1);
+  };
 
   const effectiveEquipped = useMemo<EquippedPilotGear>(
     () => ({
       ...hangarState.equipped,
       ...previewGear,
+      gender: previewGear.gender ?? activePilotGender,
     }),
-    [hangarState.equipped, previewGear]
+    [hangarState.equipped, previewGear, activePilotGender]
   );
 
   const previewedUnownedItems = useMemo(() => {
@@ -268,14 +333,20 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
   }, [gemBreakdown.nextMilestoneMinutes, gemBreakdown.studyMinutes]);
 
   const previewBannerText = useMemo(() => {
-    if (previewedUnownedItems.length === 0) return null;
-    if (previewedUnownedItems.length === 1) {
+    if (previewedUnownedItems.length === 0 && !isPreviewingOtherGender) return null;
+    if (previewedUnownedItems.length === 0 && previewGear.gender) {
+      return `Đang xem thử 3D: ${PILOT_GENDER_META[previewGear.gender].labelVi} (Đổi tốn ${PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc)`;
+    }
+    if (previewedUnownedItems.length === 1 && !isPreviewingOtherGender) {
       const only = previewedUnownedItems[0];
       return `Đang xem thử 3D: ${only.nameVi} (${only.priceGems.toLocaleString('vi-VN')} Ngọc)`;
     }
-    const totalPrice = previewedUnownedItems.reduce((sum, i) => sum + i.priceGems, 0);
-    return `Đang phối thử ${previewedUnownedItems.length} vật phẩm (Tổng ${totalPrice.toLocaleString('vi-VN')} Ngọc)`;
-  }, [previewedUnownedItems]);
+    const itemTotalPrice = previewedUnownedItems.reduce((sum, i) => sum + i.priceGems, 0);
+    const totalCount = previewedUnownedItems.length + (isPreviewingOtherGender ? 1 : 0);
+    const totalPrice =
+      itemTotalPrice + (isPreviewingOtherGender ? PILOT_GENDER_CHANGE_COST_GEMS : 0);
+    return `Đang phối thử ${totalCount} thay đổi (Tổng ${totalPrice.toLocaleString('vi-VN')} Ngọc)`;
+  }, [previewedUnownedItems, isPreviewingOtherGender, previewGear.gender]);
 
   const gemSources = [
     {
@@ -507,7 +578,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
               </span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-              Cậu bé Pilot 3D & Gian hàng Phi đội
+              Phi Công 3D & Gian hàng Phi đội
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
               Tích lũy Ngọc kiến thức qua thời gian học và từng bài học A1–C1 để nâng cấp Phi công, nhận thú cưng đồng hành 3D và sở hữu phi đội máy bay chiến đấu huyền thoại từ Mỹ – Nga như UAV MQ-9 Reaper, B-2 Spirit, Su-57, Tu-160 đến tàu vũ trụ liên sao.
@@ -603,6 +674,61 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
         {/* Left: Interactive 3D Hangar Stage */}
         <div className="xl:col-span-7 space-y-4">
+          {/* Pilot Gender Selector Bar */}
+          <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-900 dark:text-white">
+                <span>Nhân vật Phi Công 3D</span>
+                {hasLockedInitialGender && (
+                  <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                    · Phí đổi: {PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc
+                  </span>
+                )}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                {hasLockedInitialGender
+                  ? `Đang sử dụng ${PILOT_GENDER_META[activePilotGender].labelVi}. Mỗi tài khoản chọn miễn phí 1 lần.`
+                  : 'Chọn giới tính Phi Công 3D miễn phí lần đầu.'}
+              </div>
+            </div>
+            <div
+              className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 shrink-0"
+              role="group"
+              aria-label="Giới tính Phi Công 3D"
+            >
+              {(['male', 'female'] as PilotGender[]).map((gender) => {
+                const meta = PILOT_GENDER_META[gender];
+                const isSelected = activePilotGender === gender;
+                const isFemale = gender === 'female';
+                return (
+                  <button
+                    key={gender}
+                    type="button"
+                    disabled={switchingGender !== null}
+                    onClick={() => handleRequestPilotGenderChange(gender)}
+                    aria-pressed={isSelected}
+                    className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                      isSelected
+                        ? isFemale
+                          ? 'bg-pink-500 text-white shadow-xs'
+                          : 'bg-sky-500 text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <span aria-hidden="true">{isFemale ? '♀' : '♂'}</span>
+                    <span>{meta.labelVi}</span>
+                    {!isSelected && hasLockedInitialGender && (
+                      <span className="inline-flex items-center gap-0.5 text-[10px] font-extrabold text-amber-600 dark:text-amber-400">
+                        <Gem className="w-2.5 h-2.5" />
+                        10k
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
           <Pilot3DCanvas
             equipped={effectiveEquipped}
             celebrateTrigger={celebrateCounter}
@@ -612,7 +738,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
           />
 
           {/* Preview Action Strip OR Current Loadout Bar */}
-          {previewedUnownedItems.length > 0 ? (
+          {previewedUnownedItems.length > 0 || isPreviewingOtherGender ? (
             <div className="rounded-xl border border-[#FF6B00]/40 bg-[#FF6B00]/8 dark:bg-[#FF6B00]/12 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="space-y-0.5 min-w-0">
                 <div className="text-xs font-bold text-[#D94E00] dark:text-[#FF8524] flex items-center gap-1.5">
@@ -622,11 +748,13 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 <p className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                   {activePreviewItem
                     ? `${activePreviewItem.nameVi} — ${activePreviewItem.priceGems.toLocaleString('vi-VN')} Ngọc`
-                    : previewedUnownedItems.map((i) => i.nameVi).join(', ')}
+                    : isPreviewingOtherGender && previewGear.gender
+                      ? `Đổi sang ${PILOT_GENDER_META[previewGear.gender].labelVi} — ${PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc`
+                      : previewedUnownedItems.map((i) => i.nameVi).join(', ')}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                {activePreviewItem && !ownedSet.has(activePreviewItem.id) && (
+                {activePreviewItem && !ownedSet.has(activePreviewItem.id) ? (
                   <button
                     type="button"
                     disabled={
@@ -639,7 +767,16 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                     <Gem className="w-3.5 h-3.5" />
                     Mua ngay ({activePreviewItem.priceGems.toLocaleString('vi-VN')} Ngọc)
                   </button>
-                )}
+                ) : isPreviewingOtherGender && previewGear.gender ? (
+                  <button
+                    type="button"
+                    onClick={() => setPendingGenderChange(previewGear.gender!)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    <Gem className="w-3.5 h-3.5" />
+                    Đổi ngay ({PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc)
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={handleClearPreview}
@@ -997,6 +1134,172 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
       </section>
 
       <LuckyWheelModal open={luckyWheelOpen} onClose={() => setLuckyWheelOpen(false)} />
+
+      {pendingGenderChange &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/80 px-4 py-4"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirm-gender-change-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && !switchingGender) {
+                setPendingGenderChange(null);
+              }
+            }}
+          >
+            {(() => {
+              const targetMeta = PILOT_GENDER_META[pendingGenderChange];
+              const isFemaleTarget = pendingGenderChange === 'female';
+              const canAfford = gemBreakdown.availableGems >= PILOT_GENDER_CHANGE_COST_GEMS;
+              const missing = Math.max(
+                0,
+                PILOT_GENDER_CHANGE_COST_GEMS - gemBreakdown.availableGems
+              );
+              const remainingAfter = Math.max(
+                0,
+                gemBreakdown.availableGems - PILOT_GENDER_CHANGE_COST_GEMS
+              );
+              return (
+                <div className="w-full max-w-md rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+                  <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-950/70">
+                    <div>
+                      <div className="text-[11px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                        Đổi giới tính Phi Công 3D
+                      </div>
+                      <h3
+                        id="confirm-gender-change-title"
+                        className="text-base font-extrabold text-slate-900 dark:text-white mt-0.5"
+                      >
+                        Chuyển sang {targetMeta.labelVi}?
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={switchingGender !== null}
+                      onClick={() => setPendingGenderChange(null)}
+                      className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                      aria-label="Đóng hộp thoại đổi giới tính"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="p-5 space-y-4">
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      Mỗi tài khoản chỉ được chọn giới tính phi công miễn phí{' '}
+                      <strong className="text-slate-900 dark:text-white">1 lần đầu tiên</strong>.
+                      Để chuyển từ{' '}
+                      <strong className="text-slate-900 dark:text-white">
+                        {PILOT_GENDER_META[activePilotGender].labelVi}
+                      </strong>{' '}
+                      sang{' '}
+                      <strong
+                        className={
+                          isFemaleTarget
+                            ? 'text-pink-600 dark:text-pink-400'
+                            : 'text-sky-600 dark:text-sky-400'
+                        }
+                      >
+                        {targetMeta.labelVi}
+                      </strong>
+                      , bạn cần thanh toán{' '}
+                      <strong className="text-amber-600 dark:text-amber-400">
+                        {PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc
+                      </strong>
+                      .
+                    </p>
+
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-3.5 space-y-2 text-xs tabular-nums">
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">Ngọc hiện có</span>
+                        <span className="font-bold text-slate-900 dark:text-white inline-flex items-center gap-1">
+                          <Gem className="w-3.5 h-3.5 text-sky-500" />
+                          {gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <span className="text-slate-500 dark:text-slate-400">
+                          Phí đổi giới tính
+                        </span>
+                        <span className="font-extrabold text-amber-600 dark:text-amber-400">
+                          -{PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc
+                        </span>
+                      </div>
+                      <div className="pt-2 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <span className="font-semibold text-slate-700 dark:text-slate-300">
+                          {canAfford ? 'Số Ngọc còn lại' : 'Còn thiếu'}
+                        </span>
+                        <span
+                          className={`font-extrabold ${
+                            canAfford
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {canAfford
+                            ? `${remainingAfter.toLocaleString('vi-VN')} Ngọc`
+                            : `${missing.toLocaleString('vi-VN')} Ngọc`}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={!canAfford || switchingGender !== null}
+                        onClick={() => void handleConfirmPilotGenderChange(pendingGenderChange)}
+                        className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-extrabold transition-colors ${
+                          canAfford
+                            ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white cursor-pointer'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
+                        }`}
+                      >
+                        {canAfford ? (
+                          <>
+                            <Gem className="w-4 h-4" />
+                            <span>
+                              {switchingGender
+                                ? 'Đang chuyển đổi...'
+                                : `Xác nhận đổi (-${PILOT_GENDER_CHANGE_COST_GEMS.toLocaleString('vi-VN')} Ngọc)`}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Lock className="w-4 h-4" />
+                            <span>Thiếu {missing.toLocaleString('vi-VN')} Ngọc để đổi</span>
+                          </>
+                        )}
+                      </button>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          disabled={switchingGender !== null}
+                          onClick={() => handlePreviewOppositeGender(pendingGenderChange)}
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold transition-colors cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Xem thử 3D</span>
+                        </button>
+                        <button
+                          type="button"
+                          disabled={switchingGender !== null}
+                          onClick={() => setPendingGenderChange(null)}
+                          className="inline-flex items-center justify-center px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold transition-colors cursor-pointer"
+                        >
+                          Để sau
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

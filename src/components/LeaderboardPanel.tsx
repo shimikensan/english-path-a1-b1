@@ -378,7 +378,7 @@ export function LeaderboardPanel({
                         className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Eye className="w-3 h-3" />
-                        <span>Xem 3D</span>
+                        <span>My Pilot</span>
                       </button>
                     </div>
                     <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums flex flex-wrap items-center gap-x-1.5">
@@ -550,7 +550,7 @@ export function LeaderboardPanel({
                             className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50/90 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>Xem 3D</span>
+                            <span>My Pilot</span>
                           </button>
                         </div>
                       </div>
@@ -889,7 +889,7 @@ export function LeaderboardPanel({
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 hover:bg-sky-100 dark:hover:bg-sky-900/50 text-sky-700 dark:text-sky-300 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
                               >
                                 <Eye className="w-3 h-3" />
-                                <span>Xem 3D</span>
+                                <span>My Pilot</span>
                               </button>
                             </div>
                           </div>

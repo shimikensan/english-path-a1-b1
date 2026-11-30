@@ -71,8 +71,10 @@ export function PilotAvatarThumb({
 
   const suitItem = GEAR_BY_ID.get(pilotEquipped?.suit || DEFAULT_EQUIPPED_GEAR.suit);
   const helmetItem = GEAR_BY_ID.get(pilotEquipped?.helmet || DEFAULT_EQUIPPED_GEAR.helmet);
+  const isFemale = pilotEquipped?.gender === 'female';
   const primaryHex = suitItem?.swatchHex || '#5E3822';
-  const accentHex = helmetItem?.accentHex || suitItem?.accentHex || '#FF6B00';
+  const accentHex = isFemale ? '#EC4899' : helmetItem?.accentHex || suitItem?.accentHex || '#FF6B00';
+  const genderLabel = isFemale ? 'Phi Công Nữ 3D' : 'Phi Công Nam 3D';
 
   return (
     <div
@@ -80,7 +82,7 @@ export function PilotAvatarThumb({
       style={{
         background: `linear-gradient(135deg, ${primaryHex} 0%, ${primaryHex} 58%, ${accentHex} 100%)`,
       }}
-      title={suitItem ? `Phi công 3D · ${suitItem.nameVi}` : 'Nhân vật Phi công 3D'}
+      title={suitItem ? `${genderLabel} · ${suitItem.nameVi}` : genderLabel}
     >
       <Plane className={`${iconClass} text-white drop-shadow-xs -rotate-12`} />
       <span

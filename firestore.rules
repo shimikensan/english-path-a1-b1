@@ -250,8 +250,9 @@ service cloud.firestore {
         && (!('firstLoginAt' in data) || data.firstLoginAt is timestamp)
         && (!('pilotEquipped' in data) || (
           data.pilotEquipped is map
-          && data.pilotEquipped.keys().hasOnly(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
+          && data.pilotEquipped.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
           && data.pilotEquipped.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
+          && (!('gender' in data.pilotEquipped) || (data.pilotEquipped.gender is string && data.pilotEquipped.gender in ['male', 'female']))
           && isValidId(data.pilotEquipped.helmet)
           && isValidId(data.pilotEquipped.goggles)
           && isValidId(data.pilotEquipped.suit)
@@ -345,7 +346,8 @@ service cloud.firestore {
     function isValidClubPilotEquipped(gear) {
       return gear is map
         && gear.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
-        && gear.keys().hasOnly(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
+        && gear.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
+        && (!('gender' in gear) || (gear.gender is string && gear.gender in ['male', 'female']))
         && isValidId(gear.helmet)
         && isValidId(gear.goggles)
         && isValidId(gear.suit)
@@ -494,18 +496,20 @@ service cloud.firestore {
 
     function isValidPilotHangar(data) {
       return data.keys().hasOnly([
-          'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
+          'uid', 'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
         ])
         && data.keys().hasAll([
           'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'updatedAt'
         ])
         && isValidId(data.uid)
+        && (!('pilotGender' in data) || (data.pilotGender is string && data.pilotGender in ['male', 'female']))
         && data.ownedItemIds is list
         && data.ownedItemIds.size() >= 1
         && data.ownedItemIds.size() <= 60
         && data.equipped is map
-        && data.equipped.keys().hasOnly(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
+        && data.equipped.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
         && data.equipped.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
+        && (!('gender' in data.equipped) || (data.equipped.gender is string && data.equipped.gender in ['male', 'female']))
         && isValidId(data.equipped.helmet)
         && isValidId(data.equipped.goggles)
         && isValidId(data.equipped.suit)
@@ -1142,6 +1146,7 @@ service cloud.firestore {
         && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
+        && (!('pilotGender' in incoming()) || ('gender' in incoming().equipped && incoming().equipped.gender == incoming().pilotGender))
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(userId));
       allow update: if isVerifiedUser()
@@ -1155,13 +1160,24 @@ service cloud.firestore {
             && !isRevokedUser()
             && incoming().spentGems >= existing().spentGems
             && incoming().bonusGems >= existing().bonusGems
+            && (!('pilotGender' in existing()) || 'pilotGender' in incoming())
+            && (!('gender' in existing().equipped) || 'gender' in incoming().equipped)
+            && (!('pilotGender' in incoming()) || ('gender' in incoming().equipped && incoming().equipped.gender == incoming().pilotGender))
+            && (
+              (!('pilotGender' in existing()) && !('gender' in existing().equipped))
+              || (
+                (!('pilotGender' in existing()) || incoming().pilotGender == existing().pilotGender)
+                && (!('gender' in existing().equipped) || incoming().equipped.gender == existing().equipped.gender)
+              )
+              || incoming().spentGems >= existing().spentGems + 10000
+            )
             && (!('luckyWheel' in existing()) || (
               'luckyWheel' in incoming()
               && incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins
               && incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon
             ))
             && incoming().diff(existing()).affectedKeys().hasOnly([
-              'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
+              'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
             ])
           )
           || (

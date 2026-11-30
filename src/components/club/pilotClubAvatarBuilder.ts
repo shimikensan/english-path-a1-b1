@@ -3,7 +3,7 @@ import {
   DEFAULT_EQUIPPED_GEAR,
   type EquippedPilotGear,
 } from '../../data/pilotGearCatalog';
-import type { ClubPilotEquipped } from '../../types';
+import type { ClubAvatarGender, ClubPilotEquipped } from '../../types';
 import { buildPilotAvatar } from '../pilot3d/buildPilotAvatar';
 
 export type ClubPilotAnimationState = 'idle' | 'talk' | 'walk' | 'wave';
@@ -38,9 +38,17 @@ export interface ClubPilotAvatarRig {
 }
 
 export function normalizeClubPilotGear(
-  partial?: Partial<ClubPilotEquipped> | null
+  partial?: Partial<ClubPilotEquipped> | null,
+  fallbackGender?: ClubAvatarGender
 ): EquippedPilotGear {
+  const gender =
+    partial?.gender === 'female' || partial?.gender === 'male'
+      ? partial.gender
+      : fallbackGender === 'female'
+        ? 'female'
+        : 'male';
   return {
+    gender,
     helmet: partial?.helmet || DEFAULT_EQUIPPED_GEAR.helmet,
     goggles: partial?.goggles || DEFAULT_EQUIPPED_GEAR.goggles,
     suit: partial?.suit || DEFAULT_EQUIPPED_GEAR.suit,
@@ -51,9 +59,12 @@ export function normalizeClubPilotGear(
   };
 }
 
-export function computePilotGearSignature(partial?: Partial<ClubPilotEquipped> | null): string {
-  const g = normalizeClubPilotGear(partial);
-  return `${g.helmet}|${g.goggles}|${g.suit}|${g.scarf}|${g.backpack}|${g.companion}`;
+export function computePilotGearSignature(
+  partial?: Partial<ClubPilotEquipped> | null,
+  fallbackGender?: ClubAvatarGender
+): string {
+  const g = normalizeClubPilotGear(partial, fallbackGender);
+  return `${g.gender || 'male'}|${g.helmet}|${g.goggles}|${g.suit}|${g.scarf}|${g.backpack}|${g.companion}`;
 }
 
 let sharedShadowTex: THREE.CanvasTexture | null = null;
@@ -377,14 +388,22 @@ function damp(current: number, target: number, lambda: number, dt: number): numb
  */
 export function createClubPilotAvatar(params: {
   uid: string;
+  avatarGender?: ClubAvatarGender;
   pilotEquipped?: Partial<ClubPilotEquipped> | null;
   label: ClubPilotLabelOptions;
   isSoftwareGl?: boolean;
   initialTimeOffset?: number;
 }): ClubPilotAvatarRig {
-  const { uid, pilotEquipped, label, isSoftwareGl = false, initialTimeOffset = 0 } = params;
-  const equipped = normalizeClubPilotGear(pilotEquipped);
-  const gearSignature = computePilotGearSignature(pilotEquipped);
+  const {
+    uid,
+    avatarGender,
+    pilotEquipped,
+    label,
+    isSoftwareGl = false,
+    initialTimeOffset = 0,
+  } = params;
+  const equipped = normalizeClubPilotGear(pilotEquipped, avatarGender);
+  const gearSignature = computePilotGearSignature(pilotEquipped, avatarGender);
 
   const root = new THREE.Group();
   root.name = `ClubPilotAvatar_${uid}`;
@@ -866,6 +885,13 @@ export function createClubPilotAvatar(params: {
       pilotRig.scarfTail.rotation.x =
         0.16 * windBoost + Math.sin(elapsed * 3.8 * windBoost) * 0.09;
       pilotRig.scarfTail.rotation.y = Math.cos(elapsed * 2.5) * 0.08;
+    }
+
+    if (pilotRig.ponytail) {
+      const swingBoost = activeState === 'walk' ? 2.2 : activeState === 'wave' ? 1.8 : 1.0;
+      pilotRig.ponytail.rotation.x =
+        0.08 * swingBoost + Math.sin(elapsed * 3.4 * swingBoost) * 0.09 * swingBoost;
+      pilotRig.ponytail.rotation.z = Math.sin(elapsed * 2.3 * swingBoost) * 0.1 * swingBoost;
     }
 
     if (pilotRig.wingLeft && pilotRig.wingRight) {

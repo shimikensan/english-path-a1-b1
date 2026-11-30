@@ -213,7 +213,10 @@ export interface UserVocabularyDoc {
   updatedAt?: Timestamp | Date;
 }
 
+export type PilotGender = 'male' | 'female';
+
 export interface LeaderboardPilotEquipped {
+  gender?: PilotGender;
   helmet: string;
   goggles: string;
   suit: string;
@@ -298,6 +301,7 @@ export interface ReadingPassageDoc {
 export type ClubAvatarGender = 'male' | 'female';
 
 export interface ClubPilotEquipped {
+  gender?: PilotGender;
   helmet: string;
   goggles: string;
   suit: string;
@@ -419,8 +423,10 @@ export interface LuckyWheelState {
 
 export interface PilotHangarDoc {
   uid: string;
+  pilotGender?: PilotGender | null;
   ownedItemIds: string[];
   equipped: {
+    gender?: PilotGender;
     helmet: string;
     goggles: string;
     suit: string;

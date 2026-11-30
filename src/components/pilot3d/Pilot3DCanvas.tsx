@@ -389,6 +389,7 @@ export function Pilot3DCanvas({
     scene.add(initialRig.root);
     rigRef.current = initialRig;
     pilotKeyRef.current = JSON.stringify({
+      gender: equipped.gender || 'male',
       helmet: equipped.helmet,
       goggles: equipped.goggles,
       suit: equipped.suit,
@@ -528,6 +529,12 @@ export function Pilot3DCanvas({
         if (rig.scarfTail) {
           rig.scarfTail.rotation.x = 0.25 + Math.sin(elapsed * 3.8) * 0.14;
           rig.scarfTail.rotation.z = Math.sin(elapsed * 2.4) * 0.08;
+        }
+
+        if (rig.ponytail) {
+          const swingBoost = celebrateTimerRef.current > 0 ? 2.2 : 1.0;
+          rig.ponytail.rotation.x = 0.08 + Math.sin(elapsed * 3.1 * swingBoost) * 0.09 * swingBoost;
+          rig.ponytail.rotation.z = Math.sin(elapsed * 2.1 * swingBoost) * 0.1 * swingBoost;
         }
 
         if (rig.wingLeft && rig.wingRight) {
@@ -677,6 +684,7 @@ export function Pilot3DCanvas({
     const scene = sceneRef.current;
     if (!scene) return;
     const nextKey = JSON.stringify({
+      gender: equipped.gender || 'male',
       helmet: equipped.helmet,
       goggles: equipped.goggles,
       suit: equipped.suit,
@@ -704,6 +712,7 @@ export function Pilot3DCanvas({
     rigRef.current = nextRig;
     celebrateTimerRef.current = 1.15;
   }, [
+    equipped.gender,
     equipped.helmet,
     equipped.goggles,
     equipped.suit,

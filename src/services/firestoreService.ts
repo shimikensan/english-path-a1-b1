@@ -33,7 +33,9 @@ import {
   DEFAULT_LUCKY_WHEEL_STATE,
   DEFAULT_OWNED_ITEMS,
   PILOT_GEAR_CATALOG,
+  PILOT_GENDER_CHANGE_COST_GEMS,
   resolveLeaderboardCurrentGems,
+  type PilotGender,
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
 import {
@@ -1118,7 +1120,10 @@ function sanitizeLeaderboardPilotEquipped(
   if (!raw || typeof raw !== 'object') return undefined;
   const pick = (val: unknown, fallback: string): string =>
     typeof val === 'string' && VALID_FIRESTORE_ID_REGEX.test(val) ? val : fallback;
+  const safeGender: PilotGender | undefined =
+    raw.gender === 'male' || raw.gender === 'female' ? raw.gender : undefined;
   return {
+    ...(safeGender ? { gender: safeGender } : {}),
     helmet: pick(raw.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
     goggles: pick(raw.goggles, DEFAULT_EQUIPPED_GEAR.goggles),
     suit: pick(raw.suit, DEFAULT_EQUIPPED_GEAR.suit),
@@ -2239,10 +2244,20 @@ function clampClubNumber(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, Math.round(val * 100) / 100));
 }
 
-function sanitizeClubPilotEquipped(raw?: Partial<ClubPilotEquipped> | null): ClubPilotEquipped {
+function sanitizeClubPilotEquipped(
+  raw?: Partial<ClubPilotEquipped> | null,
+  fallbackGender?: ClubAvatarGender
+): ClubPilotEquipped {
   const pick = (val: unknown, fallback: string): string =>
     typeof val === 'string' && VALID_GEAR_ID_SET.has(val) ? val : fallback;
+  const safeGender: PilotGender | undefined =
+    raw?.gender === 'male' || raw?.gender === 'female'
+      ? raw.gender
+      : fallbackGender === 'male' || fallbackGender === 'female'
+        ? fallbackGender
+        : undefined;
   return {
+    ...(safeGender ? { gender: safeGender } : {}),
     helmet: pick(raw?.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
     goggles: pick(raw?.goggles, DEFAULT_EQUIPPED_GEAR.goggles),
     suit: pick(raw?.suit, DEFAULT_EQUIPPED_GEAR.suit),
@@ -2275,7 +2290,7 @@ export async function upsertClubMemberPresence(params: {
       ? params.currentLevel
       : 'A1';
   const safeGender: ClubAvatarGender = params.avatarGender === 'female' ? 'female' : 'male';
-  const safePilotEquipped = sanitizeClubPilotEquipped(params.pilotEquipped);
+  const safePilotEquipped = sanitizeClubPilotEquipped(params.pilotEquipped, safeGender);
   const safeName = truncate(params.displayName.trim() || 'Phi công tập sự', 100) || 'Phi công tập sự';
   const safeStatus = truncate(params.statusText.trim(), 120);
   const safePosX = clampClubNumber(params.posX, -20, 20);
@@ -2857,9 +2872,18 @@ function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): PilotHangar
     return fallback;
   };
 
+  const validPilotGender: PilotGender | null =
+    raw.pilotGender === 'male' || raw.pilotGender === 'female'
+      ? raw.pilotGender
+      : raw.equipped?.gender === 'male' || raw.equipped?.gender === 'female'
+        ? raw.equipped.gender
+        : null;
+
   return {
+    pilotGender: validPilotGender,
     ownedItemIds: Array.from(ownedSet).slice(0, 60),
     equipped: {
+      ...(validPilotGender ? { gender: validPilotGender } : {}),
       helmet: pickValidSlot(raw.equipped?.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
       goggles: pickValidSlot(raw.equipped?.goggles, DEFAULT_EQUIPPED_GEAR.goggles),
       suit: pickValidSlot(raw.equipped?.suit, DEFAULT_EQUIPPED_GEAR.suit),
@@ -2907,24 +2931,35 @@ export async function savePilotHangarState(
   const ref = doc(db, 'pilot_hangar', uid);
   const safe = normalizeHangarState(state);
 
-  const payload = {
-    uid,
-    ownedItemIds: safe.ownedItemIds,
-    equipped: safe.equipped,
-    spentGems: safe.spentGems,
-    bonusGems: safe.bonusGems,
-    luckyWheel: safe.luckyWheel,
-    updatedAt: serverTimestamp(),
-  };
-
   try {
     const existing = await getDoc(ref);
     if (existing.exists()) {
       const existingData = existing.data() as Partial<PilotHangarDoc>;
-      const mergedSpent = Math.max(
-        safe.spentGems,
-        Math.floor(Number(existingData.spentGems ?? 0) || 0)
+      const existingGender: PilotGender | null =
+        existingData.pilotGender === 'male' || existingData.pilotGender === 'female'
+          ? existingData.pilotGender
+          : existingData.equipped?.gender === 'male' || existingData.equipped?.gender === 'female'
+            ? existingData.equipped.gender
+            : null;
+      const resolvedGender = safe.pilotGender ?? existingGender;
+      const mergedEquipped = {
+        helmet: safe.equipped.helmet,
+        goggles: safe.equipped.goggles,
+        suit: safe.equipped.suit,
+        scarf: safe.equipped.scarf,
+        backpack: safe.equipped.backpack,
+        companion: safe.equipped.companion,
+        aircraft: safe.equipped.aircraft,
+        ...(resolvedGender ? { gender: resolvedGender } : {}),
+      };
+      const existingSpent = Math.floor(Number(existingData.spentGems ?? 0) || 0);
+      const isGenderChange = Boolean(
+        existingGender && resolvedGender && existingGender !== resolvedGender
       );
+      const minRequiredSpent = isGenderChange
+        ? existingSpent + PILOT_GENDER_CHANGE_COST_GEMS
+        : existingSpent;
+      const mergedSpent = Math.min(1000000, Math.max(safe.spentGems, minRequiredSpent));
       const mergedBonus = Math.max(
         safe.bonusGems,
         Math.floor(Number(existingData.bonusGems ?? 0) || 0)
@@ -2933,23 +2968,42 @@ export async function savePilotHangarState(
         safe.luckyWheel,
         normalizeLuckyWheelState(existingData.luckyWheel)
       );
-      await updateDoc(ref, {
+      const updatePayload: Record<string, unknown> = {
         ownedItemIds: safe.ownedItemIds,
-        equipped: safe.equipped,
+        equipped: mergedEquipped,
         spentGems: mergedSpent,
         bonusGems: mergedBonus,
         luckyWheel: mergedWheel,
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (resolvedGender) {
+        updatePayload.pilotGender = resolvedGender;
+      }
+      await updateDoc(ref, updatePayload);
       return {
         ...safe,
+        pilotGender: resolvedGender,
+        equipped: mergedEquipped,
         spentGems: mergedSpent,
         bonusGems: mergedBonus,
         luckyWheel: mergedWheel,
       };
     }
 
-    await setDoc(ref, payload);
+    const createPayload: Record<string, unknown> = {
+      uid,
+      ownedItemIds: safe.ownedItemIds,
+      equipped: safe.equipped,
+      spentGems: safe.spentGems,
+      bonusGems: safe.bonusGems,
+      luckyWheel: safe.luckyWheel,
+      updatedAt: serverTimestamp(),
+    };
+    if (safe.pilotGender) {
+      createPayload.pilotGender = safe.pilotGender;
+    }
+
+    await setDoc(ref, createPayload);
     return safe;
   } catch (error) {
     if (isFirestoreQuotaError(error)) {

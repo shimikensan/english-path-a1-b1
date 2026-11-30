@@ -40,7 +40,41 @@ export interface PilotGearItem {
   specVi?: string;
 }
 
+export type PilotGender = 'male' | 'female';
+
+export const PILOT_GENDER_CHANGE_COST_GEMS = 10000;
+
+export const PILOT_GENDER_META: Record<
+  PilotGender,
+  {
+    id: PilotGender;
+    labelVi: string;
+    shortLabelVi: string;
+    callsignEn: string;
+    taglineVi: string;
+    accentHex: string;
+  }
+> = {
+  male: {
+    id: 'male',
+    labelVi: 'Phi Công Nam',
+    shortLabelVi: 'Nam',
+    callsignEn: 'Sky Ace · Male Pilot',
+    taglineVi: 'Phong cách mạnh mẽ, năng động với dáng bay tiêu chuẩn.',
+    accentHex: '#0EA5E9',
+  },
+  female: {
+    id: 'female',
+    labelVi: 'Phi Công Nữ',
+    shortLabelVi: 'Nữ',
+    callsignEn: 'Sky Ace · Female Pilot',
+    taglineVi: 'Phong cách thanh lịch, tự tin với tóc đuôi ngựa và đồng phục tinh gọn.',
+    accentHex: '#EC4899',
+  },
+};
+
 export interface EquippedPilotGear {
+  gender?: PilotGender;
   helmet: string;
   goggles: string;
   suit: string;
@@ -51,6 +85,7 @@ export interface EquippedPilotGear {
 }
 
 export interface PilotHangarState {
+  pilotGender: PilotGender | null;
   ownedItemIds: string[];
   equipped: EquippedPilotGear;
   spentGems: number;
@@ -105,6 +140,7 @@ export const DEFAULT_OWNED_ITEMS: string[] = [
 ];
 
 export const DEFAULT_HANGAR_STATE: PilotHangarState = {
+  pilotGender: null,
   ownedItemIds: [...DEFAULT_OWNED_ITEMS],
   equipped: { ...DEFAULT_EQUIPPED_GEAR },
   spentGems: 0,

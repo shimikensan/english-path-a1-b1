@@ -19,6 +19,7 @@ import {
   type ToeicChallengeNavTarget,
 } from './components/ToeicQuickChallengeNotifier';
 import { RpsDuelManager } from './components/RpsDuelManager';
+import { PilotGenderSelectModal } from './components/pilot3d/PilotGenderSelectModal';
 import { TooltipDictionary } from './components/TooltipDictionary';
 import { AppProvider, useApp } from './context/AppContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -534,6 +535,7 @@ function AppShell() {
         }}
       />
       <RpsDuelManager />
+      <PilotGenderSelectModal />
       <OfflineIndicator
         showSavedShortcut={route !== 'saved'}
         onOpenSavedWords={() => handleNavigate('saved')}

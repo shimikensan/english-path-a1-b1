@@ -109,9 +109,15 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
   const currentDisplayName = profile?.fullName || firebaseUser?.displayName || 'Phi công tập sự';
   const currentLevel: LearnerCEFRLevel = profile?.currentLevel || 'A1';
 
-  // Sync the learner's live 3D Pilot avatar outfit directly from Pilot Hangar
+  const localAvatarGender: ClubAvatarGender =
+    hangarState.pilotGender === 'female' || hangarState.equipped.gender === 'female'
+      ? 'female'
+      : 'male';
+
+  // Sync the learner's live 3D Pilot avatar outfit & gender directly from Pilot Hangar
   const localPilotEquipped = useMemo<ClubPilotEquipped>(
     () => ({
+      gender: localAvatarGender,
       helmet: hangarState.equipped.helmet || DEFAULT_EQUIPPED_GEAR.helmet,
       goggles: hangarState.equipped.goggles || DEFAULT_EQUIPPED_GEAR.goggles,
       suit: hangarState.equipped.suit || DEFAULT_EQUIPPED_GEAR.suit,
@@ -120,6 +126,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
       companion: hangarState.equipped.companion || DEFAULT_EQUIPPED_GEAR.companion,
     }),
     [
+      localAvatarGender,
       hangarState.equipped.helmet,
       hangarState.equipped.goggles,
       hangarState.equipped.suit,
@@ -323,7 +330,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
       uid: currentUid,
       displayName: currentDisplayName,
       currentLevel,
-      avatarGender: 'male',
+      avatarGender: localAvatarGender,
       pilotEquipped: localPilotEquipped,
       statusText: statusText.trim(),
       posX: localPosRef.current.posX,
@@ -335,6 +342,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     currentUid,
     currentDisplayName,
     currentLevel,
+    localAvatarGender,
     localPilotEquipped,
     statusText,
     recordStudyActivity,
@@ -388,7 +396,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
             uid: currentUid,
             displayName: currentDisplayName,
             currentLevel,
-            avatarGender: 'male',
+            avatarGender: localAvatarGender,
             pilotEquipped: localPilotEquipped,
             statusText: statusText.trim(),
             posX: localPosRef.current.posX,
@@ -576,7 +584,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         uid: currentUid,
         displayName: currentDisplayName,
         currentLevel,
-        avatarGender: 'male',
+        avatarGender: localAvatarGender,
         pilotEquipped: localPilotEquipped,
         statusText: statusText.trim(),
         posX: localPosRef.current.posX,
@@ -598,6 +606,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     currentUid,
     currentDisplayName,
     currentLevel,
+    localAvatarGender,
     localPilotEquipped,
     statusText,
   ]);
@@ -832,7 +841,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
           uid: currentUid,
           displayName: currentDisplayName,
           currentLevel,
-          avatarGender: 'male',
+          avatarGender: localAvatarGender,
           pilotEquipped: localPilotEquipped,
           statusText: statusText.trim(),
           posX,
@@ -842,7 +851,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         });
       }
     },
-    [currentUid, currentDisplayName, currentLevel, localPilotEquipped, statusText]
+    [currentUid, currentDisplayName, currentLevel, localAvatarGender, localPilotEquipped, statusText]
   );
 
   const handleWaveEmote = () => {

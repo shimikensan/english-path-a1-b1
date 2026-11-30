@@ -11,6 +11,7 @@ export interface PilotRigHandles {
   leftLeg: THREE.Group;
   rightLeg: THREE.Group;
   scarfTail: THREE.Object3D | null;
+  ponytail: THREE.Object3D | null;
   companionOrbit: THREE.Group | null;
   companionSpinner: THREE.Object3D | null;
   companionGroundGroup: THREE.Group | null;
@@ -158,15 +159,44 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
     return mesh;
   };
 
+  const isFemale = equipped.gender === 'female';
+
   // --- Shared Core Materials (high roughness contrast between matte fabric, leather, and brushed metal) ---
   const skinMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xf4c7a4, roughness: 0.64, metalness: 0.02 })
+    new THREE.MeshStandardMaterial({
+      color: isFemale ? 0xf7ceb0 : 0xf4c7a4,
+      roughness: 0.62,
+      metalness: 0.02,
+    })
   );
   const blushMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0xee8f82, roughness: 0.75, metalness: 0.0 })
+    new THREE.MeshStandardMaterial({
+      color: isFemale ? 0xf2878c : 0xee8f82,
+      roughness: 0.74,
+      metalness: 0.0,
+    })
+  );
+  const lipMat = trackMat(
+    new THREE.MeshStandardMaterial({
+      color: 0xd95b70,
+      roughness: 0.36,
+      metalness: 0.04,
+    })
   );
   const hairMat = trackMat(
-    new THREE.MeshStandardMaterial({ color: 0x3b2416, roughness: 0.78, metalness: 0.04 })
+    new THREE.MeshStandardMaterial({
+      color: isFemale ? 0x3a2016 : 0x3b2416,
+      roughness: isFemale ? 0.56 : 0.78,
+      metalness: isFemale ? 0.07 : 0.04,
+    })
+  );
+  const hairRibbonMat = trackMat(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xff6b00,
+      roughness: 0.36,
+      metalness: 0.12,
+      clearcoat: 0.35,
+    })
   );
   const eyeWhiteMat = trackMat(
     new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.2, metalness: 0.0 })
@@ -250,19 +280,24 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
   );
 
   // ==================== 1. BOOTS & LEGS (grounded at y = 0) ====================
-  const soleGeo = trackGeo(new THREE.BoxGeometry(0.24, 0.07, 0.38));
-  const bootUpperGeo = trackGeo(new THREE.CylinderGeometry(0.105, 0.12, 0.28, 16));
-  const bootToeGeo = trackGeo(new THREE.SphereGeometry(0.115, 16, 12));
-  const legGeo = trackGeo(new THREE.CylinderGeometry(0.115, 0.1, 0.58, 16));
-  const kneePadGeo = trackGeo(new THREE.BoxGeometry(0.16, 0.12, 0.06));
+  const soleGeo = trackGeo(new THREE.BoxGeometry(isFemale ? 0.21 : 0.24, 0.07, isFemale ? 0.35 : 0.38));
+  const bootUpperGeo = trackGeo(
+    new THREE.CylinderGeometry(isFemale ? 0.095 : 0.105, isFemale ? 0.108 : 0.12, 0.28, 16)
+  );
+  const bootToeGeo = trackGeo(new THREE.SphereGeometry(isFemale ? 0.104 : 0.115, 16, 12));
+  const legGeo = trackGeo(
+    new THREE.CylinderGeometry(isFemale ? 0.102 : 0.115, isFemale ? 0.088 : 0.1, 0.58, 16)
+  );
+  const kneePadGeo = trackGeo(new THREE.BoxGeometry(isFemale ? 0.135 : 0.16, 0.11, 0.055));
 
   const HIP_PIVOT_Y = 0.92;
+  const legOffsetX = isFemale ? 0.175 : 0.2;
   const leftLeg = new THREE.Group();
   const rightLeg = new THREE.Group();
 
   for (const side of [-1, 1]) {
     const legGroup = side === -1 ? leftLeg : rightLeg;
-    legGroup.position.set(side * 0.2, HIP_PIVOT_Y, 0);
+    legGroup.position.set(side * legOffsetX, HIP_PIVOT_Y, 0);
 
     // Boot sole sits flush at world y = 0 -> y = 0.07
     const sole = makeMesh(soleGeo, bootSoleMat);
@@ -272,7 +307,7 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
     // Rounded boot toe
     const toe = makeMesh(bootToeGeo, bootLeatherMat);
     toe.scale.set(1.0, 0.72, 1.3);
-    toe.position.set(0, 0.11 - HIP_PIVOT_Y, 0.11);
+    toe.position.set(0, 0.11 - HIP_PIVOT_Y, 0.105);
     legGroup.add(toe);
 
     // Boot shaft
@@ -281,8 +316,11 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
     legGroup.add(shaft);
 
     // Metallic boot buckle strap
-    const buckle = makeMesh(trackGeo(new THREE.BoxGeometry(0.15, 0.045, 0.05)), goldMat);
-    buckle.position.set(0, 0.29 - HIP_PIVOT_Y, 0.1);
+    const buckle = makeMesh(
+      trackGeo(new THREE.BoxGeometry(isFemale ? 0.13 : 0.15, 0.045, 0.05)),
+      goldMat
+    );
+    buckle.position.set(0, 0.29 - HIP_PIVOT_Y, 0.095);
     legGroup.add(buckle);
 
     // Flight trouser leg
@@ -292,81 +330,161 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
 
     // Knee pad accent
     const knee = makeMesh(kneePadGeo, darkMetalMat);
-    knee.position.set(0, 0.56 - HIP_PIVOT_Y, 0.095);
+    knee.position.set(0, 0.56 - HIP_PIVOT_Y, 0.09);
     legGroup.add(knee);
 
     bodyGroup.add(legGroup);
   }
 
   // ==================== 2. PELVIS & TORSO FLIGHT SUIT ====================
-  const pelvis = makeMesh(trackGeo(new THREE.CylinderGeometry(0.31, 0.29, 0.22, 20)), pantsMat);
-  pelvis.position.set(0, 0.94, 0);
-  bodyGroup.add(pelvis);
+  if (isFemale) {
+    // Sleek pelvis + tailored aviator skirt-peplum flare over flight leggings
+    const pelvis = makeMesh(trackGeo(new THREE.CylinderGeometry(0.27, 0.30, 0.2, 22)), pantsMat);
+    pelvis.scale.set(1.02, 1, 0.88);
+    pelvis.position.set(0, 0.94, 0);
+    bodyGroup.add(pelvis);
 
-  // Tactical belt + brass/gold buckle
-  const belt = makeMesh(trackGeo(new THREE.CylinderGeometry(0.325, 0.32, 0.085, 24)), bootLeatherMat);
-  belt.position.set(0, 1.04, 0);
-  bodyGroup.add(belt);
+    const peplumPoints = [
+      new THREE.Vector2(0.36, 0.0),
+      new THREE.Vector2(0.33, 0.08),
+      new THREE.Vector2(0.275, 0.19),
+      new THREE.Vector2(0.255, 0.24),
+    ];
+    const peplumGeo = trackGeo(new THREE.LatheGeometry(peplumPoints, 26));
+    const peplum = makeMesh(peplumGeo, jacketMat);
+    peplum.scale.set(1.03, 1, 0.86);
+    peplum.position.set(0, 0.82, 0);
+    bodyGroup.add(peplum);
 
-  const beltBuckle = makeMesh(trackGeo(new THREE.BoxGeometry(0.14, 0.1, 0.06)), goldMat);
-  beltBuckle.position.set(0, 1.04, 0.315);
-  bodyGroup.add(beltBuckle);
+    // Delicate golden hem trim on aviator peplum
+    const hemTrim = makeMesh(trackGeo(new THREE.TorusGeometry(0.355, 0.012, 8, 28)), goldMat);
+    hemTrim.rotation.x = Math.PI / 2;
+    hemTrim.scale.set(1.03, 0.86, 1);
+    hemTrim.position.set(0, 0.835, 0);
+    bodyGroup.add(hemTrim);
 
-  // Tapered chest / jacket torso
-  const torso = makeMesh(trackGeo(new THREE.CylinderGeometry(0.36, 0.31, 0.72, 24)), jacketMat);
-  torso.scale.set(1.06, 1, 0.8);
-  torso.position.set(0, 1.42, 0);
-  bodyGroup.add(torso);
+    // Tailored waist belt + gold buckle
+    const belt = makeMesh(trackGeo(new THREE.CylinderGeometry(0.275, 0.285, 0.075, 24)), bootLeatherMat);
+    belt.scale.set(1.02, 1, 0.84);
+    belt.position.set(0, 1.07, 0);
+    bodyGroup.add(belt);
+
+    const beltBuckle = makeMesh(trackGeo(new THREE.BoxGeometry(0.115, 0.085, 0.055)), goldMat);
+    beltBuckle.position.set(0, 1.07, 0.248);
+    bodyGroup.add(beltBuckle);
+
+    // Hourglass-tailored flight jacket via LatheGeometry
+    const torsoPoints = [
+      new THREE.Vector2(0.265, 0.0),
+      new THREE.Vector2(0.255, 0.14),
+      new THREE.Vector2(0.325, 0.38),
+      new THREE.Vector2(0.335, 0.54),
+      new THREE.Vector2(0.31, 0.68),
+      new THREE.Vector2(0.22, 0.72),
+    ];
+    const torso = makeMesh(trackGeo(new THREE.LatheGeometry(torsoPoints, 26)), jacketMat);
+    torso.scale.set(1.02, 1, 0.82);
+    torso.position.set(0, 1.06, 0);
+    bodyGroup.add(torso);
+  } else {
+    const pelvis = makeMesh(trackGeo(new THREE.CylinderGeometry(0.31, 0.29, 0.22, 20)), pantsMat);
+    pelvis.position.set(0, 0.94, 0);
+    bodyGroup.add(pelvis);
+
+    // Tactical belt + brass/gold buckle
+    const belt = makeMesh(trackGeo(new THREE.CylinderGeometry(0.325, 0.32, 0.085, 24)), bootLeatherMat);
+    belt.position.set(0, 1.04, 0);
+    bodyGroup.add(belt);
+
+    const beltBuckle = makeMesh(trackGeo(new THREE.BoxGeometry(0.14, 0.1, 0.06)), goldMat);
+    beltBuckle.position.set(0, 1.04, 0.315);
+    bodyGroup.add(beltBuckle);
+
+    // Tapered chest / jacket torso
+    const torso = makeMesh(trackGeo(new THREE.CylinderGeometry(0.36, 0.31, 0.72, 24)), jacketMat);
+    torso.scale.set(1.06, 1, 0.8);
+    torso.position.set(0, 1.42, 0);
+    bodyGroup.add(torso);
+  }
+
+  const chestFrontZ = isFemale ? 0.265 : 0.285;
 
   // Suit-specific hero chest accents
   if (equipped.suit === 'suit_bomber') {
     // Plush shearling collar
-    const shearling = makeMesh(trackGeo(new THREE.TorusGeometry(0.24, 0.075, 14, 26)), collarMat);
+    const shearling = makeMesh(
+      trackGeo(new THREE.TorusGeometry(isFemale ? 0.225 : 0.24, 0.07, 14, 26)),
+      collarMat
+    );
     shearling.rotation.x = Math.PI / 2;
     shearling.position.set(0, 1.77, 0.02);
     bodyGroup.add(shearling);
 
     // Metallic front zipper
-    const zip = makeMesh(trackGeo(new THREE.BoxGeometry(0.032, 0.66, 0.03)), chromeMat);
-    zip.position.set(0, 1.42, 0.285);
+    const zip = makeMesh(trackGeo(new THREE.BoxGeometry(0.03, 0.64, 0.03)), chromeMat);
+    zip.position.set(0, 1.43, chestFrontZ);
     bodyGroup.add(zip);
   } else if (equipped.suit === 'suit_navy_captain') {
-    // White shirt V-collar + dark navy tie
-    const shirt = makeMesh(trackGeo(new THREE.BoxGeometry(0.22, 0.32, 0.06)), collarMat);
-    shirt.position.set(0, 1.62, 0.265);
+    // White shirt V-collar
+    const shirt = makeMesh(trackGeo(new THREE.BoxGeometry(isFemale ? 0.2 : 0.22, 0.32, 0.06)), collarMat);
+    shirt.position.set(0, 1.62, chestFrontZ - 0.02);
     bodyGroup.add(shirt);
 
-    const tie = makeMesh(trackGeo(new THREE.BoxGeometry(0.065, 0.38, 0.04)), darkMetalMat);
-    tie.position.set(0, 1.54, 0.295);
-    bodyGroup.add(tie);
+    if (isFemale) {
+      // Chic aviation neck cravat / knotted ribbon for female captain
+      const cravatMat = trackMat(
+        new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.48, metalness: 0.08 })
+      );
+      const knot = makeMesh(trackGeo(new THREE.SphereGeometry(0.042, 12, 10)), cravatMat);
+      knot.position.set(0, 1.68, chestFrontZ + 0.015);
+      bodyGroup.add(knot);
+
+      for (const side of [-1, 1]) {
+        const wingRibbon = makeMesh(trackGeo(new THREE.BoxGeometry(0.075, 0.04, 0.025)), cravatMat);
+        wingRibbon.position.set(side * 0.048, 1.645, chestFrontZ + 0.015);
+        wingRibbon.rotation.z = side * 0.42;
+        bodyGroup.add(wingRibbon);
+      }
+      const clasp = makeMesh(trackGeo(new THREE.SphereGeometry(0.018, 10, 8)), goldMat);
+      clasp.position.set(0, 1.68, chestFrontZ + 0.042);
+      bodyGroup.add(clasp);
+    } else {
+      const tie = makeMesh(trackGeo(new THREE.BoxGeometry(0.065, 0.38, 0.04)), darkMetalMat);
+      tie.position.set(0, 1.54, chestFrontZ + 0.01);
+      bodyGroup.add(tie);
+    }
 
     // Gold epaulettes with captain bars on shoulders
+    const epX = isFemale ? 0.29 : 0.33;
     for (const side of [-1, 1]) {
-      const ep = makeMesh(trackGeo(new THREE.BoxGeometry(0.18, 0.04, 0.11)), darkMetalMat);
-      ep.position.set(side * 0.33, 1.79, 0);
-      ep.rotation.z = -side * 0.15;
+      const ep = makeMesh(trackGeo(new THREE.BoxGeometry(0.16, 0.04, 0.105)), darkMetalMat);
+      ep.position.set(side * epX, 1.78, 0);
+      ep.rotation.z = -side * 0.16;
       bodyGroup.add(ep);
 
-      const stripe = makeMesh(trackGeo(new THREE.BoxGeometry(0.16, 0.025, 0.12)), goldMat);
-      stripe.position.set(side * 0.33, 1.815, 0);
-      stripe.rotation.z = -side * 0.15;
+      const stripe = makeMesh(trackGeo(new THREE.BoxGeometry(0.145, 0.025, 0.115)), goldMat);
+      stripe.position.set(side * epX, 1.805, 0);
+      stripe.rotation.z = -side * 0.16;
       bodyGroup.add(stripe);
     }
   } else if (equipped.suit === 'suit_orange_test') {
     // Dual dark flight harness straps across chest
     for (const side of [-1, 1]) {
-      const strap = makeMesh(trackGeo(new THREE.BoxGeometry(0.08, 0.72, 0.56)), darkMetalMat);
-      strap.position.set(side * 0.19, 1.42, 0.01);
+      const strap = makeMesh(
+        trackGeo(new THREE.BoxGeometry(0.075, 0.7, isFemale ? 0.52 : 0.56)),
+        darkMetalMat
+      );
+      strap.position.set(side * (isFemale ? 0.165 : 0.19), 1.42, 0.01);
       bodyGroup.add(strap);
     }
-    const chestReg = makeMesh(trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.06, 16)), chromeMat);
+    const chestReg = makeMesh(trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 0.06, 16)), chromeMat);
     chestReg.rotation.x = Math.PI / 2;
-    chestReg.position.set(0, 1.5, 0.29);
+    chestReg.position.set(0, 1.5, chestFrontZ + 0.005);
     bodyGroup.add(chestReg);
   } else if (equipped.suit === 'suit_platinum_ace') {
     // Sculpted chest plate + glowing cyan arc core
-    const armor = makeMesh(trackGeo(new THREE.BoxGeometry(0.48, 0.4, 0.12)), jacketMat);
-    armor.position.set(0, 1.52, 0.24);
+    const armor = makeMesh(trackGeo(new THREE.BoxGeometry(isFemale ? 0.42 : 0.48, 0.38, 0.11)), jacketMat);
+    armor.position.set(0, 1.52, chestFrontZ - 0.045);
     bodyGroup.add(armor);
 
     const coreMat = trackMat(
@@ -377,44 +495,59 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
         roughness: 0.15,
       })
     );
-    const core = makeMesh(trackGeo(new THREE.OctahedronGeometry(0.085, 0)), coreMat, false, false);
-    core.position.set(0, 1.52, 0.31);
+    const core = makeMesh(trackGeo(new THREE.OctahedronGeometry(0.08, 0)), coreMat, false, false);
+    core.position.set(0, 1.52, chestFrontZ + 0.025);
     bodyGroup.add(core);
   }
 
   // Golden Pilot Wing Badge pinned on left chest
-  const wingBadge = makeMesh(trackGeo(new THREE.BoxGeometry(0.16, 0.045, 0.025)), goldMat);
-  wingBadge.position.set(0.16, 1.58, 0.29);
+  const wingBadge = makeMesh(trackGeo(new THREE.BoxGeometry(0.15, 0.042, 0.025)), goldMat);
+  wingBadge.position.set(isFemale ? 0.145 : 0.16, 1.58, chestFrontZ + 0.01);
   bodyGroup.add(wingBadge);
-  const badgeStar = makeMesh(trackGeo(new THREE.CylinderGeometry(0.032, 0.032, 0.03, 6)), goldMat);
+  const badgeStar = makeMesh(trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 0.03, 6)), goldMat);
   badgeStar.rotation.x = Math.PI / 2;
-  badgeStar.position.set(0.16, 1.58, 0.295);
+  badgeStar.position.set(isFemale ? 0.145 : 0.16, 1.58, chestFrontZ + 0.015);
   bodyGroup.add(badgeStar);
 
   // ==================== 3. ARTICULATED ARMS & GLOVED HANDS ====================
   const buildArm = (side: -1 | 1): THREE.Group => {
     const pivot = new THREE.Group();
-    pivot.position.set(side * 0.44, 1.7, 0);
+    pivot.position.set(side * (isFemale ? 0.39 : 0.44), 1.69, 0);
 
-    const shoulder = makeMesh(trackGeo(new THREE.SphereGeometry(0.115, 16, 14)), jacketMat);
+    const shoulder = makeMesh(
+      trackGeo(new THREE.SphereGeometry(isFemale ? 0.1 : 0.115, 16, 14)),
+      jacketMat
+    );
     pivot.add(shoulder);
 
-    const upperArm = makeMesh(trackGeo(new THREE.CylinderGeometry(0.095, 0.085, 0.34, 14)), jacketMat);
-    upperArm.position.set(side * 0.03, -0.18, 0);
+    const upperArm = makeMesh(
+      trackGeo(new THREE.CylinderGeometry(isFemale ? 0.082 : 0.095, isFemale ? 0.072 : 0.085, 0.34, 14)),
+      jacketMat
+    );
+    upperArm.position.set(side * 0.028, -0.18, 0);
     upperArm.rotation.z = side * 0.12;
     pivot.add(upperArm);
 
-    const cuff = makeMesh(trackGeo(new THREE.CylinderGeometry(0.092, 0.092, 0.07, 14)), collarMat);
-    cuff.position.set(side * 0.055, -0.37, 0.02);
+    const cuff = makeMesh(
+      trackGeo(new THREE.CylinderGeometry(isFemale ? 0.08 : 0.092, isFemale ? 0.08 : 0.092, 0.07, 14)),
+      collarMat
+    );
+    cuff.position.set(side * 0.052, -0.37, 0.02);
     pivot.add(cuff);
 
-    const forearm = makeMesh(trackGeo(new THREE.CylinderGeometry(0.082, 0.072, 0.24, 14)), jacketMat);
-    forearm.position.set(side * 0.06, -0.49, 0.05);
+    const forearm = makeMesh(
+      trackGeo(new THREE.CylinderGeometry(isFemale ? 0.07 : 0.082, isFemale ? 0.062 : 0.072, 0.24, 14)),
+      jacketMat
+    );
+    forearm.position.set(side * 0.056, -0.49, 0.05);
     forearm.rotation.x = -0.22;
     pivot.add(forearm);
 
-    const hand = makeMesh(trackGeo(new THREE.SphereGeometry(0.09, 14, 12)), gloveMat);
-    hand.position.set(side * 0.065, -0.63, 0.08);
+    const hand = makeMesh(
+      trackGeo(new THREE.SphereGeometry(isFemale ? 0.078 : 0.09, 14, 12)),
+      gloveMat
+    );
+    hand.position.set(side * 0.06, -0.63, 0.08);
     pivot.add(hand);
 
     return pivot;
@@ -503,7 +636,10 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
   }
 
   // ==================== 5. NECK & EXPRESSIVE HEAD ====================
-  const neck = makeMesh(trackGeo(new THREE.CylinderGeometry(0.11, 0.12, 0.16, 16)), skinMat);
+  const neck = makeMesh(
+    trackGeo(new THREE.CylinderGeometry(isFemale ? 0.094 : 0.11, isFemale ? 0.104 : 0.12, 0.16, 16)),
+    skinMat
+  );
   neck.position.set(0, 1.84, 0);
   bodyGroup.add(neck);
 
@@ -513,68 +649,194 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
 
   // Stylized warm head sphere
   const headMesh = makeMesh(trackGeo(new THREE.SphereGeometry(0.32, 28, 24)), skinMat);
-  headMesh.scale.set(0.98, 1.04, 0.96);
+  headMesh.scale.set(isFemale ? 0.94 : 0.98, isFemale ? 1.03 : 1.04, isFemale ? 0.94 : 0.96);
   headGroup.add(headMesh);
 
-  // Ears
-  const earGeo = trackGeo(new THREE.SphereGeometry(0.075, 12, 10));
+  // Ears (+ golden star stud earrings for Female Pilot)
+  const earGeo = trackGeo(new THREE.SphereGeometry(isFemale ? 0.068 : 0.075, 12, 10));
   for (const side of [-1, 1]) {
     const ear = makeMesh(earGeo, skinMat);
     ear.scale.set(0.55, 1.0, 0.8);
-    ear.position.set(side * 0.31, -0.01, -0.02);
+    ear.position.set(side * (isFemale ? 0.295 : 0.31), -0.01, -0.02);
     headGroup.add(ear);
+
+    if (isFemale) {
+      const earring = makeMesh(trackGeo(new THREE.OctahedronGeometry(0.026, 0)), goldMat);
+      earring.position.set(side * 0.305, -0.08, 0.015);
+      headGroup.add(earring);
+    }
   }
 
   // Friendly sculpted nose
-  const nose = makeMesh(trackGeo(new THREE.SphereGeometry(0.045, 12, 10)), skinMat);
-  nose.position.set(0, -0.02, 0.31);
+  const nose = makeMesh(trackGeo(new THREE.SphereGeometry(isFemale ? 0.038 : 0.045, 12, 10)), skinMat);
+  nose.position.set(0, -0.022, isFemale ? 0.302 : 0.31);
   headGroup.add(nose);
 
-  // Eyes with sclera, iris/pupil & bright catchlight sparkle
-  const eyeScleraGeo = trackGeo(new THREE.SphereGeometry(0.055, 14, 12));
-  const pupilGeo = trackGeo(new THREE.SphereGeometry(0.036, 12, 10));
-  const catchGeo = trackGeo(new THREE.SphereGeometry(0.013, 8, 8));
-  const browGeo = trackGeo(new THREE.BoxGeometry(0.1, 0.024, 0.03));
+  // Eyes with sclera, iris/pupil, catchlight sparkle (& curved winged eyelashes for Female Pilot)
+  const eyeScleraGeo = trackGeo(new THREE.SphereGeometry(isFemale ? 0.06 : 0.055, 14, 12));
+  const pupilGeo = trackGeo(new THREE.SphereGeometry(isFemale ? 0.04 : 0.036, 12, 10));
+  const catchGeo = trackGeo(new THREE.SphereGeometry(0.014, 8, 8));
+  const smallCatchGeo = trackGeo(new THREE.SphereGeometry(0.008, 8, 8));
+  const browGeo = trackGeo(
+    new THREE.BoxGeometry(isFemale ? 0.095 : 0.1, isFemale ? 0.016 : 0.024, 0.028)
+  );
+  const lashArcGeo = trackGeo(new THREE.TorusGeometry(0.058, 0.01, 6, 14, Math.PI * 0.82));
+  const lashWingGeo = trackGeo(new THREE.BoxGeometry(0.042, 0.012, 0.016));
 
   for (const side of [-1, 1]) {
+    const eyeX = side * (isFemale ? 0.112 : 0.115);
+    const eyeZ = isFemale ? 0.264 : 0.27;
+
     const sclera = makeMesh(eyeScleraGeo, eyeWhiteMat, false, false);
-    sclera.position.set(side * 0.115, 0.045, 0.27);
-    sclera.scale.set(1, 1.12, 0.55);
+    sclera.position.set(eyeX, 0.045, eyeZ);
+    sclera.scale.set(1, isFemale ? 1.18 : 1.12, 0.55);
     headGroup.add(sclera);
 
     const pupil = makeMesh(pupilGeo, eyeDarkMat, false, false);
-    pupil.position.set(side * 0.115, 0.045, 0.295);
-    pupil.scale.set(1, 1.1, 0.5);
+    pupil.position.set(eyeX, 0.045, eyeZ + 0.025);
+    pupil.scale.set(1, isFemale ? 1.15 : 1.1, 0.5);
     headGroup.add(pupil);
 
     const catchlight = makeMesh(catchGeo, eyeWhiteMat, false, false);
-    catchlight.position.set(side * 0.102, 0.065, 0.314);
+    catchlight.position.set(eyeX - side * 0.013, 0.068, eyeZ + 0.044);
     headGroup.add(catchlight);
 
+    if (isFemale) {
+      const miniSparkle = makeMesh(smallCatchGeo, eyeWhiteMat, false, false);
+      miniSparkle.position.set(eyeX + side * 0.016, 0.028, eyeZ + 0.043);
+      headGroup.add(miniSparkle);
+
+      // Curved upper lash line + outer wing flick
+      const lashArc = makeMesh(lashArcGeo, eyeDarkMat, false, false);
+      lashArc.position.set(eyeX, 0.052, eyeZ + 0.022);
+      lashArc.rotation.z = Math.PI * 0.09;
+      headGroup.add(lashArc);
+
+      const lashWing = makeMesh(lashWingGeo, eyeDarkMat, false, false);
+      lashWing.position.set(eyeX + side * 0.056, 0.088, eyeZ + 0.018);
+      lashWing.rotation.z = side * 0.45;
+      headGroup.add(lashWing);
+    }
+
     const brow = makeMesh(browGeo, hairMat, false, false);
-    brow.position.set(side * 0.118, 0.135, 0.28);
-    brow.rotation.z = -side * 0.08;
+    brow.position.set(side * 0.116, isFemale ? 0.145 : 0.135, eyeZ + 0.01);
+    brow.rotation.z = -side * (isFemale ? 0.13 : 0.08);
     headGroup.add(brow);
 
     // Subtle cheek blush
-    const cheek = makeMesh(trackGeo(new THREE.SphereGeometry(0.048, 10, 8)), blushMat, false, false);
-    cheek.scale.set(1.2, 0.7, 0.3);
-    cheek.position.set(side * 0.185, -0.05, 0.255);
+    const cheek = makeMesh(
+      trackGeo(new THREE.SphereGeometry(isFemale ? 0.052 : 0.048, 10, 8)),
+      blushMat,
+      false,
+      false
+    );
+    cheek.scale.set(1.25, 0.72, 0.28);
+    cheek.position.set(side * 0.178, -0.05, isFemale ? 0.248 : 0.255);
     headGroup.add(cheek);
   }
 
   // Cheerful warm smile
-  const smileGeo = trackGeo(new THREE.TorusGeometry(0.075, 0.014, 8, 16, Math.PI));
-  const smile = makeMesh(smileGeo, hairMat, false, false);
-  smile.position.set(0, -0.095, 0.285);
+  const smileGeo = trackGeo(
+    new THREE.TorusGeometry(isFemale ? 0.068 : 0.075, isFemale ? 0.016 : 0.014, 8, 16, Math.PI)
+  );
+  const smile = makeMesh(smileGeo, isFemale ? lipMat : hairMat, false, false);
+  smile.position.set(0, -0.095, isFemale ? 0.278 : 0.285);
   smile.rotation.z = Math.PI;
   headGroup.add(smile);
 
-  // Stylized brown hair fringe peeking under helmet
-  const hairFringe = makeMesh(trackGeo(new THREE.SphereGeometry(0.095, 12, 10)), hairMat);
-  hairFringe.scale.set(1.4, 0.6, 0.7);
-  hairFringe.position.set(-0.08, 0.22, 0.25);
-  headGroup.add(hairFringe);
+  // Hair System (Male short fringe vs Female side-swept bangs, cheek locks & animated ponytail)
+  let ponytail: THREE.Object3D | null = null;
+  if (isFemale) {
+    // Sleek back hair dome hugging lower occiput so captain cap / cadet cap look natural
+    const hairBack = makeMesh(
+      trackGeo(new THREE.SphereGeometry(0.322, 22, 16, 0, Math.PI * 2, 0, Math.PI * 0.64)),
+      hairMat
+    );
+    hairBack.position.set(0, 0.01, -0.035);
+    headGroup.add(hairBack);
+
+    // Side-swept soft bangs peeking cleanly below every helmet rim & behind forehead goggles
+    const bangLeft = makeMesh(trackGeo(new THREE.SphereGeometry(0.115, 14, 12)), hairMat);
+    bangLeft.scale.set(1.38, 0.52, 0.65);
+    bangLeft.position.set(-0.085, 0.205, 0.235);
+    bangLeft.rotation.z = 0.24;
+    headGroup.add(bangLeft);
+
+    const bangRight = makeMesh(trackGeo(new THREE.SphereGeometry(0.095, 14, 12)), hairMat);
+    bangRight.scale.set(1.18, 0.48, 0.62);
+    bangRight.position.set(0.115, 0.205, 0.23);
+    bangRight.rotation.z = -0.32;
+    headGroup.add(bangRight);
+
+    // Cheek-framing curved temple locks (tucked cleanly inside helmet edge)
+    for (const side of [-1, 1]) {
+      const lockCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.245, 0.12, 0.145),
+        new THREE.Vector3(side * 0.272, -0.03, 0.145),
+        new THREE.Vector3(side * 0.242, -0.17, 0.125),
+      ]);
+      const lockGeo = trackGeo(new THREE.TubeGeometry(lockCurve, 12, 0.044, 8, false));
+      const lockMesh = makeMesh(lockGeo, hairMat);
+      headGroup.add(lockMesh);
+    }
+
+    // Animated flowing ponytail positioned cleanly below every helmet's rear shell rim
+    const isFullShellHelmet = equipped.helmet === 'helmet_jet' || equipped.helmet === 'helmet_astro';
+    const ponytailPivot = new THREE.Group();
+    ponytailPivot.position.set(0, isFullShellHelmet ? -0.15 : -0.02, isFullShellHelmet ? -0.34 : -0.33);
+
+    // Cockpit-orange scrunchy ribbon tie + golden clasp
+    const tieTorus = makeMesh(trackGeo(new THREE.TorusGeometry(0.068, 0.024, 10, 18)), hairRibbonMat);
+    tieTorus.rotation.x = Math.PI * 0.16;
+    ponytailPivot.add(tieTorus);
+
+    const tieClasp = makeMesh(trackGeo(new THREE.SphereGeometry(0.024, 10, 8)), goldMat);
+    tieClasp.position.set(0, 0.04, -0.055);
+    ponytailPivot.add(tieClasp);
+
+    // Lush primary S-curve ponytail volume
+    const tailCurveMain = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, 0),
+      new THREE.Vector3(0, -0.06, -0.15),
+      new THREE.Vector3(0.02, -0.26, -0.23),
+      new THREE.Vector3(-0.02, -0.49, -0.19),
+      new THREE.Vector3(0.03, -0.66, -0.26),
+    ]);
+    const mainTailGeo = trackGeo(new THREE.TubeGeometry(tailCurveMain, 18, 0.088, 10, false));
+    // Taper radius gently toward the tip for a natural brush-like silhouette
+    const tailPos = mainTailGeo.attributes.position;
+    for (let i = 0; i < tailPos.count; i++) {
+      const y = tailPos.getY(i);
+      const t = Math.min(1, Math.max(0, -y / 0.68));
+      const taper = 1 - t * 0.62;
+      tailPos.setX(i, tailPos.getX(i) * taper);
+    }
+    mainTailGeo.computeVertexNormals();
+    const mainTailMesh = makeMesh(mainTailGeo, hairMat);
+    ponytailPivot.add(mainTailMesh);
+
+    // Secondary playful side-wisp strands for silhouette richness
+    for (const side of [-1, 1]) {
+      const wispCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.03, -0.02, -0.02),
+        new THREE.Vector3(side * 0.095, -0.16, -0.14),
+        new THREE.Vector3(side * 0.075, -0.36, -0.17),
+        new THREE.Vector3(side * 0.04, -0.52, -0.22),
+      ]);
+      const wispGeo = trackGeo(new THREE.TubeGeometry(wispCurve, 12, 0.036, 8, false));
+      const wispMesh = makeMesh(wispGeo, hairMat);
+      ponytailPivot.add(wispMesh);
+    }
+
+    headGroup.add(ponytailPivot);
+    ponytail = ponytailPivot;
+  } else {
+    // Stylized brown hair fringe peeking under helmet for Male Pilot
+    const hairFringe = makeMesh(trackGeo(new THREE.SphereGeometry(0.095, 12, 10)), hairMat);
+    hairFringe.scale.set(1.4, 0.6, 0.7);
+    hairFringe.position.set(-0.08, 0.22, 0.25);
+    headGroup.add(hairFringe);
+  }
 
   // ==================== 6. INTERCHANGEABLE 3D HELMETS ====================
   if (equipped.helmet === 'helmet_cadet') {
@@ -1078,6 +1340,7 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
     leftLeg,
     rightLeg,
     scarfTail,
+    ponytail,
     companionOrbit,
     companionSpinner,
     companionGroundGroup,

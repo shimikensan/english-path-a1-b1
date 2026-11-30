@@ -822,6 +822,7 @@ async function startServer() {
 
   // --- Real-Time 3D English Club WebSocket Hub (/ws/club) ---
   interface ClubPilotGearState {
+    gender?: 'male' | 'female';
     helmet: string;
     goggles: string;
     suit: string;
@@ -854,7 +855,10 @@ async function startServer() {
       const val = obj[key];
       return typeof val === 'string' && CLUB_ID_REGEX.test(val) ? val : fallback;
     };
+    const gender =
+      obj.gender === 'female' ? 'female' : obj.gender === 'male' ? 'male' : undefined;
     return {
+      ...(gender ? { gender } : {}),
       helmet: pick('helmet', 'helmet_cadet'),
       goggles: pick('goggles', 'goggles_classic'),
       suit: pick('suit', 'suit_bomber'),

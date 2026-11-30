@@ -572,7 +572,7 @@
         },
         "pilotEquipped": {
           "type": "object",
-          "description": "PII-free synced 3D Pilot gear and aircraft IDs (helmet, goggles, suit, scarf, backpack, companion, aircraft) for public 3D inspection on the leaderboard."
+          "description": "PII-free synced 3D Pilot gender (male/female), gear, and aircraft IDs (gender, helmet, goggles, suit, scarf, backpack, companion, aircraft) for public 3D inspection on the leaderboard."
         },
         "earnedBadges": {
           "type": "array",
@@ -838,7 +838,7 @@
         },
         "pilotEquipped": {
           "type": "object",
-          "description": "Synced 3D Pilot personal gear IDs (helmet, goggles, suit, scarf, backpack, companion) from Pilot Hangar."
+          "description": "Synced 3D Pilot gender (male/female) and personal gear IDs (gender, helmet, goggles, suit, scarf, backpack, companion) from Pilot Hangar."
         },
         "statusText": {
           "type": "string",
@@ -1084,13 +1084,18 @@
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$"
         },
+        "pilotGender": {
+          "type": "string",
+          "enum": ["male", "female"],
+          "description": "Selected 3D Pilot avatar gender ('male' or 'female'). Free 1-time selection when unset; changing an existing pilotGender costs 10,000 Gems (spentGems += 10000)."
+        },
         "ownedItemIds": {
           "type": "array",
           "description": "Bounded list of unlocked 3D pilot gear item IDs (max 40)."
         },
         "equipped": {
           "type": "object",
-          "description": "Currently equipped gear & aircraft item IDs across helmet, goggles, suit, scarf, backpack, companion, and aircraft."
+          "description": "Currently equipped gender, gear & aircraft item IDs across gender, helmet, goggles, suit, scarf, backpack, companion, and aircraft."
         },
         "spentGems": {
           "type": "number",
