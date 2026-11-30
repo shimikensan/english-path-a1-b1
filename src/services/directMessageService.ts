@@ -23,9 +23,17 @@ import type {
   LearnerCEFRLevel,
 } from '../types';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
-import { sanitizeId, truncate } from '../utils/helpers';
+import { truncate } from '../utils/helpers';
 
 export const DIRECT_MESSAGE_MAX_CHARS = 600;
+
+/**
+ * Preserves exact case of Firebase Auth UIDs (which are case-sensitive)
+ * while stripping any disallowed characters to match Firestore isValidId().
+ */
+export function sanitizeUid(input: string): string {
+  return (input ?? '').trim().replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
+}
 
 // --- Global Event Bus for Direct Message Hub & Unread Count ---
 
@@ -91,8 +99,8 @@ function normalizeCefrLevel(value: unknown): LearnerCEFRLevel {
 }
 
 export function buildSortedParticipantPair(uidA: string, uidB: string): [string, string] {
-  const a = sanitizeId(uidA);
-  const b = sanitizeId(uidB);
+  const a = sanitizeUid(uidA);
+  const b = sanitizeUid(uidB);
   if (!a || !b || a === b) {
     throw new Error('Không thể tạo cuộc trò chuyện với cùng một tài khoản.');
   }
@@ -294,8 +302,8 @@ export async function sendDirectMessage(params: {
     throw new Error(`Tin nhắn tối đa ${DIRECT_MESSAGE_MAX_CHARS} ký tự.`);
   }
 
-  const myUid = sanitizeId(params.currentUser.uid);
-  const peerUid = sanitizeId(params.peer.uid);
+  const myUid = sanitizeUid(params.currentUser.uid);
+  const peerUid = sanitizeUid(params.peer.uid);
   if (!myUid || !peerUid || myUid === peerUid) {
     throw new Error('Không thể nhắn tin cho chính mình.');
   }
@@ -316,7 +324,7 @@ export async function sendDirectMessage(params: {
 
   try {
     const convSnap = await getDoc(convRef);
-    let effectiveNowMs = Date.now();
+    let effectiveNowMs = Math.floor(Date.now());
     let canonicalUids: [string, string] = participantUids;
 
     if (!convSnap.exists()) {
@@ -353,7 +361,7 @@ export async function sendDirectMessage(params: {
       );
       if (existing) {
         canonicalUids = existing.participantUids;
-        effectiveNowMs = Math.max(Date.now(), existing.lastMessageAtMs);
+        effectiveNowMs = Math.floor(Math.max(Date.now(), existing.lastMessageAtMs));
       }
       const existingReads = existing?.lastReadAtMs ?? { [myUid]: 0, [peerUid]: 0 };
       const existingPeerName = existing?.participantNames?.[peerUid] || peerName;
@@ -380,7 +388,7 @@ export async function sendDirectMessage(params: {
         lastMessageAtMs: effectiveNowMs,
         lastReadAtMs: {
           ...existingReads,
-          [myUid]: Math.max(effectiveNowMs, existingReads[myUid] ?? 0),
+          [myUid]: Math.floor(Math.max(effectiveNowMs, existingReads[myUid] ?? 0)),
         },
         updatedAt: serverTimestamp(),
       });
@@ -419,7 +427,7 @@ export async function markDirectConversationRead(params: {
     return;
   }
 
-  const nextRead = Math.max(Date.now(), conversation.lastMessageAtMs, currentRead);
+  const nextRead = Math.floor(Math.max(Date.now(), conversation.lastMessageAtMs, currentRead));
   const convRef = doc(db, 'direct_conversations', conversation.conversationId);
 
   const nextNames = { ...conversation.participantNames };

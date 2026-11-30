@@ -127,7 +127,7 @@ export function DirectMessageManager() {
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
-  const myUid = profile?.uid || '';
+  const myUid = firebaseUser?.uid || profile?.uid || '';
 
   const leaderboardByUid = useMemo(() => {
     const map = new Map<string, { displayName: string; avatarUrl?: string; currentLevel: LearnerCEFRLevel }>();
@@ -177,24 +177,25 @@ export function DirectMessageManager() {
   // Listen to global open events
   useEffect(() => {
     return subscribeDirectMessageUiEvents((event) => {
-      if (!profile?.uid) {
+      if (!myUid) {
         addToast('info', 'Vui lòng đăng nhập để nhắn tin với các học viên khác.');
         return;
       }
       if (event.type === 'open-peer') {
-        if (event.peer.uid === profile.uid) {
+        if (event.peer.uid === myUid) {
           addToast('info', 'Bạn không thể tự nhắn tin cho chính mình.');
           return;
         }
         setActivePeer(event.peer);
         setMobilePane('chat');
         setIsOpen(true);
+        setTimeout(() => textareaRef.current?.focus(), 80);
       } else {
         setMobilePane('list');
         setIsOpen(true);
       }
     });
-  }, [profile?.uid, addToast]);
+  }, [myUid, addToast]);
 
   // Resolve active conversation ID & doc
   const activeConversationId = useMemo(() => {
@@ -233,6 +234,7 @@ export function DirectMessageManager() {
       return;
     }
 
+    setMessages([]);
     setMessagesLoading(true);
     const unsub = subscribeDirectMessages(
       activeConversationId,
@@ -341,7 +343,7 @@ export function DirectMessageManager() {
 
   const handleSend = useCallback(
     async (textOverride?: string) => {
-      if (!profile || !resolvedActivePeer || sending) return;
+      if (!myUid || !profile || !resolvedActivePeer || sending) return;
       const payloadText = (textOverride ?? draftText).trim();
       if (!payloadText) return;
       if (!navigator.onLine) {
@@ -353,7 +355,7 @@ export function DirectMessageManager() {
       try {
         await sendDirectMessage({
           currentUser: {
-            uid: profile.uid,
+            uid: myUid,
             displayName: profile.fullName || 'Phi công',
             avatarUrl: profile.avatarUrl,
             currentLevel: profile.currentLevel,
@@ -366,6 +368,7 @@ export function DirectMessageManager() {
         }
         textareaRef.current?.focus();
       } catch (err) {
+        console.error('Direct message send error:', err);
         const msg =
           err instanceof Error && !err.message.trim().startsWith('{')
             ? err.message
@@ -375,7 +378,7 @@ export function DirectMessageManager() {
         setSending(false);
       }
     },
-    [profile, resolvedActivePeer, sending, draftText, addToast]
+    [myUid, profile, resolvedActivePeer, sending, draftText, addToast]
   );
 
   const handleFormSubmit = (e: React.FormEvent) => {
