@@ -191,6 +191,11 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
 
   const handleRequestPilotGenderChange = (targetGender: PilotGender) => {
     if (switchingGender) return;
+    if (!hasLockedInitialGender) {
+      playTileClick();
+      void handleConfirmPilotGenderChange(targetGender);
+      return;
+    }
     if (targetGender === activePilotGender) {
       if (previewGear.gender) {
         playTileClick();
@@ -203,10 +208,6 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
       return;
     }
     playTileClick();
-    if (!hasLockedInitialGender) {
-      void handleConfirmPilotGenderChange(targetGender);
-      return;
-    }
     setPendingGenderChange(targetGender);
   };
 
@@ -920,7 +921,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
             >
               {(['male', 'female'] as PilotGender[]).map((gender) => {
                 const meta = PILOT_GENDER_META[gender];
-                const isSelected = activePilotGender === gender;
+                const isSelected = hasLockedInitialGender && activePilotGender === gender;
                 const isFemale = gender === 'female';
                 return (
                   <button

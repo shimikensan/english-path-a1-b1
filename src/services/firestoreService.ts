@@ -3020,8 +3020,8 @@ export async function savePilotHangarState(
     (options?.removeItemIds ?? []).filter((id) => !DEFAULT_OWNED_ITEMS.includes(id))
   );
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  const executeSaveTransaction = async (): Promise<PilotHangarState> => {
+    return runTransaction(db, async (tx) => {
       const existing = await tx.get(ref);
       if (existing.exists()) {
         const existingData = existing.data() as Partial<PilotHangarDoc>;
@@ -3125,9 +3125,29 @@ export async function savePilotHangarState(
       tx.set(ref, buildCleanPilotHangarPayload(uid, createState));
       return createState;
     });
+  };
+
+  try {
+    return await executeSaveTransaction();
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       return safe;
+    }
+    const errCode = (error as { code?: string } | null)?.code;
+    const errMsg = error instanceof Error ? error.message : String(error ?? '');
+    if (
+      auth.currentUser &&
+      (errCode === 'permission-denied' || errMsg.includes('Missing or insufficient permissions'))
+    ) {
+      try {
+        await auth.currentUser.getIdToken(true);
+        return await executeSaveTransaction();
+      } catch (retryError) {
+        if (isFirestoreQuotaError(retryError)) {
+          return safe;
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, path);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, path);
   }

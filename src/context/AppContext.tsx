@@ -1549,16 +1549,30 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (
       uid: string,
       next: PilotHangarState,
-      options?: { allowGenderChange?: boolean; removeItemIds?: string[] }
+      options?: { allowGenderChange?: boolean; removeItemIds?: string[]; optimistic?: boolean }
     ): Promise<boolean> => {
-      setHangarState(next);
-      hangarStateRef.current = next;
-      try {
-        window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
-      } catch {
-        // Ignore storage quota errors
+      const shouldApplyOptimistically = options?.optimistic !== false;
+      if (shouldApplyOptimistically) {
+        setHangarState(next);
+        hangarStateRef.current = next;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
+        } catch {
+          // Ignore storage quota errors
+        }
       }
-      if (!navigator.onLine) return true;
+      if (!navigator.onLine) {
+        if (!shouldApplyOptimistically) {
+          setHangarState(next);
+          hangarStateRef.current = next;
+          try {
+            window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
+          } catch {
+            // Ignore storage quota errors
+          }
+        }
+        return true;
+      }
       try {
         const persisted = await savePilotHangarState(uid, next, options);
         setHangarState(persisted);
@@ -1572,6 +1586,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (isFirestoreQuotaError(err)) {
           notifyQuotaExceeded();
+          if (!shouldApplyOptimistically) {
+            setHangarState(next);
+            hangarStateRef.current = next;
+            try {
+              window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
+            } catch {
+              // Ignore storage quota errors
+            }
+          }
           return true;
         }
         return false;
@@ -2060,8 +2083,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? Math.min(100000000, current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS)
           : current.spentGems,
       };
-      hangarStateRef.current = next;
-      const saved = await persistHangar(uid, next, { allowGenderChange: true });
+      const saved = await persistHangar(uid, next, {
+        allowGenderChange: true,
+        optimistic: false,
+      });
       if (!saved) {
         hangarStateRef.current = current;
         setHangarState(current);
