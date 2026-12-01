@@ -83,7 +83,7 @@ const MAIN_NAV: NavItem[] = [
   { id: 'english-club', label: 'Câu lạc bộ 3D', icon: Users },
   { id: 'vocabulary', label: 'Từ vựng', icon: BookOpen },
   { id: 'patterns', label: 'Mẫu câu', icon: MessageSquareQuote },
-  { id: 'reading', label: 'Đọc hiểu', icon: BookOpenText },
+  { id: 'reading', label: 'Bài viết cuộc sống', icon: BookOpenText },
   { id: 'stories', label: 'Học qua truyện', icon: Feather },
   { id: 'games', label: 'Game từ vựng', icon: Gamepad2 },
   { id: 'practice', label: 'Luyện tập', icon: Dumbbell },

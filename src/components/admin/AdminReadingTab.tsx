@@ -239,7 +239,7 @@ export function AdminReadingTab({
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
               <BookOpenText className="w-4 h-4 text-[#FF6B00]" />
-              Quản lý mục Đọc hiểu song ngữ (Flashcard)
+              Quản lý mục Bài viết cuộc sống song ngữ (Flashcard)
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
               {isSeeded

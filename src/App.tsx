@@ -70,7 +70,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'english-club': 'Câu lạc bộ Tiếng Anh 3D',
   vocabulary: 'Kho từ vựng',
   patterns: 'Mẫu câu giao tiếp',
-  reading: 'Đọc hiểu · Thẻ lật song ngữ',
+  reading: 'Bài viết cuộc sống · Thẻ lật song ngữ',
   stories: 'Học tiếng Anh qua truyện',
   games: 'Game học từ vựng',
   practice: 'Luyện tập tương tác',

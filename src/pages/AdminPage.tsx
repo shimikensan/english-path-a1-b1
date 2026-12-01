@@ -919,7 +919,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
             { id: 'lessons' as const, label: `Bài học (${lessons.length})`, icon: BookOpen, badge: 0 },
             {
               id: 'reading' as const,
-              label: `Đọc hiểu (${readingPassages.length})`,
+              label: `Bài viết cuộc sống (${readingPassages.length})`,
               icon: BookOpenText,
               badge: 0,
             },

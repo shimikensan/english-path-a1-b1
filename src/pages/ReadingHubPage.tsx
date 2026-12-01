@@ -370,7 +370,7 @@ export function ReadingHubPage() {
           <div className="space-y-1.5">
             <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#D94E00] dark:text-[#FF8524]">
               <BookOpenText className="w-4 h-4" />
-              <span>Đọc hiểu song ngữ · Thẻ lật Flashcard</span>
+              <span>Bài viết cuộc sống song ngữ · Thẻ lật Flashcard</span>
             </div>
             <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
               Đọc hiểu tiếng Anh qua những bài viết cuộc sống
