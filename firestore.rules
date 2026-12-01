@@ -40,6 +40,7 @@ service cloud.firestore {
 
     function isBootstrappedAdmin() {
       return isVerifiedUser()
+        && 'email' in request.auth.token
         && request.auth.token.email is string
         && request.auth.token.email.lower() == 'buocngoat2020@gmail.com';
     }
@@ -1379,7 +1380,6 @@ service cloud.firestore {
         && isValidId(userId)
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && (!('uid' in existing()) || !(existing().uid is string) || existing().uid == '' || existing().uid == userId)
         && incoming().updatedAt == request.time
         && (
           isAdmin()

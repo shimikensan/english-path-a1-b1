@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   query,
@@ -3039,95 +3040,11 @@ export async function savePilotHangarState(
     (options?.removeItemIds ?? []).filter((id) => !DEFAULT_OWNED_ITEMS.includes(id))
   );
 
-  const executeSaveTransaction = async (): Promise<PilotHangarState> => {
-    return runTransaction(db, async (tx) => {
-      const existing = await tx.get(ref);
-      if (existing.exists()) {
-        const existingData = existing.data() as Partial<PilotHangarDoc>;
-        const existingSafe = normalizeHangarState(existingData);
-        const existingGender: PilotGender | null =
-          existingData.pilotGender === 'male' || existingData.pilotGender === 'female'
-            ? existingData.pilotGender
-            : existingData.equipped?.gender === 'male' || existingData.equipped?.gender === 'female'
-              ? existingData.equipped.gender
-              : null;
-
-        // Only explicit gender-selection flows may switch an already-locked pilotGender;
-        // background writes (gear, RPS settlement, lucky wheel) preserve existingGender.
-        const resolvedGender: PilotGender | null = options?.allowGenderChange
-          ? safe.pilotGender ?? existingGender
-          : existingGender ?? safe.pilotGender;
-
-        const mergedOwnedIds = Array.from(
-          new Set([
-            ...DEFAULT_OWNED_ITEMS,
-            ...existingSafe.ownedItemIds,
-            ...safe.ownedItemIds,
-          ])
-        )
-          .filter((id) => !removeSet.has(id))
-          .slice(0, 100);
-
-        const ownedLookup = new Set(mergedOwnedIds);
-        const resolveSlot = (val: string, fallback: string) =>
-          ownedLookup.has(val) ? val : fallback;
-
-        const mergedEquipped = {
-          helmet: resolveSlot(safe.equipped.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
-          goggles: resolveSlot(safe.equipped.goggles, DEFAULT_EQUIPPED_GEAR.goggles),
-          suit: resolveSlot(safe.equipped.suit, DEFAULT_EQUIPPED_GEAR.suit),
-          scarf: resolveSlot(safe.equipped.scarf, DEFAULT_EQUIPPED_GEAR.scarf),
-          backpack: resolveSlot(safe.equipped.backpack, DEFAULT_EQUIPPED_GEAR.backpack),
-          companion: resolveSlot(safe.equipped.companion, DEFAULT_EQUIPPED_GEAR.companion),
-          aircraft: resolveSlot(safe.equipped.aircraft, DEFAULT_EQUIPPED_GEAR.aircraft),
-          ...(resolvedGender ? { gender: resolvedGender } : {}),
-        };
-
-        const existingSpent = safeExistingMonotonicInt(existingData.spentGems, 100000000);
-        const existingBonus = safeExistingMonotonicInt(existingData.bonusGems, 100000000);
-        const isGenderChange = Boolean(
-          existingGender && resolvedGender && existingGender !== resolvedGender
-        );
-        const minRequiredSpent = isGenderChange
-          ? existingSpent + PILOT_GENDER_CHANGE_COST_GEMS
-          : existingSpent;
-        const mergedSpent = Math.min(100000000, Math.max(safe.spentGems, minRequiredSpent));
-        const mergedBonus = Math.min(100000000, Math.max(safe.bonusGems, existingBonus));
-        const existingRawWheel =
-          existingData.luckyWheel && typeof existingData.luckyWheel === 'object'
-            ? existingData.luckyWheel
-            : null;
-        const mergedWheelBase = mergeLuckyWheelStates(
-          safe.luckyWheel,
-          normalizeLuckyWheelState(existingRawWheel)
-        );
-        const mergedWheel: LuckyWheelState = {
-          ...mergedWheelBase,
-          totalSpins: Math.max(
-            mergedWheelBase.totalSpins,
-            safeExistingMonotonicInt(existingRawWheel?.totalSpins, 100000)
-          ),
-          totalGemsWon: Math.max(
-            mergedWheelBase.totalGemsWon,
-            safeExistingMonotonicInt(existingRawWheel?.totalGemsWon, 10000000)
-          ),
-        };
-
-        const nextState: PilotHangarState = {
-          pilotGender: resolvedGender,
-          ownedItemIds: mergedOwnedIds,
-          equipped: mergedEquipped,
-          spentGems: mergedSpent,
-          bonusGems: mergedBonus,
-          luckyWheel: mergedWheel,
-        };
-
-        // Write full normalized document to strip any legacy/null keys and satisfy strict schema rules
-        tx.set(ref, buildCleanPilotHangarPayload(uid, nextState));
-        return nextState;
-      }
-
-      const createState: PilotHangarState = {
+  const buildNextStateFromExisting = (
+    existingData: Partial<PilotHangarDoc> | null
+  ): PilotHangarState => {
+    if (!existingData) {
+      return {
         ...safe,
         equipped: {
           helmet: safe.equipped.helmet,
@@ -3140,10 +3057,133 @@ export async function savePilotHangarState(
           ...(safe.pilotGender ? { gender: safe.pilotGender } : {}),
         },
       };
+    }
 
-      tx.set(ref, buildCleanPilotHangarPayload(uid, createState));
-      return createState;
+    const existingSafe = normalizeHangarState(existingData);
+    const existingGender: PilotGender | null =
+      existingData.pilotGender === 'male' || existingData.pilotGender === 'female'
+        ? existingData.pilotGender
+        : existingData.equipped?.gender === 'male' || existingData.equipped?.gender === 'female'
+          ? existingData.equipped.gender
+          : null;
+
+    // Only explicit gender-selection flows may switch an already-locked pilotGender;
+    // background writes (gear, RPS settlement, lucky wheel) preserve existingGender.
+    const resolvedGender: PilotGender | null = options?.allowGenderChange
+      ? safe.pilotGender ?? existingGender
+      : existingGender ?? safe.pilotGender;
+
+    const mergedOwnedIds = Array.from(
+      new Set([
+        ...DEFAULT_OWNED_ITEMS,
+        ...existingSafe.ownedItemIds,
+        ...safe.ownedItemIds,
+      ])
+    )
+      .filter((id) => !removeSet.has(id))
+      .slice(0, 100);
+
+    const ownedLookup = new Set(mergedOwnedIds);
+    const resolveSlot = (val: string, fallback: string) =>
+      ownedLookup.has(val) ? val : fallback;
+
+    const mergedEquipped = {
+      helmet: resolveSlot(safe.equipped.helmet, DEFAULT_EQUIPPED_GEAR.helmet),
+      goggles: resolveSlot(safe.equipped.goggles, DEFAULT_EQUIPPED_GEAR.goggles),
+      suit: resolveSlot(safe.equipped.suit, DEFAULT_EQUIPPED_GEAR.suit),
+      scarf: resolveSlot(safe.equipped.scarf, DEFAULT_EQUIPPED_GEAR.scarf),
+      backpack: resolveSlot(safe.equipped.backpack, DEFAULT_EQUIPPED_GEAR.backpack),
+      companion: resolveSlot(safe.equipped.companion, DEFAULT_EQUIPPED_GEAR.companion),
+      aircraft: resolveSlot(safe.equipped.aircraft, DEFAULT_EQUIPPED_GEAR.aircraft),
+      ...(resolvedGender ? { gender: resolvedGender } : {}),
+    };
+
+    const existingSpent = safeExistingMonotonicInt(existingData.spentGems, 100000000);
+    const existingBonus = safeExistingMonotonicInt(existingData.bonusGems, 100000000);
+    const isGenderChange = Boolean(
+      existingGender && resolvedGender && existingGender !== resolvedGender
+    );
+    const minRequiredSpent = isGenderChange
+      ? existingSpent + PILOT_GENDER_CHANGE_COST_GEMS
+      : existingSpent;
+    const mergedSpent = Math.min(100000000, Math.max(safe.spentGems, minRequiredSpent));
+    const mergedBonus = Math.min(100000000, Math.max(safe.bonusGems, existingBonus));
+    const existingRawWheel =
+      existingData.luckyWheel && typeof existingData.luckyWheel === 'object'
+        ? existingData.luckyWheel
+        : null;
+    const mergedWheelBase = mergeLuckyWheelStates(
+      safe.luckyWheel,
+      normalizeLuckyWheelState(existingRawWheel)
+    );
+    const mergedWheel: LuckyWheelState = {
+      ...mergedWheelBase,
+      totalSpins: Math.max(
+        mergedWheelBase.totalSpins,
+        safeExistingMonotonicInt(existingRawWheel?.totalSpins, 100000)
+      ),
+      totalGemsWon: Math.max(
+        mergedWheelBase.totalGemsWon,
+        safeExistingMonotonicInt(existingRawWheel?.totalGemsWon, 10000000)
+      ),
+    };
+
+    return {
+      pilotGender: resolvedGender,
+      ownedItemIds: mergedOwnedIds,
+      equipped: mergedEquipped,
+      spentGems: mergedSpent,
+      bonusGems: mergedBonus,
+      luckyWheel: mergedWheel,
+    };
+  };
+
+  const executeSaveTransaction = async (): Promise<PilotHangarState> => {
+    return runTransaction(db, async (tx) => {
+      const existing = await tx.get(ref);
+      const nextState = buildNextStateFromExisting(
+        existing.exists() ? (existing.data() as Partial<PilotHangarDoc>) : null
+      );
+      // Write full normalized document to strip any legacy/null keys and satisfy strict schema rules
+      tx.set(ref, buildCleanPilotHangarPayload(uid, nextState));
+      return nextState;
     });
+  };
+
+  const executeDirectServerWriteFallback = async (): Promise<PilotHangarState> => {
+    let existingData: Partial<PilotHangarDoc> | null = null;
+    try {
+      const serverSnap = await getDocFromServer(ref);
+      if (serverSnap.exists()) {
+        existingData = serverSnap.data() as Partial<PilotHangarDoc>;
+      }
+    } catch {
+      const cachedSnap = await getDoc(ref);
+      if (cachedSnap.exists()) {
+        existingData = cachedSnap.data() as Partial<PilotHangarDoc>;
+      }
+    }
+    const nextState = buildNextStateFromExisting(existingData);
+    await setDoc(ref, buildCleanPilotHangarPayload(uid, nextState));
+    return nextState;
+  };
+
+  const isPermissionError = (err: unknown): boolean => {
+    const code = (err as { code?: string } | null)?.code;
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+  };
+
+  const isRecoverableTxError = (err: unknown): boolean => {
+    const code = (err as { code?: string } | null)?.code;
+    return (
+      code === 'aborted' ||
+      code === 'failed-precondition' ||
+      code === 'unavailable' ||
+      code === 'deadline-exceeded' ||
+      code === 'internal' ||
+      code === 'unknown'
+    );
   };
 
   try {
@@ -3152,20 +3192,49 @@ export async function savePilotHangarState(
     if (isFirestoreQuotaError(error)) {
       return safe;
     }
-    const errCode = (error as { code?: string } | null)?.code;
-    const errMsg = error instanceof Error ? error.message : String(error ?? '');
-    if (
-      auth.currentUser &&
-      (errCode === 'permission-denied' || errMsg.includes('Missing or insufficient permissions'))
-    ) {
+    if (auth.currentUser && isPermissionError(error)) {
       try {
+        await auth.currentUser.reload().catch(() => undefined);
         await auth.currentUser.getIdToken(true);
         return await executeSaveTransaction();
       } catch (retryError) {
         if (isFirestoreQuotaError(retryError)) {
           return safe;
         }
+        if (isRecoverableTxError(retryError)) {
+          try {
+            return await executeDirectServerWriteFallback();
+          } catch (fallbackError) {
+            if (isFirestoreQuotaError(fallbackError)) {
+              return safe;
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, path);
+          }
+        }
         handleFirestoreError(retryError, OperationType.WRITE, path);
+      }
+    }
+    if (isRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeDirectServerWriteFallback();
+      } catch (fallbackError) {
+        if (isFirestoreQuotaError(fallbackError)) {
+          return safe;
+        }
+        if (auth.currentUser && isPermissionError(fallbackError)) {
+          try {
+            await auth.currentUser.reload().catch(() => undefined);
+            await auth.currentUser.getIdToken(true);
+            return await executeDirectServerWriteFallback();
+          } catch (finalError) {
+            if (isFirestoreQuotaError(finalError)) {
+              return safe;
+            }
+            handleFirestoreError(finalError, OperationType.WRITE, path);
+          }
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, path);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, path);

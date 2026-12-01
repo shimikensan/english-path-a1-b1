@@ -1588,7 +1588,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     async (
       uid: string,
       next: PilotHangarState,
-      options?: { allowGenderChange?: boolean; removeItemIds?: string[]; optimistic?: boolean }
+      options?: {
+        allowGenderChange?: boolean;
+        removeItemIds?: string[];
+        optimistic?: boolean;
+        onError?: (err: unknown) => void;
+      }
     ): Promise<boolean> => {
       const shouldApplyOptimistically = options?.optimistic !== false;
       if (shouldApplyOptimistically) {
@@ -1636,6 +1641,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
           return true;
         }
+        options?.onError?.(err);
         return false;
       }
     },
@@ -2090,16 +2096,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const selectPilotGender = useCallback(
     async (gender: PilotGender): Promise<boolean> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = firebaseUser?.uid || profile?.uid;
       if (!uid) return false;
       const safeGender: PilotGender = gender === 'female' ? 'female' : 'male';
       const current = hangarStateRef.current;
+      const existingGender = current.pilotGender ?? current.equipped.gender ?? null;
 
-      if (current.pilotGender === safeGender) {
+      if (existingGender === safeGender && current.pilotGender === safeGender) {
         return true;
       }
 
-      const isChangingExisting = current.pilotGender !== null;
+      const isChangingExisting = existingGender !== null && existingGender !== safeGender;
       if (isChangingExisting) {
         if (gemBreakdown.availableGems < PILOT_GENDER_CHANGE_COST_GEMS) {
           const missing = PILOT_GENDER_CHANGE_COST_GEMS - gemBreakdown.availableGems;
@@ -2122,9 +2129,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? Math.min(100000000, current.spentGems + PILOT_GENDER_CHANGE_COST_GEMS)
           : current.spentGems,
       };
+      let saveError: unknown = null;
       const saved = await persistHangar(uid, next, {
         allowGenderChange: true,
         optimistic: false,
+        onError: (err) => {
+          saveError = err;
+        },
       });
       if (!saved) {
         hangarStateRef.current = current;
@@ -2134,7 +2145,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         } catch {
           // Ignore storage quota errors
         }
-        addToast('error', 'Không thể lưu giới tính phi công lên hệ thống. Vui lòng thử lại.');
+        const errText =
+          saveError instanceof Error ? saveError.message : String(saveError ?? '');
+        const friendlyReason =
+          errText.includes('Missing or insufficient permissions') ||
+          errText.includes('permission-denied')
+            ? 'Không thể lưu giới tính phi công do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+            : errText.includes('unavailable') || errText.includes('network')
+              ? 'Kết nối tới máy chủ tạm gián đoạn. Vui lòng kiểm tra mạng và thử lại.'
+              : 'Không thể lưu giới tính phi công lên hệ thống. Vui lòng thử lại.';
+        addToast('error', friendlyReason);
         return false;
       }
       if (isChangingExisting) {
