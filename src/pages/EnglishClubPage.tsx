@@ -1055,7 +1055,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
       {/* Upward Emoji Reaction Picker Popover */}
       {emojiPopoverOpen && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 w-[min(320px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3.5 space-y-2.5">
+        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-20 w-[min(320px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-slate-900 dark:text-white">
               Thả cảm xúc lên đầu Phi công 3D
@@ -1090,7 +1090,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
       {/* Upward English Greeting Status Editor Popover */}
       {statusPopoverOpen && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 w-[min(360px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4 space-y-3">
+        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-20 w-[min(360px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-extrabold text-slate-900 dark:text-white">
               Lời chào tiếng Anh trên đầu Phi công 3D
@@ -1143,7 +1143,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
       {/* Upward Member Roster Popover (triggered from bottom control dock) */}
       {rosterOpen && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 w-[min(360px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
+        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-20 w-[min(360px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
           <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-900 dark:text-white">
               Thành viên Câu lạc bộ ({mergedMembers.length})
@@ -1246,7 +1246,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
       {/* Upward Background Music Popover (triggered from bottom control dock) */}
       {musicPopoverOpen && (
-        <div className="absolute bottom-20 left-1/2 -translate-x-1/2 z-20 w-[min(340px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4 space-y-3">
+        <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-20 w-[min(340px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl p-4 space-y-3">
           <div className="flex items-start justify-between gap-2">
             <div className="flex items-center gap-2.5 min-w-0">
               <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center shrink-0">
@@ -1316,219 +1316,226 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         </div>
       )}
 
-      {/* Collapsible Bottom Control Dock (Consolidated single-dock architecture) */}
-      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 max-w-[calc(100%-1.5rem)]">
+      {/* Collapsible Bottom Control Dock (2-row grouped HUD, zero horizontal scroll) */}
+      <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 w-max max-w-[calc(100%-1.5rem)]">
         {dockCollapsed ? (
           <button
             type="button"
             onClick={() => setDockCollapsed(false)}
-            className="px-4 py-2 rounded-xl bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 shadow-lg text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 hover:border-[#FF6B00] transition-colors"
+            className="px-4 py-2 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200 dark:border-slate-700 shadow-lg text-xs font-bold text-slate-800 dark:text-slate-100 flex items-center gap-2 hover:border-[#FF6B00] transition-colors cursor-pointer"
           >
             <ChevronUp className="w-4 h-4 text-[#FF6B00]" />
             <span>Mở thanh điều khiển 3D</span>
           </button>
         ) : (
-          <div className="bg-white/95 dark:bg-slate-900/95 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-xl px-2.5 py-2 flex items-center gap-1.5 overflow-x-auto">
-            <button
-              type="button"
-              onClick={() => handleCameraPreset('overview')}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              title="Góc nhìn toàn phòng"
-            >
-              <Camera className="w-3.5 h-3.5 text-slate-500" />
-              <span>Toàn cảnh</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => handleCameraPreset('follow-self')}
-              className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors"
-              title="Camera đi theo Phi công 3D của bạn"
-            >
-              Theo tôi
-            </button>
-
-            <button
-              type="button"
-              onClick={handleToggleNightMode}
-              aria-pressed={nightMode}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
-                nightMode
-                  ? 'bg-indigo-950 text-sky-300 ring-1 ring-sky-400/40 hover:bg-indigo-900'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-sky-300'
-              }`}
-              title={
-                nightMode
-                  ? 'Chuyển về không gian ban ngày nắng ấm'
-                  : 'Bật chế độ Night Mode sao trời & đèn neon Phi công'
-              }
-            >
-              {nightMode ? (
-                <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-              ) : (
-                <Moon className="w-3.5 h-3.5 text-indigo-600 dark:text-sky-400 shrink-0" />
-              )}
-              <span>{nightMode ? 'Ban ngày' : 'Night Mode'}</span>
-            </button>
-
-            <span className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
-
-            <button
-              type="button"
-              onClick={handleWaveEmote}
-              className="px-2.5 py-1.5 rounded-lg bg-[#FF6B00]/12 hover:bg-[#FF6B00]/20 text-[#D94E00] dark:text-[#FF8524] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              title="Vẫy tay chào mọi người trong phòng"
-            >
-              <Hand className="w-3.5 h-3.5" />
-              <span>Vẫy tay</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={handleTalkEmote}
-              className="px-2.5 py-1.5 rounded-lg bg-sky-500/12 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-              title="Kích hoạt hoạt ảnh đang nói chuyện và bong bóng lời thoại"
-            >
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>Nói chuyện</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setEmojiPopoverOpen((v) => !v);
-                setStatusPopoverOpen(false);
-                setRosterOpen(false);
-                setMusicPopoverOpen(false);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                emojiPopoverOpen
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                  : 'bg-amber-500/12 hover:bg-amber-500/20 text-amber-700 dark:text-amber-300'
-              }`}
-              title="Chọn biểu tượng cảm xúc nổi lên đầu Phi công 3D"
-            >
-              <Smile className="w-3.5 h-3.5" />
-              <span>Cảm xúc</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setStatusDraft(statusText);
-                setStatusPopoverOpen((v) => !v);
-                setEmojiPopoverOpen(false);
-                setRosterOpen(false);
-                setMusicPopoverOpen(false);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                statusPopoverOpen
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title="Đổi lời chào tiếng Anh trên đầu Phi công 3D"
-            >
-              <Pencil className="w-3.5 h-3.5" />
-              <span>Lời chào</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setMusicPopoverOpen((v) => !v);
-                setRosterOpen(false);
-                setStatusPopoverOpen(false);
-                setEmojiPopoverOpen(false);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                musicPopoverOpen
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                  : musicPlaying
-                    ? 'bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300'
-                    : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-              title={`Nhạc nền: ${musicConfig.title}`}
-            >
-              {musicPlaying ? (
-                <Volume2 className="w-3.5 h-3.5 shrink-0" />
-              ) : (
-                <Music className="w-3.5 h-3.5 shrink-0" />
-              )}
-              <span className="max-w-[110px] truncate">{musicConfig.title}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setRosterOpen((v) => !v);
-                setMusicPopoverOpen(false);
-                setStatusPopoverOpen(false);
-                setEmojiPopoverOpen(false);
-              }}
-              className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors ${
-                rosterOpen
-                  ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
-                  : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              <Users className="w-3.5 h-3.5" />
-              <span>Thành viên ({mergedMembers.length})</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => openRpsDuelHub()}
-              className="relative px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all cursor-pointer"
-              title={
-                rpsPendingCount > 0
-                  ? `Bạn có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ!`
-                  : 'Mở hộp kèo Oẳn Tù Tì cược Ngọc (hoặc mở danh sách thành viên / nhấn vào bạn để gạ chơi)'
-              }
-            >
-              <Swords className="w-3.5 h-3.5" />
-              <span>Oẳn Tù Tì</span>
-              {rpsPendingCount > 0 && (
-                <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/85">
-                  {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
-                </span>
-              )}
-            </button>
-
-            <span className="w-px h-5 bg-slate-200 dark:bg-slate-700 mx-0.5 shrink-0" />
-
-            {onNavigate && (
+          <div className="bg-white/95 dark:bg-slate-900/92 backdrop-blur-md border border-slate-200/90 dark:border-slate-700/80 rounded-2xl shadow-2xl px-3 py-2 flex flex-col gap-1.5">
+            {/* Row 1: Primary Interaction, Social & Mini-game Actions */}
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               <button
                 type="button"
-                onClick={() => void handleLeaveClub('pilot-hangar')}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                title="Mở Hangar 3D để tùy biến trang bị Phi công"
+                onClick={handleWaveEmote}
+                className="px-2.5 py-1.5 rounded-lg bg-[#FF6B00]/12 hover:bg-[#FF6B00]/22 text-[#D94E00] dark:text-[#FF8524] text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title="Vẫy tay chào mọi người trong phòng"
               >
-                <Plane className="w-3.5 h-3.5 text-[#FF6B00]" />
-                <span>Hangar 3D</span>
+                <Hand className="w-3.5 h-3.5 shrink-0" />
+                <span>Vẫy tay</span>
               </button>
-            )}
 
-            {onNavigate && (
               <button
                 type="button"
-                onClick={() => void handleLeaveClub('dashboard')}
-                className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
-                title="Rời khỏi phòng 3D"
+                onClick={handleTalkEmote}
+                className="px-2.5 py-1.5 rounded-lg bg-sky-500/12 hover:bg-sky-500/22 text-sky-700 dark:text-sky-300 text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                title="Kích hoạt hoạt ảnh đang nói chuyện và bong bóng lời thoại"
               >
-                <LogOut className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Rời phòng</span>
+                <MessageCircle className="w-3.5 h-3.5 shrink-0" />
+                <span>Nói chuyện</span>
               </button>
-            )}
 
-            <button
-              type="button"
-              onClick={() => setDockCollapsed(true)}
-              className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
-              aria-label="Thu gọn thanh điều khiển"
-              title="Thu gọn thanh điều khiển"
-            >
-              <ChevronDown className="w-4 h-4" />
-            </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEmojiPopoverOpen((v) => !v);
+                  setStatusPopoverOpen(false);
+                  setRosterOpen(false);
+                  setMusicPopoverOpen(false);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  emojiPopoverOpen
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                    : 'bg-amber-500/12 hover:bg-amber-500/22 text-amber-700 dark:text-amber-300'
+                }`}
+                title="Chọn biểu tượng cảm xúc nổi lên đầu Phi công 3D"
+              >
+                <Smile className="w-3.5 h-3.5 shrink-0" />
+                <span>Cảm xúc</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setStatusDraft(statusText);
+                  setStatusPopoverOpen((v) => !v);
+                  setEmojiPopoverOpen(false);
+                  setRosterOpen(false);
+                  setMusicPopoverOpen(false);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  statusPopoverOpen
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700/80'
+                }`}
+                title="Đổi lời chào tiếng Anh trên đầu Phi công 3D"
+              >
+                <Pencil className="w-3.5 h-3.5 shrink-0" />
+                <span>Lời chào</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setRosterOpen((v) => !v);
+                  setMusicPopoverOpen(false);
+                  setStatusPopoverOpen(false);
+                  setEmojiPopoverOpen(false);
+                }}
+                className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                  rosterOpen
+                    ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                    : 'bg-slate-100/90 dark:bg-slate-800/80 text-slate-700 dark:text-slate-200 hover:bg-slate-200/80 dark:hover:bg-slate-700/80'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5 shrink-0" />
+                <span className="tabular-nums">Thành viên ({mergedMembers.length})</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => openRpsDuelHub()}
+                className="relative px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] hover:from-[#FF7E1F] hover:to-[#FF6B00] text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all cursor-pointer"
+                title={
+                  rpsPendingCount > 0
+                    ? `Bạn có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ!`
+                    : 'Mở hộp kèo Oẳn Tù Tì cược Ngọc (hoặc mở danh sách thành viên / nhấn vào bạn để gạ chơi)'
+                }
+              >
+                <Swords className="w-3.5 h-3.5 shrink-0" />
+                <span>Oẳn Tù Tì</span>
+                {rpsPendingCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/85">
+                    {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                  </span>
+                )}
+              </button>
+            </div>
+
+            {/* Row 2: Camera View, Scene Atmosphere, Music & Navigation */}
+            <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-800/90 flex flex-wrap items-center justify-center sm:justify-between gap-1.5">
+              <div className="flex flex-wrap items-center justify-center gap-1.5">
+                <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800/90">
+                  <button
+                    type="button"
+                    onClick={() => handleCameraPreset('overview')}
+                    className="px-2 py-1 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    title="Góc nhìn toàn phòng"
+                  >
+                    <Camera className="w-3.5 h-3.5 text-slate-500 dark:text-slate-400 shrink-0" />
+                    <span>Toàn cảnh</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCameraPreset('follow-self')}
+                    className="px-2 py-1 rounded-md text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-700 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    title="Camera đi theo Phi công 3D của bạn"
+                  >
+                    Theo tôi
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleToggleNightMode}
+                  aria-pressed={nightMode}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    nightMode
+                      ? 'bg-indigo-950 text-sky-300 ring-1 ring-sky-400/40 hover:bg-indigo-900'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 hover:text-indigo-700 dark:hover:text-sky-300'
+                  }`}
+                  title={
+                    nightMode
+                      ? 'Chuyển về không gian ban ngày nắng ấm'
+                      : 'Bật chế độ Night Mode sao trời & đèn neon Phi công'
+                  }
+                >
+                  {nightMode ? (
+                    <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+                  ) : (
+                    <Moon className="w-3.5 h-3.5 text-indigo-600 dark:text-sky-400 shrink-0" />
+                  )}
+                  <span>{nightMode ? 'Ban ngày' : 'Ban đêm'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMusicPopoverOpen((v) => !v);
+                    setRosterOpen(false);
+                    setStatusPopoverOpen(false);
+                    setEmojiPopoverOpen(false);
+                  }}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                    musicPopoverOpen
+                      ? 'bg-slate-900 text-white dark:bg-white dark:text-slate-900'
+                      : musicPlaying
+                        ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                  title={`Nhạc nền: ${musicConfig.title}`}
+                >
+                  {musicPlaying ? (
+                    <Volume2 className="w-3.5 h-3.5 shrink-0" />
+                  ) : (
+                    <Music className="w-3.5 h-3.5 shrink-0" />
+                  )}
+                  <span className="max-w-[125px] truncate">{musicConfig.title}</span>
+                </button>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => void handleLeaveClub('pilot-hangar')}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    title="Mở Hangar 3D để tùy biến trang bị Phi công"
+                  >
+                    <Plane className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+                    <span>Hangar 3D</span>
+                  </button>
+                )}
+
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => void handleLeaveClub('dashboard')}
+                    className="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                    title="Rời khỏi phòng 3D"
+                  >
+                    <LogOut className="w-3.5 h-3.5 shrink-0" />
+                    <span>Rời phòng</span>
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setDockCollapsed(true)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 transition-colors cursor-pointer"
+                  aria-label="Thu gọn thanh điều khiển"
+                  title="Thu gọn thanh điều khiển"
+                >
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
