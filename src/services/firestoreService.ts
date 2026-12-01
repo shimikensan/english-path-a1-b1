@@ -2082,7 +2082,10 @@ export async function adminListRevokedUsers(): Promise<RevokedUserDoc[]> {
   const path = 'revoked_users';
   try {
     const snap = await getDocs(collection(db, path));
-    const list = snap.docs.map((d) => d.data() as RevokedUserDoc);
+    const list = snap.docs.map((d) => ({
+      ...(d.data() as RevokedUserDoc),
+      uid: d.id,
+    }));
     return list.sort((a, b) => {
       const ta =
         a.revokedAt && typeof a.revokedAt === 'object' && 'toMillis' in a.revokedAt
@@ -2103,10 +2106,13 @@ export async function adminListRevokedUsers(): Promise<RevokedUserDoc[]> {
 }
 
 export async function adminRestoreRevokedUser(targetUid: string): Promise<void> {
-  const safeUid = sanitizeId(targetUid, 128);
-  const path = `revoked_users/${safeUid}`;
+  const exactUid = (targetUid ?? '').trim();
+  if (!exactUid || !/^[a-zA-Z0-9_-]{1,128}$/.test(exactUid)) {
+    throw new Error('Mã tài khoản cần mở khóa không hợp lệ.');
+  }
+  const path = `revoked_users/${exactUid}`;
   try {
-    await deleteDoc(doc(db, 'revoked_users', safeUid));
+    await deleteDoc(doc(db, 'revoked_users', exactUid));
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       throw error;
