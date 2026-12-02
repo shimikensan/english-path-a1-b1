@@ -2352,14 +2352,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const cancelMyStallListing = useCallback(
     async (listingId: string): Promise<boolean> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) return false;
       if (!navigator.onLine) {
         addToast('info', 'Bạn cần kết nối mạng để thu hồi vật phẩm.');
         return false;
       }
       try {
-        const res = await cancelMarketListing({ listingId, sellerUid: uid });
+        const res = await cancelMarketListing({
+          listingId,
+          sellerUid: uid,
+          localHangar: hangarStateRef.current,
+        });
         setHangarState(res.hangar);
         hangarStateRef.current = res.hangar;
         try {
@@ -2388,7 +2392,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const buyFromPlayerStall = useCallback(
     async (listingId: string): Promise<boolean> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) {
         addToast('info', 'Vui lòng đăng nhập để mua vật phẩm từ Gian hàng học viên.');
         return false;
@@ -2429,6 +2433,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           buyerUid: uid,
           buyerName,
           availableGems: gemBreakdown.availableGems,
+          localHangar: hangarStateRef.current,
         });
         setHangarState(res.hangar);
         hangarStateRef.current = res.hangar;
@@ -2444,10 +2449,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return true;
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : '';
+        const isPermDenied =
+          rawMsg.includes('Missing or insufficient permissions') ||
+          rawMsg.includes('permission-denied');
         const msg =
           rawMsg && !rawMsg.trim().startsWith('{')
             ? rawMsg
-            : 'Không thể hoàn tất giao dịch lúc này. Vui lòng thử lại.';
+            : isPermDenied
+              ? 'Không thể hoàn tất giao dịch do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+              : 'Không thể hoàn tất giao dịch lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }

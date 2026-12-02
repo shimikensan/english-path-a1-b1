@@ -1856,9 +1856,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
           // Action 1: Seller edits custom asking price while listing is still active
-          || (
+          (
             existing().status == 'active'
             && incoming().status == 'active'
             && existing().sellerUid == request.auth.uid
@@ -1894,6 +1893,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['sellerClaimed', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
+          || isAdmin()
         );
       allow delete: if isValidId(listingId) && isAdmin();
     }
@@ -1940,9 +1940,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
           // Action 1: Opposite-gender recipient accepts pending proposal
-          || (
+          (
             existing().status == 'pending'
             && incoming().status == 'accepted'
             && existing().recipientUid == request.auth.uid
@@ -1978,6 +1977,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marriageId', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
+          || isAdmin()
         );
       allow delete: if isValidId(proposalId) && isAdmin();
     }

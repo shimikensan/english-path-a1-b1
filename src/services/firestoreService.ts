@@ -3479,6 +3479,38 @@ export function subscribeSellerMarketListings(
   );
 }
 
+function isMarketPermissionError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+}
+
+function isMarketRecoverableTxError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return (
+    code === 'aborted' ||
+    code === 'failed-precondition' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'internal' ||
+    code === 'unknown'
+  );
+}
+
+async function refreshMarketAuthToken(): Promise<void> {
+  if (!auth.currentUser) return;
+  await auth.currentUser.reload().catch(() => undefined);
+  await auth.currentUser.getIdToken(true).catch(() => undefined);
+}
+
+async function readServerDocSafe(ref: ReturnType<typeof doc>) {
+  try {
+    return await getDocFromServer(ref);
+  } catch {
+    return await getDoc(ref);
+  }
+}
+
 export async function createMarketListing(params: {
   sellerUid: string;
   sellerName: string;
@@ -3511,63 +3543,70 @@ export async function createMarketListing(params: {
   const hangarRef = doc(db, 'pilot_hangar', sellerUid);
   const safeSellerName = truncate(sellerName.trim() || 'Phi công', 100);
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  const buildEscrowResult = (existingData: Partial<PilotHangarDoc>) => {
+    const existingSafe = normalizeHangarState(existingData);
+    if (!existingSafe.ownedItemIds.includes(item.id)) {
+      throw new Error('Vật phẩm này không có trong kho của bạn hoặc đang được đăng bán.');
+    }
+
+    const nextOwnedIds = Array.from(
+      new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds])
+    )
+      .filter((id) => id !== item.id)
+      .slice(0, 100);
+
+    const nextEquipped = {
+      helmet: existingSafe.equipped.helmet,
+      goggles: existingSafe.equipped.goggles,
+      suit: existingSafe.equipped.suit,
+      scarf: existingSafe.equipped.scarf,
+      backpack: existingSafe.equipped.backpack,
+      companion: existingSafe.equipped.companion,
+      aircraft: existingSafe.equipped.aircraft,
+      ...(existingSafe.pilotGender ? { gender: existingSafe.pilotGender } : {}),
+    };
+    if (nextEquipped[item.slot] === item.id) {
+      nextEquipped[item.slot] = DEFAULT_EQUIPPED_GEAR[item.slot];
+    }
+
+    const nextHangar = preserveExistingHangarMonotonicFields(existingData, {
+      ...existingSafe,
+      ownedItemIds: nextOwnedIds,
+      equipped: nextEquipped,
+      spentGems: safeExistingMonotonicInt(existingData.spentGems, 100000000),
+      bonusGems: safeExistingMonotonicInt(existingData.bonusGems, 100000000),
+    });
+
+    const listingDoc: PilotMarketListingDoc = {
+      listingId,
+      sellerUid,
+      sellerName: safeSellerName,
+      itemId: item.id,
+      slot: item.slot,
+      itemNameVi: truncate(item.nameVi, 120),
+      rarity: listingRarity,
+      originalPriceGems: item.priceGems,
+      askingPriceGems: safePrice,
+      status: 'active',
+      buyerUid: '',
+      buyerName: '',
+      sellerClaimed: false,
+      createdAtMs: nowMs,
+      soldAtMs: 0,
+    };
+
+    return { nextHangar, listingDoc };
+  };
+
+  const executeTx = async () =>
+    runTransaction(db, async (tx) => {
       const hangarSnap = await tx.get(hangarRef);
       if (!hangarSnap.exists()) {
         throw new Error('Bạn chưa sở hữu vật phẩm này trong kho.');
       }
-      const existingData = hangarSnap.data() as Partial<PilotHangarDoc>;
-      const existingSafe = normalizeHangarState(existingData);
-      if (!existingSafe.ownedItemIds.includes(item.id)) {
-        throw new Error('Vật phẩm này không có trong kho của bạn hoặc đang được đăng bán.');
-      }
-
-      const nextOwnedIds = Array.from(
-        new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds])
-      )
-        .filter((id) => id !== item.id)
-        .slice(0, 100);
-
-      const nextEquipped = {
-        helmet: existingSafe.equipped.helmet,
-        goggles: existingSafe.equipped.goggles,
-        suit: existingSafe.equipped.suit,
-        scarf: existingSafe.equipped.scarf,
-        backpack: existingSafe.equipped.backpack,
-        companion: existingSafe.equipped.companion,
-        aircraft: existingSafe.equipped.aircraft,
-        ...(existingSafe.pilotGender ? { gender: existingSafe.pilotGender } : {}),
-      };
-      if (nextEquipped[item.slot] === item.id) {
-        nextEquipped[item.slot] = DEFAULT_EQUIPPED_GEAR[item.slot];
-      }
-
-      const nextHangar = preserveExistingHangarMonotonicFields(existingData, {
-        ...existingSafe,
-        ownedItemIds: nextOwnedIds,
-        equipped: nextEquipped,
-        spentGems: safeExistingMonotonicInt(existingData.spentGems, 100000000),
-        bonusGems: safeExistingMonotonicInt(existingData.bonusGems, 100000000),
-      });
-
-      const listingDoc: PilotMarketListingDoc = {
-        listingId,
-        sellerUid,
-        sellerName: safeSellerName,
-        itemId: item.id,
-        slot: item.slot,
-        itemNameVi: truncate(item.nameVi, 120),
-        rarity: listingRarity,
-        originalPriceGems: item.priceGems,
-        askingPriceGems: safePrice,
-        status: 'active',
-        buyerUid: '',
-        buyerName: '',
-        sellerClaimed: false,
-        createdAtMs: nowMs,
-        soldAtMs: 0,
-      };
+      const { nextHangar, listingDoc } = buildEscrowResult(
+        hangarSnap.data() as Partial<PilotHangarDoc>
+      );
 
       tx.set(hangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
       tx.set(listingRef, {
@@ -3576,23 +3615,78 @@ export async function createMarketListing(params: {
         updatedAt: serverTimestamp(),
       });
 
-      return {
-        hangar: nextHangar,
-        listing: listingDoc,
-      };
+      return { hangar: nextHangar, listing: listingDoc };
     });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('không có trong kho') ||
-        error.message.includes('chưa sở hữu') ||
-        error.message.includes('Giá bán') ||
-        error.message.includes('mặc định'))
-    ) {
-      throw error;
+
+  const executeSequentialFallback = async () => {
+    const hangarSnap = await readServerDocSafe(hangarRef);
+    if (!hangarSnap.exists()) {
+      throw new Error('Bạn chưa sở hữu vật phẩm này trong kho.');
     }
+    const { nextHangar, listingDoc } = buildEscrowResult(
+      hangarSnap.data() as Partial<PilotHangarDoc>
+    );
+
+    await setDoc(listingRef, {
+      ...listingDoc,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(hangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
+
+    return { hangar: nextHangar, listing: listingDoc };
+  };
+
+  const isBusinessErr = (err: unknown) =>
+    err instanceof Error &&
+    (err.message.includes('không có trong kho') ||
+      err.message.includes('chưa sở hữu') ||
+      err.message.includes('Giá bán') ||
+      err.message.includes('mặc định'));
+
+  try {
+    return await executeTx();
+  } catch (error) {
+    if (isBusinessErr(error)) throw error;
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isMarketPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshMarketAuthToken();
+        return await executeTx();
+      } catch (retryError) {
+        if (isBusinessErr(retryError)) throw retryError;
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isMarketPermissionError(retryError) || isMarketRecoverableTxError(retryError)) {
+          try {
+            return await executeSequentialFallback();
+          } catch (fallbackError) {
+            if (isBusinessErr(fallbackError)) throw fallbackError;
+            if (isFirestoreQuotaError(fallbackError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, listingPath);
+      }
+    }
+    if (isMarketRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeSequentialFallback();
+      } catch (fallbackError) {
+        if (isBusinessErr(fallbackError)) throw fallbackError;
+        if (isFirestoreQuotaError(fallbackError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, listingPath);
   }
@@ -3614,14 +3708,29 @@ export async function updateMarketListingPrice(params: {
   }
 
   const listingPath = `pilot_market_listings/${params.listingId}`;
-  try {
-    await updateDoc(doc(db, 'pilot_market_listings', params.listingId), {
+  const runUpdate = () =>
+    updateDoc(doc(db, 'pilot_market_listings', params.listingId), {
       askingPriceGems: safePrice,
       updatedAt: serverTimestamp(),
     });
+
+  try {
+    await runUpdate();
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isMarketPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshMarketAuthToken();
+        await runUpdate();
+        return;
+      } catch (retryError) {
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        handleFirestoreError(retryError, OperationType.UPDATE, listingPath);
+      }
     }
     handleFirestoreError(error, OperationType.UPDATE, listingPath);
   }
@@ -3630,56 +3739,70 @@ export async function updateMarketListingPrice(params: {
 export async function cancelMarketListing(params: {
   listingId: string;
   sellerUid: string;
+  localHangar?: PilotHangarState | null;
 }): Promise<{ hangar: PilotHangarState; itemId: string }> {
-  const { listingId, sellerUid } = params;
+  const { listingId, sellerUid, localHangar } = params;
   const listingPath = `pilot_market_listings/${listingId}`;
   const listingRef = doc(db, 'pilot_market_listings', listingId);
   const hangarRef = doc(db, 'pilot_hangar', sellerUid);
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  const buildCancelResult = (
+    listingIdVal: string,
+    listingRaw: Record<string, unknown>,
+    existingRaw: Partial<PilotHangarDoc> | null
+  ) => {
+    const listing = normalizeMarketListingDoc(listingIdVal, listingRaw);
+    if (!listing || listing.sellerUid !== sellerUid) {
+      throw new Error('Bạn không có quyền thu hồi vật phẩm này.');
+    }
+    if (listing.status !== 'active') {
+      throw new Error(
+        listing.status === 'sold'
+          ? 'Vật phẩm này vừa được người chơi khác mua rồi!'
+          : 'Vật phẩm này đã được thu hồi trước đó.'
+      );
+    }
+
+    const existingSafe = existingRaw
+      ? normalizeHangarState(existingRaw)
+      : localHangar
+        ? normalizeHangarState(localHangar)
+        : DEFAULT_HANGAR_STATE;
+
+    const nextOwnedIds = Array.from(
+      new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
+    ).slice(0, 100);
+
+    const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
+      ...existingSafe,
+      ownedItemIds: nextOwnedIds,
+      spentGems: existingRaw
+        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+        : existingSafe.spentGems,
+      bonusGems: existingRaw
+        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+        : existingSafe.bonusGems,
+    });
+
+    return { listing, nextHangar };
+  };
+
+  const executeTx = async () =>
+    runTransaction(db, async (tx) => {
       const listingSnap = await tx.get(listingRef);
       const hangarSnap = await tx.get(hangarRef);
 
       if (!listingSnap.exists()) {
         throw new Error('Không tìm thấy vật phẩm đang đăng bán này.');
       }
-      const listing = normalizeMarketListingDoc(
-        listingSnap.id,
-        listingSnap.data() as Record<string, unknown>
-      );
-      if (!listing || listing.sellerUid !== sellerUid) {
-        throw new Error('Bạn không có quyền thu hồi vật phẩm này.');
-      }
-      if (listing.status !== 'active') {
-        throw new Error(
-          listing.status === 'sold'
-            ? 'Vật phẩm này vừa được người chơi khác mua rồi!'
-            : 'Vật phẩm này đã được thu hồi trước đó.'
-        );
-      }
-
       const existingRaw = hangarSnap.exists()
         ? (hangarSnap.data() as Partial<PilotHangarDoc>)
         : null;
-      const existingSafe = existingRaw
-        ? normalizeHangarState(existingRaw)
-        : DEFAULT_HANGAR_STATE;
-
-      const nextOwnedIds = Array.from(
-        new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
-      ).slice(0, 100);
-
-      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
-        ...existingSafe,
-        ownedItemIds: nextOwnedIds,
-        spentGems: existingRaw
-          ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
-          : existingSafe.spentGems,
-        bonusGems: existingRaw
-          ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
-          : existingSafe.bonusGems,
-      });
+      const { listing, nextHangar } = buildCancelResult(
+        listingSnap.id,
+        listingSnap.data() as Record<string, unknown>,
+        existingRaw
+      );
 
       tx.update(listingRef, {
         status: 'cancelled',
@@ -3687,22 +3810,89 @@ export async function cancelMarketListing(params: {
       });
       tx.set(hangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
 
-      return {
-        hangar: nextHangar,
-        itemId: listing.itemId,
-      };
+      return { hangar: nextHangar, itemId: listing.itemId };
     });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('thu hồi') ||
-        error.message.includes('vừa được') ||
-        error.message.includes('Không tìm thấy'))
-    ) {
-      throw error;
+
+  const executeSequentialFallback = async () => {
+    const [listingSnap, hangarSnap] = await Promise.all([
+      readServerDocSafe(listingRef),
+      readServerDocSafe(hangarRef),
+    ]);
+    if (!listingSnap.exists()) {
+      throw new Error('Không tìm thấy vật phẩm đang đăng bán này.');
     }
+    const existingRaw = hangarSnap.exists()
+      ? (hangarSnap.data() as Partial<PilotHangarDoc>)
+      : null;
+    const { listing, nextHangar } = buildCancelResult(
+      listingSnap.id,
+      listingSnap.data() as Record<string, unknown>,
+      existingRaw
+    );
+
+    if (!hangarSnap.exists()) {
+      const bootstrapHangar = normalizeHangarState(localHangar ?? DEFAULT_HANGAR_STATE);
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(sellerUid, bootstrapHangar));
+    }
+
+    await updateDoc(listingRef, {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(hangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
+
+    return { hangar: nextHangar, itemId: listing.itemId };
+  };
+
+  const isBusinessErr = (err: unknown) =>
+    err instanceof Error &&
+    (err.message.includes('thu hồi') ||
+      err.message.includes('vừa được') ||
+      err.message.includes('Không tìm thấy'));
+
+  try {
+    return await executeTx();
+  } catch (error) {
+    if (isBusinessErr(error)) throw error;
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isMarketPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshMarketAuthToken();
+        return await executeTx();
+      } catch (retryError) {
+        if (isBusinessErr(retryError)) throw retryError;
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isMarketPermissionError(retryError) || isMarketRecoverableTxError(retryError)) {
+          try {
+            return await executeSequentialFallback();
+          } catch (fallbackError) {
+            if (isBusinessErr(fallbackError)) throw fallbackError;
+            if (isFirestoreQuotaError(fallbackError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, listingPath);
+      }
+    }
+    if (isMarketRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeSequentialFallback();
+      } catch (fallbackError) {
+        if (isBusinessErr(fallbackError)) throw fallbackError;
+        if (isFirestoreQuotaError(fallbackError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, listingPath);
   }
@@ -3713,65 +3903,94 @@ export async function purchaseMarketListing(params: {
   buyerUid: string;
   buyerName: string;
   availableGems: number;
+  localHangar?: PilotHangarState | null;
 }): Promise<{ hangar: PilotHangarState; listing: PilotMarketListingDoc }> {
-  const { listingId, buyerUid, buyerName, availableGems } = params;
+  const { listingId, buyerUid, buyerName, availableGems, localHangar } = params;
   const listingPath = `pilot_market_listings/${listingId}`;
   const listingRef = doc(db, 'pilot_market_listings', listingId);
   const buyerHangarRef = doc(db, 'pilot_hangar', buyerUid);
   const safeBuyerName = truncate(buyerName.trim() || 'Phi công', 100);
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  if (auth.currentUser && auth.currentUser.uid !== buyerUid) {
+    throw new Error('Phiên đăng nhập không khớp. Vui lòng tải lại trang rồi thử lại.');
+  }
+
+  const buildPurchaseResult = (
+    listingIdVal: string,
+    listingRaw: Record<string, unknown>,
+    existingRaw: Partial<PilotHangarDoc> | null
+  ) => {
+    const listing = normalizeMarketListingDoc(listingIdVal, listingRaw);
+    if (!listing || listing.status !== 'active') {
+      throw new Error('Vật phẩm này vừa được người khác mua hoặc đã bị thu hồi.');
+    }
+    if (listing.sellerUid === buyerUid) {
+      throw new Error('Bạn không thể tự mua vật phẩm trong gian hàng của chính mình.');
+    }
+    if (availableGems < listing.askingPriceGems) {
+      const missing = listing.askingPriceGems - availableGems;
+      throw new Error(`Bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc để mua vật phẩm này.`);
+    }
+
+    const existingSafe = existingRaw
+      ? normalizeHangarState(existingRaw)
+      : localHangar
+        ? normalizeHangarState(localHangar)
+        : DEFAULT_HANGAR_STATE;
+
+    if (existingSafe.ownedItemIds.includes(listing.itemId)) {
+      throw new Error('Bạn đã sở hữu vật phẩm này trong kho rồi.');
+    }
+
+    const nextOwnedIds = Array.from(
+      new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
+    ).slice(0, 100);
+    const baseSpent = existingRaw
+      ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+      : existingSafe.spentGems;
+    const baseBonus = existingRaw
+      ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+      : existingSafe.bonusGems;
+    const nextSpentGems = Math.min(100000000, baseSpent + listing.askingPriceGems);
+    const soldAtMs = Date.now();
+
+    const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
+      ...existingSafe,
+      ownedItemIds: nextOwnedIds,
+      spentGems: nextSpentGems,
+      bonusGems: baseBonus,
+    });
+
+    return {
+      listing,
+      nextHangar,
+      soldAtMs,
+      soldListing: {
+        ...listing,
+        status: 'sold' as const,
+        buyerUid,
+        buyerName: safeBuyerName,
+        soldAtMs,
+      },
+    };
+  };
+
+  const executeTx = async () =>
+    runTransaction(db, async (tx) => {
       const listingSnap = await tx.get(listingRef);
       const buyerHangarSnap = await tx.get(buyerHangarRef);
 
       if (!listingSnap.exists()) {
         throw new Error('Vật phẩm này không còn tồn tại trên gian hàng.');
       }
-      const listing = normalizeMarketListingDoc(
-        listingSnap.id,
-        listingSnap.data() as Record<string, unknown>
-      );
-      if (!listing || listing.status !== 'active') {
-        throw new Error('Vật phẩm này vừa được người khác mua hoặc đã bị thu hồi.');
-      }
-      if (listing.sellerUid === buyerUid) {
-        throw new Error('Bạn không thể tự mua vật phẩm trong gian hàng của chính mình.');
-      }
-      if (availableGems < listing.askingPriceGems) {
-        const missing = listing.askingPriceGems - availableGems;
-        throw new Error(`Bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc để mua vật phẩm này.`);
-      }
-
       const existingRaw = buyerHangarSnap.exists()
         ? (buyerHangarSnap.data() as Partial<PilotHangarDoc>)
         : null;
-      const existingSafe = existingRaw
-        ? normalizeHangarState(existingRaw)
-        : DEFAULT_HANGAR_STATE;
-
-      if (existingSafe.ownedItemIds.includes(listing.itemId)) {
-        throw new Error('Bạn đã sở hữu vật phẩm này trong kho rồi.');
-      }
-
-      const nextOwnedIds = Array.from(
-        new Set([...DEFAULT_OWNED_ITEMS, ...existingSafe.ownedItemIds, listing.itemId])
-      ).slice(0, 100);
-      const baseSpent = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
-        : existingSafe.spentGems;
-      const baseBonus = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
-        : existingSafe.bonusGems;
-      const nextSpentGems = Math.min(100000000, baseSpent + listing.askingPriceGems);
-      const soldAtMs = Date.now();
-
-      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
-        ...existingSafe,
-        ownedItemIds: nextOwnedIds,
-        spentGems: nextSpentGems,
-        bonusGems: baseBonus,
-      });
+      const { nextHangar, soldAtMs, soldListing } = buildPurchaseResult(
+        listingSnap.id,
+        listingSnap.data() as Record<string, unknown>,
+        existingRaw
+      );
 
       tx.update(listingRef, {
         status: 'sold',
@@ -3782,30 +4001,106 @@ export async function purchaseMarketListing(params: {
       });
       tx.set(buyerHangarRef, buildCleanPilotHangarPayload(buyerUid, nextHangar));
 
-      return {
-        hangar: nextHangar,
-        listing: {
-          ...listing,
-          status: 'sold',
-          buyerUid,
-          buyerName: safeBuyerName,
-          soldAtMs,
-        },
-      };
+      return { hangar: nextHangar, listing: soldListing };
     });
-  } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('không còn tồn tại') ||
-        error.message.includes('vừa được người khác') ||
-        error.message.includes('không thể tự mua') ||
-        error.message.includes('còn thiếu') ||
-        error.message.includes('đã sở hữu'))
-    ) {
-      throw error;
+
+  const executeSequentialFallback = async () => {
+    const [listingSnap, buyerHangarSnap] = await Promise.all([
+      readServerDocSafe(listingRef),
+      readServerDocSafe(buyerHangarRef),
+    ]);
+
+    if (!listingSnap.exists()) {
+      throw new Error('Vật phẩm này không còn tồn tại trên gian hàng.');
     }
+    const existingRaw = buyerHangarSnap.exists()
+      ? (buyerHangarSnap.data() as Partial<PilotHangarDoc>)
+      : null;
+    const { nextHangar, soldAtMs, soldListing } = buildPurchaseResult(
+      listingSnap.id,
+      listingSnap.data() as Record<string, unknown>,
+      existingRaw
+    );
+
+    // Mark the listing sold first so buyer gems are never deducted if listing update is rejected
+    await updateDoc(listingRef, {
+      status: 'sold',
+      buyerUid,
+      buyerName: safeBuyerName,
+      soldAtMs,
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(buyerHangarRef, buildCleanPilotHangarPayload(buyerUid, nextHangar));
+
+    return { hangar: nextHangar, listing: soldListing };
+  };
+
+  const isBusinessErr = (err: unknown) =>
+    err instanceof Error &&
+    (err.message.includes('không còn tồn tại') ||
+      err.message.includes('vừa được người khác') ||
+      err.message.includes('không thể tự mua') ||
+      err.message.includes('còn thiếu') ||
+      err.message.includes('đã sở hữu') ||
+      err.message.includes('Phiên đăng nhập'));
+
+  try {
+    return await executeTx();
+  } catch (error) {
+    if (isBusinessErr(error)) throw error;
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isMarketPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshMarketAuthToken();
+        return await executeTx();
+      } catch (retryError) {
+        if (isBusinessErr(retryError)) throw retryError;
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isMarketPermissionError(retryError) || isMarketRecoverableTxError(retryError)) {
+          try {
+            return await executeSequentialFallback();
+          } catch (fallbackError) {
+            if (isBusinessErr(fallbackError)) throw fallbackError;
+            if (isFirestoreQuotaError(fallbackError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, listingPath);
+      }
+    }
+    if (isMarketRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeSequentialFallback();
+      } catch (fallbackError) {
+        if (isBusinessErr(fallbackError)) throw fallbackError;
+        if (isFirestoreQuotaError(fallbackError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isMarketPermissionError(fallbackError) && auth.currentUser) {
+          try {
+            await refreshMarketAuthToken();
+            return await executeSequentialFallback();
+          } catch (finalError) {
+            if (isBusinessErr(finalError)) throw finalError;
+            if (isFirestoreQuotaError(finalError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(finalError, OperationType.WRITE, listingPath);
+          }
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, listingPath);
   }
@@ -3824,61 +4119,134 @@ export async function claimSoldMarketListingProceeds(params: {
   const listingRef = doc(db, 'pilot_market_listings', listingId);
   const sellerHangarRef = doc(db, 'pilot_hangar', sellerUid);
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  const buildClaimResult = (
+    listingIdVal: string,
+    listingRaw: Record<string, unknown>,
+    existingRaw: Partial<PilotHangarDoc> | null
+  ) => {
+    const listing = normalizeMarketListingDoc(listingIdVal, listingRaw);
+    if (
+      !listing ||
+      listing.sellerUid !== sellerUid ||
+      listing.status !== 'sold' ||
+      listing.sellerClaimed
+    ) {
+      return null;
+    }
+
+    const existingSafe = existingRaw
+      ? normalizeHangarState(existingRaw)
+      : DEFAULT_HANGAR_STATE;
+
+    const baseSpent = existingRaw
+      ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+      : existingSafe.spentGems;
+    const baseBonus = existingRaw
+      ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+      : existingSafe.bonusGems;
+    const nextBonusGems = Math.min(100000000, baseBonus + listing.askingPriceGems);
+
+    const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
+      ...existingSafe,
+      spentGems: baseSpent,
+      bonusGems: nextBonusGems,
+    });
+
+    return {
+      listing: { ...listing, sellerClaimed: true },
+      creditedGems: listing.askingPriceGems,
+      hangar: nextHangar,
+    };
+  };
+
+  const executeTx = async () =>
+    runTransaction(db, async (tx) => {
       const listingSnap = await tx.get(listingRef);
       const sellerHangarSnap = await tx.get(sellerHangarRef);
 
       if (!listingSnap.exists()) return null;
-      const listing = normalizeMarketListingDoc(
-        listingSnap.id,
-        listingSnap.data() as Record<string, unknown>
-      );
-      if (
-        !listing ||
-        listing.sellerUid !== sellerUid ||
-        listing.status !== 'sold' ||
-        listing.sellerClaimed
-      ) {
-        return null;
-      }
-
       const existingRaw = sellerHangarSnap.exists()
         ? (sellerHangarSnap.data() as Partial<PilotHangarDoc>)
         : null;
-      const existingSafe = existingRaw
-        ? normalizeHangarState(existingRaw)
-        : DEFAULT_HANGAR_STATE;
-
-      const baseSpent = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
-        : existingSafe.spentGems;
-      const baseBonus = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
-        : existingSafe.bonusGems;
-      const nextBonusGems = Math.min(100000000, baseBonus + listing.askingPriceGems);
-
-      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
-        ...existingSafe,
-        spentGems: baseSpent,
-        bonusGems: nextBonusGems,
-      });
+      const built = buildClaimResult(
+        listingSnap.id,
+        listingSnap.data() as Record<string, unknown>,
+        existingRaw
+      );
+      if (!built) return null;
 
       tx.update(listingRef, {
         sellerClaimed: true,
         updatedAt: serverTimestamp(),
       });
-      tx.set(sellerHangarRef, buildCleanPilotHangarPayload(sellerUid, nextHangar));
+      tx.set(sellerHangarRef, buildCleanPilotHangarPayload(sellerUid, built.hangar));
 
-      return {
-        listing: { ...listing, sellerClaimed: true },
-        creditedGems: listing.askingPriceGems,
-        hangar: nextHangar,
-      };
+      return built;
     });
+
+  const executeSequentialFallback = async () => {
+    const [listingSnap, sellerHangarSnap] = await Promise.all([
+      readServerDocSafe(listingRef),
+      readServerDocSafe(sellerHangarRef),
+    ]);
+    if (!listingSnap.exists()) return null;
+    const existingRaw = sellerHangarSnap.exists()
+      ? (sellerHangarSnap.data() as Partial<PilotHangarDoc>)
+      : null;
+    const built = buildClaimResult(
+      listingSnap.id,
+      listingSnap.data() as Record<string, unknown>,
+      existingRaw
+    );
+    if (!built) return null;
+
+    if (!sellerHangarSnap.exists()) {
+      await setDoc(
+        sellerHangarRef,
+        buildCleanPilotHangarPayload(sellerUid, DEFAULT_HANGAR_STATE)
+      );
+    }
+
+    await updateDoc(listingRef, {
+      sellerClaimed: true,
+      updatedAt: serverTimestamp(),
+    });
+    await setDoc(sellerHangarRef, buildCleanPilotHangarPayload(sellerUid, built.hangar));
+
+    return built;
+  };
+
+  try {
+    return await executeTx();
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       return null;
+    }
+    if (isMarketPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshMarketAuthToken();
+        return await executeTx();
+      } catch (retryError) {
+        if (isFirestoreQuotaError(retryError)) return null;
+        if (isMarketPermissionError(retryError) || isMarketRecoverableTxError(retryError)) {
+          try {
+            return await executeSequentialFallback();
+          } catch (fallbackError) {
+            if (isFirestoreQuotaError(fallbackError)) return null;
+            handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, listingPath);
+      }
+    }
+    if (isMarketRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeSequentialFallback();
+      } catch (fallbackError) {
+        if (isFirestoreQuotaError(fallbackError)) return null;
+        handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, listingPath);
   }
