@@ -3201,7 +3201,7 @@ export async function savePilotHangarState(
         if (isFirestoreQuotaError(retryError)) {
           return safe;
         }
-        if (isRecoverableTxError(retryError)) {
+        if (isPermissionError(retryError) || isRecoverableTxError(retryError)) {
           try {
             return await executeDirectServerWriteFallback();
           } catch (fallbackError) {

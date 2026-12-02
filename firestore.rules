@@ -527,6 +527,53 @@ service cloud.firestore {
         && data.equipped.gender in ['male', 'female'];
     }
 
+    function isValidPilotHangarGenderConsistency(data) {
+      return (!('pilotGender' in data) && !('gender' in data.equipped))
+        || (
+          hasValidPilotGenderField(data)
+          && hasValidEquippedGender(data)
+          && data.equipped.gender == data.pilotGender
+        );
+    }
+
+    function existingPilotGenderOrEmpty(prev) {
+      return hasValidPilotGenderField(prev)
+        ? prev.pilotGender
+        : (hasValidEquippedGender(prev) ? prev.equipped.gender : '');
+    }
+
+    function existingSafeNumber(prev, fieldName) {
+      return (fieldName in prev && prev[fieldName] is number) ? prev[fieldName] : 0;
+    }
+
+    function isValidPilotGenderTransition(prev, next) {
+      return existingPilotGenderOrEmpty(prev) == ''
+        || (
+          hasValidPilotGenderField(next)
+          && hasValidEquippedGender(next)
+          && next.equipped.gender == next.pilotGender
+          && (
+            next.pilotGender == existingPilotGenderOrEmpty(prev)
+            || next.spentGems >= existingSafeNumber(prev, 'spentGems') + 10000
+          )
+        );
+    }
+
+    function isValidPilotLuckyWheelTransition(prev, next) {
+      return !('luckyWheel' in prev)
+        || (prev.luckyWheel is map ? (
+          'luckyWheel' in next
+          && (
+            existingSafeNumber(prev.luckyWheel, 'totalSpins') > 100000
+            || next.luckyWheel.totalSpins >= existingSafeNumber(prev.luckyWheel, 'totalSpins')
+          )
+          && (
+            existingSafeNumber(prev.luckyWheel, 'totalGemsWon') > 10000000
+            || next.luckyWheel.totalGemsWon >= existingSafeNumber(prev.luckyWheel, 'totalGemsWon')
+          )
+        ) : true);
+    }
+
     function isValidPilotHangar(data) {
       return data.keys().hasOnly([
           'uid', 'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
@@ -1371,10 +1418,7 @@ service cloud.firestore {
         && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && (
-          (!('pilotGender' in incoming()) && !('gender' in incoming().equipped))
-          || (hasValidPilotGenderField(incoming()) && hasValidEquippedGender(incoming()) && incoming().equipped.gender == incoming().pilotGender)
-        )
+        && isValidPilotHangarGenderConsistency(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
         && isValidId(userId)
@@ -1382,42 +1426,22 @@ service cloud.firestore {
         && incoming().uid == userId
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
-          || (
+          (
             isOwner(userId)
             && !isRevokedUser()
-            && (!('spentGems' in existing()) || !(existing().spentGems is number) || existing().spentGems > 100000000 || incoming().spentGems >= existing().spentGems)
-            && (!('bonusGems' in existing()) || !(existing().bonusGems is number) || existing().bonusGems > 100000000 || incoming().bonusGems >= existing().bonusGems)
             && (
-              (!('pilotGender' in incoming()) && !('gender' in incoming().equipped))
-              || (hasValidPilotGenderField(incoming()) && hasValidEquippedGender(incoming()) && incoming().equipped.gender == incoming().pilotGender)
+              existingSafeNumber(existing(), 'spentGems') > 100000000
+              || incoming().spentGems >= existingSafeNumber(existing(), 'spentGems')
             )
             && (
-              (!hasValidPilotGenderField(existing()) && !hasValidEquippedGender(existing()))
-              || (
-                hasValidPilotGenderField(incoming())
-                && hasValidEquippedGender(incoming())
-                && (
-                  (hasValidPilotGenderField(existing()) && incoming().pilotGender == existing().pilotGender)
-                  || (!hasValidPilotGenderField(existing()) && hasValidEquippedGender(existing()) && incoming().equipped.gender == existing().equipped.gender)
-                  || (
-                    'spentGems' in existing()
-                    && existing().spentGems is number
-                    && incoming().spentGems >= existing().spentGems + 10000
-                  )
-                  || (
-                    (!('spentGems' in existing()) || !(existing().spentGems is number))
-                    && incoming().spentGems >= 10000
-                  )
-                )
-              )
+              existingSafeNumber(existing(), 'bonusGems') > 100000000
+              || incoming().bonusGems >= existingSafeNumber(existing(), 'bonusGems')
             )
-            && (!('luckyWheel' in existing()) || !(existing().luckyWheel is map) || (
-              'luckyWheel' in incoming()
-              && (!('totalSpins' in existing().luckyWheel) || !(existing().luckyWheel.totalSpins is number) || existing().luckyWheel.totalSpins > 100000 || incoming().luckyWheel.totalSpins >= existing().luckyWheel.totalSpins)
-              && (!('totalGemsWon' in existing().luckyWheel) || !(existing().luckyWheel.totalGemsWon is number) || existing().luckyWheel.totalGemsWon > 10000000 || incoming().luckyWheel.totalGemsWon >= existing().luckyWheel.totalGemsWon)
-            ))
+            && isValidPilotHangarGenderConsistency(incoming())
+            && isValidPilotGenderTransition(existing(), incoming())
+            && isValidPilotLuckyWheelTransition(existing(), incoming())
           )
+          || isAdmin()
         );
       allow delete: if isValidId(userId) && isAdmin();
     }
