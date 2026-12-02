@@ -1,10 +1,13 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocFromServer,
   onSnapshot,
   query,
   runTransaction,
   serverTimestamp,
+  setDoc,
   updateDoc,
   where,
   type Unsubscribe,
@@ -15,6 +18,7 @@ import {
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
 import {
+  auth,
   db,
   handleFirestoreError,
   isFirestoreQuotaError,
@@ -267,6 +271,80 @@ export function subscribeActiveMarriages(
 
 // --- Transactional Mutations ---
 
+function isPermissionError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+}
+
+function isRecoverableTxError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return (
+    code === 'aborted' ||
+    code === 'failed-precondition' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'internal' ||
+    code === 'unknown'
+  );
+}
+
+async function refreshAuthTokenIfPossible(): Promise<void> {
+  if (!auth.currentUser) return;
+  await auth.currentUser.reload().catch(() => undefined);
+  await auth.currentUser.getIdToken(true).catch(() => undefined);
+}
+
+function buildHangarUpdateFromExisting(params: {
+  existingRaw: Partial<PilotHangarDoc> | null;
+  localHangar?: PilotHangarState | null;
+  fallbackGender: PilotGender;
+  feeGems: number;
+}): PilotHangarState {
+  const { existingRaw, localHangar, fallbackGender, feeGems } = params;
+  const existingSafe = existingRaw
+    ? normalizeHangarState(existingRaw)
+    : localHangar
+      ? normalizeHangarState(localHangar)
+      : DEFAULT_HANGAR_STATE;
+
+  const baseSpent = existingRaw
+    ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
+    : existingSafe.spentGems;
+  const baseBonus = existingRaw
+    ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
+    : existingSafe.bonusGems;
+  const nextSpentGems = Math.min(100000000, baseSpent + Math.max(0, feeGems));
+
+  const resolvedGender = existingSafe.pilotGender ?? fallbackGender;
+  return preserveExistingHangarMonotonicFields(existingRaw, {
+    ...existingSafe,
+    pilotGender: resolvedGender,
+    equipped: {
+      ...existingSafe.equipped,
+      gender: resolvedGender,
+    },
+    spentGems: nextSpentGems,
+    bonusGems: baseBonus,
+  });
+}
+
+async function readServerHangarDoc(
+  hangarRef: ReturnType<typeof doc>
+): Promise<{ exists: boolean; raw: Partial<PilotHangarDoc> | null }> {
+  try {
+    const serverSnap = await getDocFromServer(hangarRef);
+    return serverSnap.exists()
+      ? { exists: true, raw: serverSnap.data() as Partial<PilotHangarDoc> }
+      : { exists: false, raw: null };
+  } catch {
+    const cachedSnap = await getDoc(hangarRef);
+    return cachedSnap.exists()
+      ? { exists: true, raw: cachedSnap.data() as Partial<PilotHangarDoc> }
+      : { exists: false, raw: null };
+  }
+}
+
 export async function sendMarriageProposal(params: {
   proposerUid: string;
   proposerName: string;
@@ -276,6 +354,7 @@ export async function sendMarriageProposal(params: {
   recipientGender: PilotGender;
   availableGems: number;
   message?: string;
+  localHangar?: PilotHangarState | null;
 }): Promise<{ proposal: PilotProposalDoc; hangar: PilotHangarState }> {
   const {
     proposerUid,
@@ -285,6 +364,7 @@ export async function sendMarriageProposal(params: {
     recipientName,
     recipientGender,
     availableGems,
+    localHangar,
   } = params;
 
   if (proposerUid === recipientUid) {
@@ -298,6 +378,9 @@ export async function sendMarriageProposal(params: {
     throw new Error(
       `Bạn cần có ít nhất ${PROPOSAL_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc để cầu hôn (còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc).`
     );
+  }
+  if (auth.currentUser && auth.currentUser.uid !== proposerUid) {
+    throw new Error('Phiên đăng nhập không khớp. Vui lòng tải lại trang rồi thử lại.');
   }
 
   const nowMs = Date.now();
@@ -318,56 +401,42 @@ export async function sendMarriageProposal(params: {
   const brideUid = proposerGender === 'female' ? proposerUid : recipientUid;
   const brideName = proposerGender === 'female' ? safeProposerName : safeRecipientName;
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  const proposalDoc: PilotProposalDoc = {
+    proposalId,
+    proposerUid,
+    proposerName: safeProposerName,
+    proposerGender,
+    recipientUid,
+    recipientName: safeRecipientName,
+    recipientGender,
+    groomUid,
+    groomName,
+    brideUid,
+    brideName,
+    participantUids: [proposerUid, recipientUid],
+    feeGems: PROPOSAL_FEE_GEMS,
+    message: safeMessage,
+    status: 'pending',
+    marriageId: '',
+    createdAtMs: nowMs,
+    respondedAtMs: 0,
+  };
+
+  const executeProposalTransaction = async (): Promise<{
+    proposal: PilotProposalDoc;
+    hangar: PilotHangarState;
+  }> => {
+    return runTransaction(db, async (tx) => {
       const hangarSnap = await tx.get(hangarRef);
       const existingRaw = hangarSnap.exists()
         ? (hangarSnap.data() as Partial<PilotHangarDoc>)
         : null;
-      const existingSafe = existingRaw
-        ? normalizeHangarState(existingRaw)
-        : DEFAULT_HANGAR_STATE;
-
-      const baseSpent = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
-        : existingSafe.spentGems;
-      const baseBonus = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
-        : existingSafe.bonusGems;
-      const nextSpentGems = Math.min(100000000, baseSpent + PROPOSAL_FEE_GEMS);
-
-      const resolvedGender = existingSafe.pilotGender ?? proposerGender;
-      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
-        ...existingSafe,
-        pilotGender: resolvedGender,
-        equipped: {
-          ...existingSafe.equipped,
-          gender: resolvedGender,
-        },
-        spentGems: nextSpentGems,
-        bonusGems: baseBonus,
-      });
-
-      const proposalDoc: PilotProposalDoc = {
-        proposalId,
-        proposerUid,
-        proposerName: safeProposerName,
-        proposerGender,
-        recipientUid,
-        recipientName: safeRecipientName,
-        recipientGender,
-        groomUid,
-        groomName,
-        brideUid,
-        brideName,
-        participantUids: [proposerUid, recipientUid],
+      const nextHangar = buildHangarUpdateFromExisting({
+        existingRaw,
+        localHangar,
+        fallbackGender: proposerGender,
         feeGems: PROPOSAL_FEE_GEMS,
-        message: safeMessage,
-        status: 'pending',
-        marriageId: '',
-        createdAtMs: nowMs,
-        respondedAtMs: 0,
-      };
+      });
 
       tx.set(hangarRef, buildCleanPilotHangarPayload(proposerUid, nextHangar));
       tx.set(proposalRef, {
@@ -378,15 +447,110 @@ export async function sendMarriageProposal(params: {
 
       return { proposal: proposalDoc, hangar: nextHangar };
     });
+  };
+
+  const executeSequentialServerFallback = async (): Promise<{
+    proposal: PilotProposalDoc;
+    hangar: PilotHangarState;
+  }> => {
+    const serverHangar = await readServerHangarDoc(hangarRef);
+
+    // Ensure pilot_hangar/{proposerUid} exists before creating the proposal (without charging gems yet)
+    if (!serverHangar.exists) {
+      const bootstrapHangar = buildHangarUpdateFromExisting({
+        existingRaw: null,
+        localHangar,
+        fallbackGender: proposerGender,
+        feeGems: 0,
+      });
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(proposerUid, bootstrapHangar));
+    }
+
+    // Create the proposal first so gems are never deducted if the proposal write is rejected
+    await setDoc(proposalRef, {
+      ...proposalDoc,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+
+    // Deduct proposal fee on the authoritative hangar state
+    const latestHangar = await readServerHangarDoc(hangarRef);
+    const nextHangar = buildHangarUpdateFromExisting({
+      existingRaw: latestHangar.raw ?? serverHangar.raw,
+      localHangar,
+      fallbackGender: proposerGender,
+      feeGems: PROPOSAL_FEE_GEMS,
+    });
+    await setDoc(hangarRef, buildCleanPilotHangarPayload(proposerUid, nextHangar));
+
+    return { proposal: proposalDoc, hangar: nextHangar };
+  };
+
+  const isBusinessError = (err: unknown): boolean =>
+    err instanceof Error &&
+    (err.message.includes('cầu hôn') ||
+      err.message.includes('giới tính') ||
+      err.message.includes('Phiên đăng nhập'));
+
+  try {
+    return await executeProposalTransaction();
   } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('cầu hôn') || error.message.includes('giới tính'))
-    ) {
+    if (isBusinessError(error)) {
       throw error;
     }
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshAuthTokenIfPossible();
+        return await executeProposalTransaction();
+      } catch (retryError) {
+        if (isBusinessError(retryError)) throw retryError;
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isPermissionError(retryError) || isRecoverableTxError(retryError)) {
+          try {
+            return await executeSequentialServerFallback();
+          } catch (fallbackError) {
+            if (isBusinessError(fallbackError)) throw fallbackError;
+            if (isFirestoreQuotaError(fallbackError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, proposalPath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, proposalPath);
+      }
+    }
+    if (isRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeSequentialServerFallback();
+      } catch (fallbackError) {
+        if (isBusinessError(fallbackError)) throw fallbackError;
+        if (isFirestoreQuotaError(fallbackError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isPermissionError(fallbackError) && auth.currentUser) {
+          try {
+            await refreshAuthTokenIfPossible();
+            return await executeSequentialServerFallback();
+          } catch (finalError) {
+            if (isBusinessError(finalError)) throw finalError;
+            if (isFirestoreQuotaError(finalError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(finalError, OperationType.WRITE, proposalPath);
+          }
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, proposalPath);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, proposalPath);
   }
@@ -397,15 +561,30 @@ export async function respondToMarriageProposal(params: {
   action: 'accepted' | 'declined' | 'cancelled';
 }): Promise<void> {
   const path = `pilot_proposals/${params.proposalId}`;
-  try {
-    await updateDoc(doc(db, 'pilot_proposals', params.proposalId), {
+  const runUpdate = () =>
+    updateDoc(doc(db, 'pilot_proposals', params.proposalId), {
       status: params.action,
       respondedAtMs: Date.now(),
       updatedAt: serverTimestamp(),
     });
+
+  try {
+    await runUpdate();
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshAuthTokenIfPossible();
+        await runUpdate();
+        return;
+      } catch (retryError) {
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        handleFirestoreError(retryError, OperationType.UPDATE, path);
+      }
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -415,8 +594,9 @@ export async function organizeWeddingCeremony(params: {
   proposal: PilotProposalDoc;
   groomUid: string;
   availableGems: number;
+  localHangar?: PilotHangarState | null;
 }): Promise<{ marriage: PilotMarriageDoc; hangar: PilotHangarState }> {
-  const { proposal, groomUid, availableGems } = params;
+  const { proposal, groomUid, availableGems, localHangar } = params;
 
   if (proposal.status !== 'accepted') {
     throw new Error('Lời cầu hôn cần được đối phương đồng ý trước khi tổ chức đám cưới.');
@@ -441,8 +621,11 @@ export async function organizeWeddingCeremony(params: {
   const proposalRef = doc(db, 'pilot_proposals', proposal.proposalId);
   const hangarRef = doc(db, 'pilot_hangar', groomUid);
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  const executeWeddingTransaction = async (): Promise<{
+    marriage: PilotMarriageDoc;
+    hangar: PilotHangarState;
+  }> => {
+    return runTransaction(db, async (tx) => {
       const [proposalSnap, hangarSnap] = await Promise.all([
         tx.get(proposalRef),
         tx.get(hangarRef),
@@ -469,28 +652,11 @@ export async function organizeWeddingCeremony(params: {
       const existingRaw = hangarSnap.exists()
         ? (hangarSnap.data() as Partial<PilotHangarDoc>)
         : null;
-      const existingSafe = existingRaw
-        ? normalizeHangarState(existingRaw)
-        : DEFAULT_HANGAR_STATE;
-
-      const baseSpent = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.spentGems, 100000000)
-        : existingSafe.spentGems;
-      const baseBonus = existingRaw
-        ? safeExistingMonotonicInt(existingRaw.bonusGems, 100000000)
-        : existingSafe.bonusGems;
-      const nextSpentGems = Math.min(100000000, baseSpent + WEDDING_COST_GEMS);
-
-      const resolvedGender = existingSafe.pilotGender ?? 'male';
-      const nextHangar = preserveExistingHangarMonotonicFields(existingRaw, {
-        ...existingSafe,
-        pilotGender: resolvedGender,
-        equipped: {
-          ...existingSafe.equipped,
-          gender: resolvedGender,
-        },
-        spentGems: nextSpentGems,
-        bonusGems: baseBonus,
+      const nextHangar = buildHangarUpdateFromExisting({
+        existingRaw,
+        localHangar,
+        fallbackGender: 'male',
+        feeGems: WEDDING_COST_GEMS,
       });
 
       const marriageDoc: PilotMarriageDoc = {
@@ -520,17 +686,129 @@ export async function organizeWeddingCeremony(params: {
 
       return { marriage: marriageDoc, hangar: nextHangar };
     });
+  };
+
+  const executeWeddingSequentialFallback = async (): Promise<{
+    marriage: PilotMarriageDoc;
+    hangar: PilotHangarState;
+  }> => {
+    const proposalSnap = await getDocFromServer(proposalRef).catch(() => getDoc(proposalRef));
+    if (!proposalSnap.exists()) {
+      throw new Error('Không tìm thấy thông tin đính hôn.');
+    }
+    const liveProposal = normalizeProposalDoc(
+      proposalSnap.id,
+      proposalSnap.data() as Record<string, unknown>
+    );
+    if (!liveProposal || liveProposal.status !== 'accepted') {
+      throw new Error(
+        liveProposal?.status === 'married'
+          ? 'Hai bạn đã tổ chức đám cưới trước đó rồi!'
+          : 'Lời cầu hôn hiện không ở trạng thái đã đồng ý.'
+      );
+    }
+    if (liveProposal.groomUid !== groomUid) {
+      throw new Error('Chỉ nhân vật Phi Công Nam mới có thể tổ chức đám cưới.');
+    }
+
+    const serverHangar = await readServerHangarDoc(hangarRef);
+    if (!serverHangar.exists) {
+      const bootstrapHangar = buildHangarUpdateFromExisting({
+        existingRaw: null,
+        localHangar,
+        fallbackGender: 'male',
+        feeGems: 0,
+      });
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(groomUid, bootstrapHangar));
+    }
+
+    const marriageDoc: PilotMarriageDoc = {
+      marriageId,
+      proposalId: liveProposal.proposalId,
+      groomUid: liveProposal.groomUid,
+      groomName: liveProposal.groomName,
+      brideUid: liveProposal.brideUid,
+      brideName: liveProposal.brideName,
+      coupleUids: [liveProposal.groomUid, liveProposal.brideUid],
+      weddingCostGems: WEDDING_COST_GEMS,
+      status: 'married',
+      marriedAtMs: nowMs,
+    };
+
+    await setDoc(marriageRef, {
+      ...marriageDoc,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await updateDoc(proposalRef, {
+      status: 'married',
+      marriageId,
+      updatedAt: serverTimestamp(),
+    });
+
+    const latestHangar = await readServerHangarDoc(hangarRef);
+    const nextHangar = buildHangarUpdateFromExisting({
+      existingRaw: latestHangar.raw ?? serverHangar.raw,
+      localHangar,
+      fallbackGender: 'male',
+      feeGems: WEDDING_COST_GEMS,
+    });
+    await setDoc(hangarRef, buildCleanPilotHangarPayload(groomUid, nextHangar));
+
+    return { marriage: marriageDoc, hangar: nextHangar };
+  };
+
+  const isWeddingBusinessError = (err: unknown): boolean =>
+    err instanceof Error &&
+    (err.message.includes('đám cưới') ||
+      err.message.includes('đính hôn') ||
+      err.message.includes('cầu hôn'));
+
+  try {
+    return await executeWeddingTransaction();
   } catch (error) {
-    if (
-      error instanceof Error &&
-      (error.message.includes('đám cưới') ||
-        error.message.includes('đính hôn') ||
-        error.message.includes('cầu hôn'))
-    ) {
+    if (isWeddingBusinessError(error)) {
       throw error;
     }
     if (isFirestoreQuotaError(error)) {
       throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshAuthTokenIfPossible();
+        return await executeWeddingTransaction();
+      } catch (retryError) {
+        if (isWeddingBusinessError(retryError)) throw retryError;
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isPermissionError(retryError) || isRecoverableTxError(retryError)) {
+          try {
+            return await executeWeddingSequentialFallback();
+          } catch (fallbackError) {
+            if (isWeddingBusinessError(fallbackError)) throw fallbackError;
+            if (isFirestoreQuotaError(fallbackError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, marriagePath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, marriagePath);
+      }
+    }
+    if (isRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeWeddingSequentialFallback();
+      } catch (fallbackError) {
+        if (isWeddingBusinessError(fallbackError)) throw fallbackError;
+        if (isFirestoreQuotaError(fallbackError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, marriagePath);
+      }
     }
     handleFirestoreError(error, OperationType.WRITE, marriagePath);
   }

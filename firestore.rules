@@ -543,7 +543,7 @@ service cloud.firestore {
     }
 
     function existingSafeNumber(prev, fieldName) {
-      return (fieldName in prev && prev[fieldName] is number) ? prev[fieldName] : 0;
+      return prev.get(fieldName, 0) is number ? prev.get(fieldName, 0) : 0;
     }
 
     function isValidPilotGenderTransition(prev, next) {
@@ -1839,7 +1839,7 @@ service cloud.firestore {
         && incoming().soldAtMs == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(listingId)
@@ -1870,7 +1870,7 @@ service cloud.firestore {
             && incoming().status == 'cancelled'
             && existing().sellerUid == request.auth.uid
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
-            && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
           // Action 3: Verified buyer purchases active listing atomically with own hangar update
           || (
@@ -1892,7 +1892,7 @@ service cloud.firestore {
             && existing().sellerClaimed == false
             && incoming().sellerClaimed == true
             && incoming().diff(existing()).affectedKeys().hasOnly(['sellerClaimed', 'updatedAt'])
-            && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
         );
       allow delete: if isValidId(listingId) && isAdmin();
@@ -1917,7 +1917,7 @@ service cloud.firestore {
         && incoming().respondedAtMs == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(proposalId)
@@ -1976,7 +1976,7 @@ service cloud.firestore {
             && isValidId(incoming().marriageId)
             && incoming().respondedAtMs == existing().respondedAtMs
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marriageId', 'updatedAt'])
-            && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
         );
       allow delete: if isValidId(proposalId) && isAdmin();
@@ -1995,7 +1995,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/pilot_proposals/$(incoming().proposalId))
-        && exists(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
+        && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
       allow update: if isAdmin()
         && isValidId(marriageId)
         && isValidPilotMarriage(incoming())

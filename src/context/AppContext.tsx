@@ -2494,7 +2494,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       recipientGender: PilotGender;
       message?: string;
     }): Promise<boolean> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) {
         addToast('info', 'Vui lòng đăng nhập để gửi lời cầu hôn.');
         return false;
@@ -2562,6 +2562,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           recipientGender: params.recipientGender,
           availableGems: gemBreakdown.availableGems,
           message: params.message,
+          localHangar: hangarStateRef.current,
         });
         setHangarState(res.hangar);
         hangarStateRef.current = res.hangar;
@@ -2577,10 +2578,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return true;
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : '';
+        const isPermDenied =
+          rawMsg.includes('Missing or insufficient permissions') ||
+          rawMsg.includes('permission-denied');
         const msg =
           rawMsg && !rawMsg.trim().startsWith('{')
             ? rawMsg
-            : 'Không thể gửi lời cầu hôn lúc này. Vui lòng thử lại.';
+            : isPermDenied
+              ? 'Không thể gửi lời cầu hôn do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+              : 'Không thể gửi lời cầu hôn lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return false;
       }
@@ -2659,7 +2665,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const organizeWedding = useCallback(
     async (proposal: PilotProposalDoc): Promise<PilotMarriageDoc | null> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) return null;
       if (!navigator.onLine) {
         addToast('info', 'Bạn cần kết nối mạng để tổ chức đám cưới.');
@@ -2687,6 +2693,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           proposal,
           groomUid: uid,
           availableGems: gemBreakdown.availableGems,
+          localHangar: hangarStateRef.current,
         });
         setHangarState(res.hangar);
         hangarStateRef.current = res.hangar;
@@ -2704,10 +2711,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return res.marriage;
       } catch (err) {
         const rawMsg = err instanceof Error ? err.message : '';
+        const isPermDenied =
+          rawMsg.includes('Missing or insufficient permissions') ||
+          rawMsg.includes('permission-denied');
         const msg =
           rawMsg && !rawMsg.trim().startsWith('{')
             ? rawMsg
-            : 'Không thể tổ chức đám cưới lúc này. Vui lòng thử lại.';
+            : isPermDenied
+              ? 'Không thể tổ chức đám cưới do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+              : 'Không thể tổ chức đám cưới lúc này. Vui lòng thử lại.';
         addToast('error', msg);
         return null;
       }
