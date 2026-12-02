@@ -607,7 +607,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'marriageId', 'proposalId', 'groomUid', 'groomName',
           'brideUid', 'brideName', 'coupleUids', 'weddingCostGems',
-          'status', 'marriedAtMs', 'createdAt', 'updatedAt'
+          'status', 'marriedAtMs', 'divorcedByUid', 'divorcedByName',
+          'divorceCostGems', 'divorcedAtMs', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.marriageId)
         && isValidId(data.proposalId)
@@ -621,8 +622,12 @@ service cloud.firestore {
         && data.groomUid in data.coupleUids
         && data.brideUid in data.coupleUids
         && data.weddingCostGems is number && data.weddingCostGems == 20000
-        && data.status is string && data.status == 'married'
+        && data.status is string && data.status in ['married', 'divorced']
         && data.marriedAtMs is number && data.marriedAtMs >= 0
+        && (!('divorcedByUid' in data) || (isValidId(data.divorcedByUid) && data.divorcedByUid in data.coupleUids))
+        && (!('divorcedByName' in data) || (data.divorcedByName is string && data.divorcedByName.size() >= 1 && data.divorcedByName.size() <= 100))
+        && (!('divorceCostGems' in data) || (data.divorceCostGems is number && data.divorceCostGems == 10000))
+        && (!('divorcedAtMs' in data) || (data.divorcedAtMs is number && data.divorcedAtMs >= 0))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -1884,22 +1889,66 @@ service cloud.firestore {
 
     // --- Collection: pilot_marriages (PII-Free Official Married Couples) ---
     match /pilot_marriages/{marriageId} {
-      allow get: if isValidId(marriageId) && (resource == null || existing().status == 'married' || isAdmin());
-      allow list: if existing().status == 'married' || isAdmin();
+      allow get: if isValidId(marriageId) && (
+        resource == null
+        || existing().status == 'married'
+        || (isSignedIn() && request.auth.uid in existing().coupleUids)
+        || isAdmin()
+      );
+      allow list: if existing().status == 'married'
+        || (isSignedIn() && request.auth.uid in existing().coupleUids)
+        || isAdmin();
       allow create: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(marriageId)
         && isValidPilotMarriage(incoming())
         && incoming().marriageId == marriageId
         && incoming().groomUid == request.auth.uid
+        && incoming().status == 'married'
+        && !('divorcedByUid' in incoming())
+        && !('divorcedByName' in incoming())
+        && !('divorceCostGems' in incoming())
+        && !('divorcedAtMs' in incoming())
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/pilot_proposals/$(incoming().proposalId))
         && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
-      allow update: if isAdmin()
+      allow update: if isVerifiedUser()
         && isValidId(marriageId)
         && isValidPilotMarriage(incoming())
-        && incoming().updatedAt == request.time;
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Either spouse may divorce atomically with 10,000 Gems deduction on their own hangar
+          || (
+            !isRevokedUser()
+            && existing().status == 'married'
+            && incoming().status == 'divorced'
+            && request.auth.uid in existing().coupleUids
+            && incoming().marriageId == existing().marriageId
+            && incoming().proposalId == existing().proposalId
+            && incoming().groomUid == existing().groomUid
+            && incoming().groomName == existing().groomName
+            && incoming().brideUid == existing().brideUid
+            && incoming().brideName == existing().brideName
+            && incoming().coupleUids == existing().coupleUids
+            && incoming().weddingCostGems == existing().weddingCostGems
+            && incoming().marriedAtMs == existing().marriedAtMs
+            && incoming().createdAt == existing().createdAt
+            && 'divorcedByUid' in incoming()
+            && incoming().divorcedByUid == request.auth.uid
+            && 'divorcedByName' in incoming()
+            && incoming().divorcedByName.size() >= 1
+            && 'divorceCostGems' in incoming()
+            && incoming().divorceCostGems == 10000
+            && 'divorcedAtMs' in incoming()
+            && incoming().divorcedAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'divorcedByUid', 'divorcedByName', 'divorceCostGems', 'divorcedAtMs', 'updatedAt'
+            ])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+        );
       allow delete: if isValidId(marriageId) && isAdmin();
     }
 

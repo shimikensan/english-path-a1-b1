@@ -88,6 +88,8 @@ import {
   updateUserProfileData,
 } from '../services/firestoreService';
 import {
+  DIVORCE_COST_GEMS,
+  divorceMarriage,
   organizeWeddingCeremony,
   PROPOSAL_FEE_GEMS,
   PROPOSAL_MIN_GEMS_REQUIRED,
@@ -281,6 +283,7 @@ interface AppContextValue {
     action: 'accepted' | 'declined' | 'cancelled'
   ) => Promise<boolean>;
   organizeWedding: (proposal: PilotProposalDoc) => Promise<PilotMarriageDoc | null>;
+  divorceCurrentMarriage: () => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -2746,6 +2749,80 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, myMarriage, gemBreakdown.availableGems, addToast]
   );
 
+  const divorceCurrentMarriage = useCallback(async (): Promise<boolean> => {
+    const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
+    if (!uid) return false;
+    if (!navigator.onLine) {
+      addToast('info', 'Bạn cần kết nối mạng để thực hiện ly hôn.');
+      return false;
+    }
+    if (!myMarriage) {
+      addToast('info', 'Bạn hiện không ở trong cuộc hôn nhân nào.');
+      return false;
+    }
+    if (gemBreakdown.availableGems < DIVORCE_COST_GEMS) {
+      const missing = DIVORCE_COST_GEMS - gemBreakdown.availableGems;
+      addToast(
+        'info',
+        `Cần có đủ ${DIVORCE_COST_GEMS.toLocaleString('vi-VN')} Ngọc để ly hôn (bạn còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc).`
+      );
+      return false;
+    }
+
+    const requesterName =
+      profile?.fullName?.trim() ||
+      firebaseUser?.displayName?.trim() ||
+      firebaseUser?.email?.split('@')[0] ||
+      (myMarriage.groomUid === uid ? myMarriage.groomName : myMarriage.brideName);
+    const spouseName =
+      myMarriage.groomUid === uid ? myMarriage.brideName : myMarriage.groomName;
+
+    try {
+      const res = await divorceMarriage({
+        marriage: myMarriage,
+        requesterUid: uid,
+        requesterName,
+        availableGems: gemBreakdown.availableGems,
+        localHangar: hangarStateRef.current,
+      });
+      setHangarState(res.hangar);
+      hangarStateRef.current = res.hangar;
+      try {
+        window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+      } catch {
+        // Ignore storage quota errors
+      }
+      addToast(
+        'info',
+        `Đã hoàn tất ly hôn với ${spouseName} (-${DIVORCE_COST_GEMS.toLocaleString('vi-VN')} Ngọc). Cả hai hiện đã trở lại trạng thái độc thân.`,
+        { durationMs: 6500 }
+      );
+      return true;
+    } catch (err) {
+      const rawMsg = err instanceof Error ? err.message : '';
+      const isPermDenied =
+        rawMsg.includes('Missing or insufficient permissions') ||
+        rawMsg.includes('permission-denied');
+      const msg =
+        rawMsg && !rawMsg.trim().startsWith('{')
+          ? rawMsg
+          : isPermDenied
+            ? 'Không thể thực hiện ly hôn do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+            : 'Không thể thực hiện ly hôn lúc này. Vui lòng thử lại.';
+      addToast('error', msg);
+      return false;
+    }
+  }, [
+    profile?.uid,
+    profile?.fullName,
+    firebaseUser?.uid,
+    firebaseUser?.displayName,
+    firebaseUser?.email,
+    myMarriage,
+    gemBreakdown.availableGems,
+    addToast,
+  ]);
+
   return (
     <AppContext.Provider
       value={{
@@ -2823,6 +2900,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         proposeMarriage,
         respondProposal,
         organizeWedding,
+        divorceCurrentMarriage,
       }}
     >
       {children}

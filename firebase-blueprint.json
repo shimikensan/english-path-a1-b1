@@ -1797,9 +1797,27 @@
         },
         "status": {
           "type": "string",
-          "enum": ["married"]
+          "enum": ["married", "divorced"]
         },
         "marriedAtMs": {
+          "type": "number"
+        },
+        "divorcedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "divorcedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "divorceCostGems": {
+          "type": "number",
+          "description": "Divorce fee paid in Gems by the spouse who initiates divorce (10000)."
+        },
+        "divorcedAtMs": {
           "type": "number"
         },
         "createdAt": {

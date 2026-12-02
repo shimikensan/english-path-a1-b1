@@ -16,6 +16,7 @@ import {
   Gem,
   GraduationCap,
   Heart,
+  HeartCrack,
   HeartHandshake,
   Lock,
   Pencil,
@@ -59,6 +60,8 @@ import {
   type PilotGender,
 } from '../data/pilotGearCatalog';
 import {
+  DIVORCE_COST_GEMS,
+  openDivorceConfirm,
   openMarriageHub,
   WEDDING_COST_GEMS,
   WEDDING_MIN_GEMS_REQUIRED,
@@ -974,14 +977,28 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => openMarriageHub('status')}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-700 bg-white/90 dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <HeartHandshake className="w-3.5 h-3.5" />
-                <span>Xem hôn nhân</span>
-              </button>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => openMarriageHub('status')}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-rose-300 dark:border-rose-700 bg-white/90 dark:bg-slate-900/80 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <HeartHandshake className="w-3.5 h-3.5" />
+                  <span>Xem hôn nhân</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playTileClick();
+                    openDivorceConfirm();
+                  }}
+                  title={`Ly hôn (phí ${DIVORCE_COST_GEMS.toLocaleString('vi-VN')} Ngọc cho bên yêu cầu)`}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 hover:border-rose-400 hover:text-rose-600 dark:hover:text-rose-400 text-slate-600 dark:text-slate-300 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <HeartCrack className="w-3.5 h-3.5" />
+                  <span>Ly hôn</span>
+                </button>
+              </div>
             </div>
           ) : myActiveEngagement ? (
             <div className="rounded-xl border border-rose-300/80 dark:border-rose-500/40 bg-gradient-to-r from-rose-50 via-pink-50/70 to-white dark:from-rose-950/45 dark:via-pink-950/30 dark:to-slate-900 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">

@@ -668,8 +668,12 @@ export interface PilotMarriageDoc {
   brideName: string;
   coupleUids: [string, string];
   weddingCostGems: number;
-  status: 'married';
+  status: 'married' | 'divorced';
   marriedAtMs: number;
+  divorcedByUid?: string;
+  divorcedByName?: string;
+  divorceCostGems?: number;
+  divorcedAtMs?: number;
   createdAt?: Timestamp | Date;
   updatedAt?: Timestamp | Date;
 }

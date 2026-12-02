@@ -43,12 +43,14 @@ export const PROPOSAL_MIN_GEMS_REQUIRED = 10000;
 export const PROPOSAL_FEE_GEMS = 2000;
 export const WEDDING_MIN_GEMS_REQUIRED = 20000;
 export const WEDDING_COST_GEMS = 20000;
+export const DIVORCE_COST_GEMS = 10000;
 
 // --- Global Event Bus for Proposal Composer, Marriage Hub & Celebration Modal ---
 
 type MarriageUiEvent =
   | { type: 'open-propose'; target: ProposalTarget }
   | { type: 'open-hub'; tab?: 'incoming' | 'sent' | 'status' }
+  | { type: 'open-divorce' }
   | { type: 'celebrate-marriage'; marriage: PilotMarriageDoc };
 
 const uiListeners = new Set<(event: MarriageUiEvent) => void>();
@@ -68,6 +70,10 @@ export function openProposalComposer(target: ProposalTarget): void {
 
 export function openMarriageHub(tab: 'incoming' | 'sent' | 'status' = 'incoming'): void {
   uiListeners.forEach((fn) => fn({ type: 'open-hub', tab }));
+}
+
+export function openDivorceConfirm(): void {
+  uiListeners.forEach((fn) => fn({ type: 'open-divorce' }));
 }
 
 export function triggerMarriageCelebration(marriage: PilotMarriageDoc): void {
@@ -176,6 +182,23 @@ function normalizeMarriageDoc(
   if (!groomUid || !brideUid || groomUid === brideUid) {
     return null;
   }
+  const status: PilotMarriageDoc['status'] =
+    raw.status === 'divorced' ? 'divorced' : 'married';
+  const divorcedByUid =
+    typeof raw.divorcedByUid === 'string' && raw.divorcedByUid ? raw.divorcedByUid : undefined;
+  const divorcedByName =
+    typeof raw.divorcedByName === 'string' && raw.divorcedByName.trim()
+      ? truncate(raw.divorcedByName.trim(), 100)
+      : undefined;
+  const divorceCostGems =
+    typeof raw.divorceCostGems === 'number' && Number.isFinite(raw.divorceCostGems)
+      ? Math.max(0, Math.floor(raw.divorceCostGems))
+      : undefined;
+  const divorcedAtMs =
+    typeof raw.divorcedAtMs === 'number' && Number.isFinite(raw.divorcedAtMs)
+      ? Math.max(0, Math.floor(raw.divorcedAtMs))
+      : undefined;
+
   return {
     marriageId: typeof raw.marriageId === 'string' && raw.marriageId ? raw.marriageId : id,
     proposalId: typeof raw.proposalId === 'string' ? raw.proposalId : '',
@@ -195,8 +218,12 @@ function normalizeMarriageDoc(
     ),
     coupleUids: [groomUid, brideUid],
     weddingCostGems: Number(raw.weddingCostGems) || WEDDING_COST_GEMS,
-    status: 'married',
+    status,
     marriedAtMs: Math.max(0, Math.floor(Number(raw.marriedAtMs ?? 0) || 0)),
+    ...(divorcedByUid ? { divorcedByUid } : {}),
+    ...(divorcedByName ? { divorcedByName } : {}),
+    ...(divorceCostGems !== undefined ? { divorceCostGems } : {}),
+    ...(divorcedAtMs !== undefined ? { divorcedAtMs } : {}),
     createdAt: raw.createdAt as PilotMarriageDoc['createdAt'],
     updatedAt: raw.updatedAt as PilotMarriageDoc['updatedAt'],
   };
@@ -825,6 +852,230 @@ export async function organizeWeddingCeremony(params: {
           throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
         }
         handleFirestoreError(fallbackError, OperationType.WRITE, lastWeddingFailedPath);
+      }
+    }
+    handleFirestoreError(error, OperationType.WRITE, marriagePath);
+  }
+}
+
+export async function divorceMarriage(params: {
+  marriage: PilotMarriageDoc;
+  requesterUid: string;
+  requesterName: string;
+  availableGems: number;
+  localHangar?: PilotHangarState | null;
+}): Promise<{ marriage: PilotMarriageDoc; hangar: PilotHangarState }> {
+  const { marriage, requesterUid, requesterName, availableGems, localHangar } = params;
+
+  const isGroom = marriage.groomUid === requesterUid;
+  const isBride = marriage.brideUid === requesterUid;
+  if (!isGroom && !isBride) {
+    throw new Error('Bạn không phải là một trong hai vợ chồng của cuộc hôn nhân này.');
+  }
+  if (marriage.status !== 'married') {
+    throw new Error('Cuộc hôn nhân này đã kết thúc trước đó rồi.');
+  }
+  if (availableGems < DIVORCE_COST_GEMS) {
+    const missing = DIVORCE_COST_GEMS - availableGems;
+    throw new Error(
+      `Bạn cần có đủ ${DIVORCE_COST_GEMS.toLocaleString('vi-VN')} Ngọc để ly hôn (còn thiếu ${missing.toLocaleString('vi-VN')} Ngọc).`
+    );
+  }
+  if (auth.currentUser && auth.currentUser.uid !== requesterUid) {
+    throw new Error('Phiên đăng nhập không khớp. Vui lòng tải lại trang rồi thử lại.');
+  }
+
+  const nowMs = Date.now();
+  const safeRequesterName = truncate(
+    requesterName.trim() || (isGroom ? marriage.groomName : marriage.brideName) || 'Phi công',
+    100
+  );
+  const requesterGender: PilotGender = isGroom ? 'male' : 'female';
+  const marriagePath = `pilot_marriages/${marriage.marriageId}`;
+  const hangarPath = `pilot_hangar/${requesterUid}`;
+  const marriageRef = doc(db, 'pilot_marriages', marriage.marriageId);
+  const hangarRef = doc(db, 'pilot_hangar', requesterUid);
+
+  const executeDivorceTransaction = async (): Promise<{
+    marriage: PilotMarriageDoc;
+    hangar: PilotHangarState;
+  }> => {
+    return runTransaction(db, async (tx) => {
+      const [marriageSnap, hangarSnap] = await Promise.all([
+        tx.get(marriageRef),
+        tx.get(hangarRef),
+      ]);
+
+      if (!marriageSnap.exists()) {
+        throw new Error('Không tìm thấy thông tin hôn nhân.');
+      }
+      const liveMarriage = normalizeMarriageDoc(
+        marriageSnap.id,
+        marriageSnap.data() as Record<string, unknown>
+      );
+      if (!liveMarriage || liveMarriage.status !== 'married') {
+        throw new Error('Cuộc hôn nhân này đã được ly hôn trước đó rồi.');
+      }
+      if (liveMarriage.groomUid !== requesterUid && liveMarriage.brideUid !== requesterUid) {
+        throw new Error('Bạn không có quyền ly hôn cuộc hôn nhân này.');
+      }
+
+      const existingRaw = hangarSnap.exists()
+        ? (hangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const nextHangar = buildHangarUpdateFromExisting({
+        existingRaw,
+        localHangar,
+        fallbackGender: requesterGender,
+        feeGems: DIVORCE_COST_GEMS,
+      });
+
+      const divorcedDoc: PilotMarriageDoc = {
+        ...liveMarriage,
+        status: 'divorced',
+        divorcedByUid: requesterUid,
+        divorcedByName: safeRequesterName,
+        divorceCostGems: DIVORCE_COST_GEMS,
+        divorcedAtMs: nowMs,
+      };
+
+      tx.set(hangarRef, buildCleanPilotHangarPayload(requesterUid, nextHangar));
+      tx.update(marriageRef, {
+        status: 'divorced',
+        divorcedByUid: requesterUid,
+        divorcedByName: safeRequesterName,
+        divorceCostGems: DIVORCE_COST_GEMS,
+        divorcedAtMs: nowMs,
+        updatedAt: serverTimestamp(),
+      });
+
+      return { marriage: divorcedDoc, hangar: nextHangar };
+    });
+  };
+
+  let lastFailedPath = marriagePath;
+
+  const executeDivorceSequentialFallback = async (): Promise<{
+    marriage: PilotMarriageDoc;
+    hangar: PilotHangarState;
+  }> => {
+    const marriageSnap = await getDocFromServer(marriageRef).catch(() => getDoc(marriageRef));
+    if (!marriageSnap.exists()) {
+      throw new Error('Không tìm thấy thông tin hôn nhân.');
+    }
+    const liveMarriage = normalizeMarriageDoc(
+      marriageSnap.id,
+      marriageSnap.data() as Record<string, unknown>
+    );
+    if (!liveMarriage || liveMarriage.status !== 'married') {
+      throw new Error('Cuộc hôn nhân này đã được ly hôn trước đó rồi.');
+    }
+    if (liveMarriage.groomUid !== requesterUid && liveMarriage.brideUid !== requesterUid) {
+      throw new Error('Bạn không có quyền ly hôn cuộc hôn nhân này.');
+    }
+
+    const serverHangar = await readServerHangarDoc(hangarRef);
+    if (!serverHangar.exists) {
+      lastFailedPath = hangarPath;
+      const bootstrapHangar = buildHangarUpdateFromExisting({
+        existingRaw: null,
+        localHangar,
+        fallbackGender: requesterGender,
+        feeGems: 0,
+      });
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(requesterUid, bootstrapHangar));
+    }
+
+    lastFailedPath = marriagePath;
+    await updateDoc(marriageRef, {
+      status: 'divorced',
+      divorcedByUid: requesterUid,
+      divorcedByName: safeRequesterName,
+      divorceCostGems: DIVORCE_COST_GEMS,
+      divorcedAtMs: nowMs,
+      updatedAt: serverTimestamp(),
+    });
+
+    lastFailedPath = hangarPath;
+    const latestHangar = await readServerHangarDoc(hangarRef);
+    const nextHangar = buildHangarUpdateFromExisting({
+      existingRaw: latestHangar.raw ?? serverHangar.raw,
+      localHangar,
+      fallbackGender: requesterGender,
+      feeGems: DIVORCE_COST_GEMS,
+    });
+    try {
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(requesterUid, nextHangar));
+    } catch (hangarErr) {
+      if (isPermissionError(hangarErr) && auth.currentUser) {
+        await refreshAuthTokenIfPossible();
+        await setDoc(hangarRef, buildCleanPilotHangarPayload(requesterUid, nextHangar));
+      } else {
+        throw hangarErr;
+      }
+    }
+
+    return {
+      marriage: {
+        ...liveMarriage,
+        status: 'divorced',
+        divorcedByUid: requesterUid,
+        divorcedByName: safeRequesterName,
+        divorceCostGems: DIVORCE_COST_GEMS,
+        divorcedAtMs: nowMs,
+      },
+      hangar: nextHangar,
+    };
+  };
+
+  const isDivorceBusinessError = (err: unknown): boolean =>
+    err instanceof Error &&
+    (err.message.includes('ly hôn') ||
+      err.message.includes('hôn nhân') ||
+      err.message.includes('Phiên đăng nhập'));
+
+  try {
+    return await executeDivorceTransaction();
+  } catch (error) {
+    if (isDivorceBusinessError(error)) throw error;
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    if (isPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshAuthTokenIfPossible();
+        return await executeDivorceTransaction();
+      } catch (retryError) {
+        if (isDivorceBusinessError(retryError)) throw retryError;
+        if (isFirestoreQuotaError(retryError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        if (isPermissionError(retryError) || isRecoverableTxError(retryError)) {
+          try {
+            return await executeDivorceSequentialFallback();
+          } catch (fallbackError) {
+            if (isDivorceBusinessError(fallbackError)) throw fallbackError;
+            if (isFirestoreQuotaError(fallbackError)) {
+              throw new Error(
+                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
+              );
+            }
+            handleFirestoreError(fallbackError, OperationType.WRITE, lastFailedPath);
+          }
+        }
+        handleFirestoreError(retryError, OperationType.WRITE, marriagePath);
+      }
+    }
+    if (isRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeDivorceSequentialFallback();
+      } catch (fallbackError) {
+        if (isDivorceBusinessError(fallbackError)) throw fallbackError;
+        if (isFirestoreQuotaError(fallbackError)) {
+          throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+        }
+        handleFirestoreError(fallbackError, OperationType.WRITE, lastFailedPath);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, marriagePath);
