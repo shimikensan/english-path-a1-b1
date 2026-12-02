@@ -64,7 +64,7 @@
         "avatarUrl": {
           "type": "string",
           "maxLength": 80000,
-          "description": "Optional compressed square Data URL (image/jpeg, image/png, image/webp) or empty string for user avatar."
+          "description": "Optional compressed square Data URL (image/jpeg, image/png, image/webp), curated illustrated pilot avatar path (/src/assets/images/pilot_avatar_*.jpg), or empty string for user avatar."
         }
       },
       "required": [
@@ -586,7 +586,7 @@
         "avatarUrl": {
           "type": "string",
           "maxLength": 80000,
-          "description": "Optional compressed square Data URL (image/jpeg, image/png, image/webp) mirrored from the learner's profile for public display on the Leaderboard."
+          "description": "Optional compressed square Data URL (image/jpeg, image/png, image/webp) or curated illustrated pilot avatar path (/src/assets/images/pilot_avatar_*.jpg) mirrored from the learner's profile for public display on the Leaderboard."
         },
         "isPublic": {
           "type": "boolean"

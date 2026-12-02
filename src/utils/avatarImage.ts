@@ -3,6 +3,8 @@
  * Produces compact square JPEG/WebP Data URLs (<= 45KB) suitable for Firestore storage.
  */
 
+import { isPilotAvatarPresetUrl } from '../data/pilotAvatarCatalog';
+
 export const AVATAR_MAX_RAW_FILE_BYTES = 5 * 1024 * 1024; // 5MB raw upload limit
 export const AVATAR_MAX_DATA_URL_LENGTH = 75000;
 const AVATAR_TARGET_DATA_URL_LENGTH = 45000;
@@ -20,6 +22,7 @@ export function sanitizeAvatarUrl(value: unknown): string {
   if (typeof value !== 'string') return '';
   const trimmed = value.trim();
   if (!trimmed) return '';
+  if (isPilotAvatarPresetUrl(trimmed)) return trimmed;
   return isValidAvatarDataUrl(trimmed) ? trimmed : '';
 }
 

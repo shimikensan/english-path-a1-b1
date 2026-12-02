@@ -66,6 +66,11 @@ service cloud.firestore {
             && val.size() <= 80000
             && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
           )
+          || (
+            val.size() >= 25
+            && val.size() <= 160
+            && val.matches('^/src/assets/images/pilot_avatar_[a-z0-9_]+\\.(jpg|jpeg|png|webp)$')
+          )
         );
     }
 

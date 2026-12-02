@@ -17,6 +17,7 @@ import {
   Plane,
   RefreshCw,
   Search,
+  Sparkles,
   Store,
   Swords,
   Trophy,
@@ -48,6 +49,8 @@ import {
   type PilotModalProposalAction,
   type RankedLeaderboardEntry,
 } from './pilot3d/LeaderboardPilotModal';
+import type { PilotAvatarPreset } from '../data/pilotAvatarCatalog';
+import { PilotAvatarPickerModal } from './PilotAvatarGallery';
 import { PlayerStallModal } from './pilot3d/PlayerStallModal';
 
 interface LeaderboardPanelProps {
@@ -198,6 +201,7 @@ function LeaderboardAvatar({
           <img
             src={safeAvatarUrl}
             alt={displayName}
+            referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
             className="w-full h-full object-cover"
           />
@@ -278,14 +282,43 @@ export function LeaderboardPanel({
     myMarriage,
     pendingIncomingProposalsCount,
     addToast,
+    updateUserAvatar,
   } = useApp();
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('ALL');
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>('completion');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPilotEntry, setSelectedPilotEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [selectedStallEntry, setSelectedStallEntry] = useState<RankedLeaderboardEntry | null>(null);
+  const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
+  const [savingPresetAvatarUrl, setSavingPresetAvatarUrl] = useState<string | null>(null);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
+
+  const handleSelectPresetAvatar = async (preset: PilotAvatarPreset) => {
+    if (savingPresetAvatarUrl) return;
+    setSavingPresetAvatarUrl(preset.url);
+    try {
+      const ok = await updateUserAvatar(preset.url);
+      if (ok) {
+        setAvatarPickerOpen(false);
+      }
+    } finally {
+      setSavingPresetAvatarUrl(null);
+    }
+  };
+
+  const handleResetAvatarDefault = async () => {
+    if (savingPresetAvatarUrl) return;
+    setSavingPresetAvatarUrl('__reset__');
+    try {
+      const ok = await updateUserAvatar('');
+      if (ok) {
+        setAvatarPickerOpen(false);
+      }
+    } finally {
+      setSavingPresetAvatarUrl(null);
+    }
+  };
 
   const stallCountByUid = useMemo(() => {
     const counts = new Map<string, number>();
@@ -1149,6 +1182,15 @@ export function LeaderboardPanel({
               <>
                 <button
                   type="button"
+                  onClick={() => setAvatarPickerOpen(true)}
+                  title="Chọn ảnh đại diện phi công minh họa cho bảng xếp hạng"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-500/35 bg-amber-500/10 hover:bg-amber-500 text-amber-700 dark:text-amber-300 hover:text-white text-xs font-extrabold transition-colors shrink-0 cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Avatar Phi công</span>
+                </button>
+                <button
+                  type="button"
                   onClick={() => openDirectMessageInbox()}
                   title={
                     dmUnreadCount > 0
@@ -1576,6 +1618,15 @@ export function LeaderboardPanel({
         onRequireLogin={onRequireLogin}
         onOpenPilot3D={(entry) => setSelectedPilotEntry(entry)}
         onClose={() => setSelectedStallEntry(null)}
+      />
+
+      <PilotAvatarPickerModal
+        open={avatarPickerOpen}
+        currentAvatarUrl={sanitizeAvatarUrl(profile?.avatarUrl)}
+        savingUrl={savingPresetAvatarUrl}
+        onSelect={handleSelectPresetAvatar}
+        onResetDefault={handleResetAvatarDefault}
+        onClose={() => setAvatarPickerOpen(false)}
       />
     </div>
   );
