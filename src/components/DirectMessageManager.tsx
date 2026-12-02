@@ -30,6 +30,11 @@ import type {
   LearnerCEFRLevel,
 } from '../types';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
+import {
+  ChatEmojiPicker,
+  insertEmojiAtCursor,
+  isShortEmojiOnlyMessage,
+} from './ChatEmojiPicker';
 
 const QUICK_STARTERS = [
   'Chào bạn! Cùng học tiếng Anh nhé!',
@@ -123,6 +128,7 @@ export function DirectMessageManager() {
   const [sending, setSending] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list');
+  const [emojiResetTick, setEmojiResetTick] = useState(0);
 
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -366,6 +372,7 @@ export function DirectMessageManager() {
         if (!textOverride) {
           setDraftText('');
         }
+        setEmojiResetTick((prev) => prev + 1);
         textareaRef.current?.focus();
       } catch (err) {
         console.error('Direct message send error:', err);
@@ -380,6 +387,25 @@ export function DirectMessageManager() {
     },
     [myUid, profile, resolvedActivePeer, sending, draftText, addToast]
   );
+
+  const handleInsertEmoji = useCallback((emoji: string) => {
+    setDraftText((prev) => {
+      const { nextValue, nextCursorPos } = insertEmojiAtCursor(
+        textareaRef.current,
+        prev,
+        emoji,
+        DIRECT_MESSAGE_MAX_CHARS
+      );
+      requestAnimationFrame(() => {
+        const el = textareaRef.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(nextCursorPos, nextCursorPos);
+        }
+      });
+      return nextValue;
+    });
+  }, []);
 
   const handleFormSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -645,7 +671,15 @@ export function DirectMessageManager() {
                                   : 'bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-slate-900 dark:text-slate-100 rounded-bl-sm'
                               }`}
                             >
-                              <p>{msg.text}</p>
+                              <p
+                                className={
+                                  isShortEmojiOnlyMessage(msg.text)
+                                    ? 'text-2xl leading-snug tracking-wide'
+                                    : undefined
+                                }
+                              >
+                                {msg.text}
+                              </p>
                               <div
                                 className={`text-[10px] mt-1 tabular-nums ${
                                   isMine
@@ -670,6 +704,11 @@ export function DirectMessageManager() {
                   className="shrink-0 p-3 sm:p-3.5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                 >
                   <div className="flex items-end gap-2">
+                    <ChatEmojiPicker
+                      onSelect={handleInsertEmoji}
+                      disabled={sending}
+                      resetKey={`${activeConversationId ?? ''}-${emojiResetTick}`}
+                    />
                     <div className="flex-1 relative">
                       <textarea
                         ref={textareaRef}

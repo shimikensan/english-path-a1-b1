@@ -3,6 +3,11 @@ import { MessageSquare, Plane, Send, Sparkles, Swords, Volume2, X } from 'lucide
 import { DEFAULT_EQUIPPED_GEAR, PILOT_GEAR_CATALOG } from '../../data/pilotGearCatalog';
 import type { ClubMemberDoc, ClubMessageDoc, ClubPilotEquipped, LearnerCEFRLevel } from '../../types';
 import { speakEnglish } from '../../utils/speech';
+import {
+  ChatEmojiPicker,
+  insertEmojiAtCursor,
+  isShortEmojiOnlyMessage,
+} from '../ChatEmojiPicker';
 
 interface ClubChatDrawerProps {
   partner: ClubMemberDoc;
@@ -108,7 +113,9 @@ export function ClubChatDrawer({
 }: ClubChatDrawerProps) {
   const [draft, setDraft] = useState('');
   const [speakingId, setSpeakingId] = useState<string | null>(null);
+  const [emojiResetTick, setEmojiResetTick] = useState(0);
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const typingTimerRef = useRef<number | null>(null);
 
   const starters = useMemo(
@@ -142,11 +149,29 @@ export function ClubChatDrawer({
     }
   };
 
+  const handleInsertEmoji = (emoji: string) => {
+    const { nextValue, nextCursorPos } = insertEmojiAtCursor(
+      textareaRef.current,
+      draft,
+      emoji,
+      1000
+    );
+    handleDraftChange(nextValue);
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(nextCursorPos, nextCursorPos);
+      }
+    });
+  };
+
   const handleSubmit = async (e?: React.FormEvent) => {
     e?.preventDefault();
     const clean = draft.trim();
     if (!clean || sending) return;
     setDraft('');
+    setEmojiResetTick((prev) => prev + 1);
     onTypingChange(false);
     if (typingTimerRef.current !== null) {
       window.clearTimeout(typingTimerRef.current);
@@ -268,7 +293,13 @@ export function ClubChatDrawer({
                       : 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-700 rounded-bl-sm'
                   }`}
                 >
-                  <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                  <p
+                    className={`whitespace-pre-wrap break-words ${
+                      isShortEmojiOnlyMessage(msg.text) ? 'text-2xl leading-snug tracking-wide' : ''
+                    }`}
+                  >
+                    {msg.text}
+                  </p>
                   <div
                     className={`mt-1.5 flex items-center justify-between gap-3 text-[10px] ${
                       isMine ? 'text-orange-100' : 'text-slate-400 dark:text-slate-400'
@@ -329,7 +360,14 @@ export function ClubChatDrawer({
         onSubmit={(e) => void handleSubmit(e)}
         className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-end gap-2"
       >
+        <ChatEmojiPicker
+          onSelect={handleInsertEmoji}
+          disabled={sending}
+          size="sm"
+          resetKey={`${partner.uid}-${emojiResetTick}`}
+        />
         <textarea
+          ref={textareaRef}
           rows={1}
           value={draft}
           onChange={(e) => handleDraftChange(e.target.value)}
