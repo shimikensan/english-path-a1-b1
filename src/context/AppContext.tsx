@@ -2024,7 +2024,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const purchasePilotGear = useCallback(
     async (itemId: string): Promise<boolean> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) return false;
       const item = PILOT_GEAR_CATALOG.find((g) => g.id === itemId);
       if (!item) return false;
@@ -2078,7 +2078,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const equipPilotGear = useCallback(
     async (slot: PilotGearSlot, itemId: string): Promise<void> => {
-      const uid = profile?.uid || firebaseUser?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) return;
       const current = hangarStateRef.current;
       if (!current.ownedItemIds.includes(itemId)) return;
@@ -2096,7 +2096,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const selectPilotGender = useCallback(
     async (gender: PilotGender): Promise<boolean> => {
-      const uid = firebaseUser?.uid || profile?.uid;
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) return false;
       const safeGender: PilotGender = gender === 'female' ? 'female' : 'male';
       const current = hangarStateRef.current;

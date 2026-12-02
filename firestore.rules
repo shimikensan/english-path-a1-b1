@@ -542,8 +542,30 @@ service cloud.firestore {
         : (hasValidEquippedGender(prev) ? prev.equipped.gender : '');
     }
 
-    function existingSafeNumber(prev, fieldName) {
-      return prev.get(fieldName, 0) is number ? prev.get(fieldName, 0) : 0;
+    function existingSpentGems(prev) {
+      return ('spentGems' in prev && prev.spentGems is number) ? prev.spentGems : 0;
+    }
+
+    function existingBonusGems(prev) {
+      return ('bonusGems' in prev && prev.bonusGems is number) ? prev.bonusGems : 0;
+    }
+
+    function existingWheelTotalSpins(prev) {
+      return ('luckyWheel' in prev
+        && prev.luckyWheel is map
+        && 'totalSpins' in prev.luckyWheel
+        && prev.luckyWheel.totalSpins is number)
+        ? prev.luckyWheel.totalSpins
+        : 0;
+    }
+
+    function existingWheelTotalGemsWon(prev) {
+      return ('luckyWheel' in prev
+        && prev.luckyWheel is map
+        && 'totalGemsWon' in prev.luckyWheel
+        && prev.luckyWheel.totalGemsWon is number)
+        ? prev.luckyWheel.totalGemsWon
+        : 0;
     }
 
     function isValidPilotGenderTransition(prev, next) {
@@ -554,24 +576,26 @@ service cloud.firestore {
           && next.equipped.gender == next.pilotGender
           && (
             next.pilotGender == existingPilotGenderOrEmpty(prev)
-            || next.spentGems >= existingSafeNumber(prev, 'spentGems') + 10000
+            || existingSpentGems(prev) > 99990000
+            || next.spentGems >= existingSpentGems(prev) + 10000
           )
         );
     }
 
     function isValidPilotLuckyWheelTransition(prev, next) {
       return !('luckyWheel' in prev)
-        || (prev.luckyWheel is map ? (
+        || !(prev.luckyWheel is map)
+        || (
           'luckyWheel' in next
           && (
-            existingSafeNumber(prev.luckyWheel, 'totalSpins') > 100000
-            || next.luckyWheel.totalSpins >= existingSafeNumber(prev.luckyWheel, 'totalSpins')
+            existingWheelTotalSpins(prev) > 100000
+            || next.luckyWheel.totalSpins >= existingWheelTotalSpins(prev)
           )
           && (
-            existingSafeNumber(prev.luckyWheel, 'totalGemsWon') > 10000000
-            || next.luckyWheel.totalGemsWon >= existingSafeNumber(prev.luckyWheel, 'totalGemsWon')
+            existingWheelTotalGemsWon(prev) > 10000000
+            || next.luckyWheel.totalGemsWon >= existingWheelTotalGemsWon(prev)
           )
-        ) : true);
+        );
     }
 
     function isValidPilotHangar(data) {
@@ -1430,12 +1454,12 @@ service cloud.firestore {
             isOwner(userId)
             && !isRevokedUser()
             && (
-              existingSafeNumber(existing(), 'spentGems') > 100000000
-              || incoming().spentGems >= existingSafeNumber(existing(), 'spentGems')
+              existingSpentGems(existing()) > 100000000
+              || incoming().spentGems >= existingSpentGems(existing())
             )
             && (
-              existingSafeNumber(existing(), 'bonusGems') > 100000000
-              || incoming().bonusGems >= existingSafeNumber(existing(), 'bonusGems')
+              existingBonusGems(existing()) > 100000000
+              || incoming().bonusGems >= existingBonusGems(existing())
             )
             && isValidPilotHangarGenderConsistency(incoming())
             && isValidPilotGenderTransition(existing(), incoming())
