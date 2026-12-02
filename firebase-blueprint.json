@@ -575,6 +575,11 @@
           "format": "date-time",
           "description": "Timestamp of the learner's very first sign-in to the application (immutable once set)."
         },
+        "lastLoginAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the learner's most recent sign-in to the application."
+        },
         "pilotEquipped": {
           "type": "object",
           "description": "PII-free synced 3D Pilot gender (male/female), gear, and aircraft IDs (gender, helmet, goggles, suit, scarf, backpack, companion, aircraft) for public 3D inspection on the leaderboard."

@@ -1188,6 +1188,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       profile.createdAt ??
       (firebaseUser.metadata?.creationTime ? new Date(firebaseUser.metadata.creationTime) : undefined);
     const firstLoginMs = toTimestampMillis(firstLoginAt) ?? '';
+    const lastLoginAt =
+      profile.lastLogin ??
+      (firebaseUser.metadata?.lastSignInTime
+        ? new Date(firebaseUser.metadata.lastSignInTime)
+        : undefined);
+    const lastLoginMs = toTimestampMillis(lastLoginAt) ?? '';
     const gemsEarned = Math.max(0, Math.floor(gemBreakdown.totalEarned));
     const availableGems = Math.max(0, Math.floor(gemBreakdown.availableGems));
     const earnedBadges = computeEarnedLevelBadgeIds({
@@ -1248,6 +1254,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyActivityGems,
       weekInfo.weekKey,
       firstLoginMs,
+      lastLoginMs,
       pilotSig,
     ].join('|');
 
@@ -1274,6 +1281,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyActivityGems,
       weeklyGemsWeekKey: weekInfo.weekKey,
       firstLoginAt,
+      lastLoginAt,
       pilotEquipped,
       isPublic: true,
     })
@@ -1299,6 +1307,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             weeklyGemsWeekKey: resolvedWeekly?.weeklyGemsWeekKey ?? weekInfo.weekKey,
             weeklyGemsBaseline: resolvedWeekly?.weeklyGemsBaseline,
             firstLoginAt,
+            lastLoginAt,
             pilotEquipped,
             isPublic: true,
           };
@@ -1318,6 +1327,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       weeklyGemsWeekKey: resolvedWeekly?.weeklyGemsWeekKey ?? weekInfo.weekKey,
                       weeklyGemsBaseline: resolvedWeekly?.weeklyGemsBaseline ?? e.weeklyGemsBaseline,
                       firstLoginAt: e.firstLoginAt ?? firstLoginAt,
+                      lastLoginAt: lastLoginAt ?? e.lastLoginAt,
                       pilotEquipped,
                     }
                   : e

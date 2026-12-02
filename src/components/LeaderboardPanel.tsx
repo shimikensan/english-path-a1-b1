@@ -12,6 +12,7 @@ import {
   Gem,
   Heart,
   HeartHandshake,
+  LogIn,
   Medal,
   MessageCircle,
   Plane,
@@ -513,9 +514,13 @@ export function LeaderboardPanel({
           ? Math.max(0, Math.floor(gemBreakdown.availableGems))
           : resolveLeaderboardCurrentGems(entry);
         const avatarUrl = isCurrentUser ? (profile?.avatarUrl ?? entry.avatarUrl) : entry.avatarUrl;
+        const lastLoginAt = isCurrentUser
+          ? (profile?.lastLogin ?? entry.lastLoginAt ?? entry.updatedAt)
+          : (entry.lastLoginAt ?? entry.updatedAt);
         return {
           ...entry,
           avatarUrl,
+          lastLoginAt,
           totalLessons,
           completionPercent,
           gemsCount,
@@ -546,6 +551,8 @@ export function LeaderboardPanel({
     leaderboard,
     lessons,
     profile?.uid,
+    profile?.avatarUrl,
+    profile?.lastLogin,
     gemBreakdown.availableGems,
     sortBy,
   ]);
@@ -1093,21 +1100,35 @@ export function LeaderboardPanel({
                       {entry.streakDays} ngày
                     </span>
                   </div>
-                  <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/70 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-                    <span
-                      className="inline-flex items-center gap-1 truncate"
-                      title="Tổng thời gian đã truy cập ứng dụng"
+                  <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/70 space-y-1 text-[11px] text-slate-500 dark:text-slate-400">
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className="inline-flex items-center gap-1 truncate"
+                        title="Tổng thời gian đã truy cập ứng dụng"
+                      >
+                        <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
+                        <span>{formatAccessDurationVi(entry.totalAccessSeconds)}</span>
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-1 truncate"
+                        title="Thời gian đăng nhập lần đầu tiên"
+                      >
+                        <CalendarClock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
+                        <span>{formatTimestampVi(entry.firstLoginAt)}</span>
+                      </span>
+                    </div>
+                    <div
+                      className="flex items-center justify-between gap-2"
+                      title="Thời gian đăng nhập gần nhất"
                     >
-                      <Clock className="w-3 h-3 text-sky-600 dark:text-sky-400 shrink-0" />
-                      <span>{formatAccessDurationVi(entry.totalAccessSeconds)}</span>
-                    </span>
-                    <span
-                      className="inline-flex items-center gap-1 truncate"
-                      title="Thời gian đăng nhập lần đầu tiên"
-                    >
-                      <CalendarClock className="w-3 h-3 text-slate-400 dark:text-slate-500 shrink-0" />
-                      <span>{formatTimestampVi(entry.firstLoginAt)}</span>
-                    </span>
+                      <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
+                        <LogIn className="w-3 h-3 text-emerald-500 dark:text-emerald-400 shrink-0" />
+                        <span>Gần nhất</span>
+                      </span>
+                      <span className="truncate font-medium text-slate-600 dark:text-slate-300">
+                        {formatTimestampVi(entry.lastLoginAt)}
+                      </span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -1382,6 +1403,7 @@ export function LeaderboardPanel({
                   <th className="py-3 px-4 whitespace-nowrap">Từ vựng</th>
                   <th className="py-3 px-4 whitespace-nowrap">Tổng thời gian truy cập</th>
                   <th className="py-3 px-4 whitespace-nowrap">Đăng nhập lần đầu</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Đăng nhập gần nhất</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
@@ -1575,6 +1597,17 @@ export function LeaderboardPanel({
                           <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
                             <CalendarClock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
                             {formatTimestampVi(entry.firstLoginAt)}
+                          </span>
+                        ) : (
+                          <span className="text-slate-400">—</span>
+                        )}
+                      </td>
+
+                      <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
+                        {formatTimestampVi(entry.lastLoginAt) !== '—' ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200">
+                            <LogIn className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                            {formatTimestampVi(entry.lastLoginAt)}
                           </span>
                         ) : (
                           <span className="text-slate-400">—</span>

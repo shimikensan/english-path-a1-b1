@@ -251,6 +251,7 @@ export interface LeaderboardEntryDoc {
   weeklyGemsBaseline?: number;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
+  lastLoginAt?: Timestamp | Date;
   pilotEquipped?: LeaderboardPilotEquipped;
   earnedBadges?: LevelBadgeId[];
   avatarUrl?: string;

@@ -1162,6 +1162,7 @@ export async function syncUserLeaderboardEntry(entry: {
   weeklyGemsWeekKey?: string;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
+  lastLoginAt?: Timestamp | Date;
   pilotEquipped?: LeaderboardPilotEquipped;
   earnedBadges?: LevelBadgeId[];
   avatarUrl?: string;
@@ -1205,6 +1206,7 @@ export async function syncUserLeaderboardEntry(entry: {
     typeof entry.weeklyGemsWeekKey === 'string' &&
     /^[0-9]{4}-W[0-5][0-9]$/.test(entry.weeklyGemsWeekKey);
   const candidateFirstLogin = toSafePastFirestoreTimestamp(entry.firstLoginAt);
+  const candidateLastLogin = toSafePastFirestoreTimestamp(entry.lastLoginAt);
   const safePilotEquipped = sanitizeLeaderboardPilotEquipped(entry.pilotEquipped);
   const safeEarnedBadges =
     entry.earnedBadges !== undefined ? sanitizeEarnedLevelBadges(entry.earnedBadges) : undefined;
@@ -1283,6 +1285,9 @@ export async function syncUserLeaderboardEntry(entry: {
       if (!existingData.firstLoginAt && candidateFirstLogin) {
         updatePayload.firstLoginAt = candidateFirstLogin;
       }
+      if (candidateLastLogin) {
+        updatePayload.lastLoginAt = candidateLastLogin;
+      }
       await updateDoc(ref, updatePayload);
     } else {
       const createPayload: Record<string, unknown> = {
@@ -1290,6 +1295,7 @@ export async function syncUserLeaderboardEntry(entry: {
         ...baseMutableFields,
         totalAccessSeconds: safeAccessSeconds,
         firstLoginAt: candidateFirstLogin ?? serverTimestamp(),
+        lastLoginAt: candidateLastLogin ?? serverTimestamp(),
       };
       if (weekKeyValid && entry.weeklyGemsWeekKey) {
         const baseline = Math.max(0, safeGemsEarned - safeActivityWeekly);
@@ -1518,6 +1524,10 @@ export async function adminSyncAllUsersLeaderboard(
       const firstLoginTs =
         toSafePastFirestoreTimestamp(existingEntry?.firstLoginAt) ??
         toSafePastFirestoreTimestamp(user.createdAt);
+      const lastLoginTs =
+        toSafePastFirestoreTimestamp(user.lastLogin) ??
+        toSafePastFirestoreTimestamp(existingEntry?.lastLoginAt) ??
+        firstLoginTs;
 
       const hangarInfo = hangarByUid.get(uid);
       const exactBreakdown = computeGemBreakdown({
@@ -1588,6 +1598,9 @@ export async function adminSyncAllUsersLeaderboard(
       if (firstLoginTs) {
         payload.firstLoginAt = firstLoginTs;
       }
+      if (lastLoginTs) {
+        payload.lastLoginAt = lastLoginTs;
+      }
       if (syncedPilotEquipped) {
         payload.pilotEquipped = syncedPilotEquipped;
       }
@@ -1605,6 +1618,8 @@ export async function adminSyncAllUsersLeaderboard(
       const next = buildEntryPayload(uid, user);
       const existingFirstMs = toTimestampMillis(existing.firstLoginAt);
       const nextFirstMs = toTimestampMillis(next.firstLoginAt);
+      const existingLastMs = toTimestampMillis(existing.lastLoginAt);
+      const nextLastMs = toTimestampMillis(next.lastLoginAt);
       const existingPilotKey = existing.pilotEquipped
         ? JSON.stringify(existing.pilotEquipped)
         : '';
@@ -1631,6 +1646,7 @@ export async function adminSyncAllUsersLeaderboard(
         (existing.availableGems ?? -1) !== (next.availableGems as number) ||
         existingBadgesKey !== nextBadgesKey ||
         (existingFirstMs === null && nextFirstMs !== null) ||
+        (nextLastMs !== null && existingLastMs !== nextLastMs) ||
         existingPilotKey !== nextPilotKey ||
         existing.isPublic !== true
       );
