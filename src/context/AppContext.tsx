@@ -702,14 +702,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       unsubscribers.push(
         subscribePilotHangar(
           firebaseUser.uid,
-          (remoteHangar) => {
+          (remoteHangar, meta) => {
             if (!cancelled) {
+              const isConfirmedServer = !meta.fromCache && !meta.hasPendingWrites;
               setHangarState((prev) => {
                 // Trust Firestore's ownedItemIds as authoritative so sold or escrowed items never reappear from stale local cache
                 const authoritativeOwned = Array.from(
                   new Set([...DEFAULT_OWNED_ITEMS, ...remoteHangar.ownedItemIds])
                 );
-                const resolvedGender = remoteHangar.pilotGender ?? prev.pilotGender ?? null;
+                const resolvedGender = isConfirmedServer
+                  ? remoteHangar.pilotGender ?? null
+                  : remoteHangar.pilotGender ?? prev.pilotGender ?? null;
                 const merged: PilotHangarState = {
                   pilotGender: resolvedGender,
                   ownedItemIds: authoritativeOwned,
@@ -717,9 +720,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                     ...remoteHangar.equipped,
                     ...(resolvedGender ? { gender: resolvedGender } : {}),
                   },
-                  spentGems: Math.max(prev.spentGems, remoteHangar.spentGems),
-                  bonusGems: Math.max(prev.bonusGems, remoteHangar.bonusGems),
-                  luckyWheel: mergeLuckyWheelStates(prev.luckyWheel, remoteHangar.luckyWheel),
+                  spentGems: isConfirmedServer
+                    ? remoteHangar.spentGems
+                    : Math.max(prev.spentGems, remoteHangar.spentGems),
+                  bonusGems: isConfirmedServer
+                    ? remoteHangar.bonusGems
+                    : Math.max(prev.bonusGems, remoteHangar.bonusGems),
+                  luckyWheel: isConfirmedServer
+                    ? remoteHangar.luckyWheel
+                    : mergeLuckyWheelStates(prev.luckyWheel, remoteHangar.luckyWheel),
                 };
                 try {
                   window.localStorage.setItem(

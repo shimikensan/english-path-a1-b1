@@ -449,6 +449,9 @@ export async function sendMarriageProposal(params: {
     });
   };
 
+  const hangarPath = `pilot_hangar/${proposerUid}`;
+  let lastFailedPath = proposalPath;
+
   const executeSequentialServerFallback = async (): Promise<{
     proposal: PilotProposalDoc;
     hangar: PilotHangarState;
@@ -457,6 +460,7 @@ export async function sendMarriageProposal(params: {
 
     // Ensure pilot_hangar/{proposerUid} exists before creating the proposal (without charging gems yet)
     if (!serverHangar.exists) {
+      lastFailedPath = hangarPath;
       const bootstrapHangar = buildHangarUpdateFromExisting({
         existingRaw: null,
         localHangar,
@@ -467,6 +471,7 @@ export async function sendMarriageProposal(params: {
     }
 
     // Create the proposal first so gems are never deducted if the proposal write is rejected
+    lastFailedPath = proposalPath;
     await setDoc(proposalRef, {
       ...proposalDoc,
       createdAt: serverTimestamp(),
@@ -474,6 +479,7 @@ export async function sendMarriageProposal(params: {
     });
 
     // Deduct proposal fee on the authoritative hangar state
+    lastFailedPath = hangarPath;
     const latestHangar = await readServerHangarDoc(hangarRef);
     const nextHangar = buildHangarUpdateFromExisting({
       existingRaw: latestHangar.raw ?? serverHangar.raw,
@@ -481,7 +487,16 @@ export async function sendMarriageProposal(params: {
       fallbackGender: proposerGender,
       feeGems: PROPOSAL_FEE_GEMS,
     });
-    await setDoc(hangarRef, buildCleanPilotHangarPayload(proposerUid, nextHangar));
+    try {
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(proposerUid, nextHangar));
+    } catch (hangarErr) {
+      if (isPermissionError(hangarErr) && auth.currentUser) {
+        await refreshAuthTokenIfPossible();
+        await setDoc(hangarRef, buildCleanPilotHangarPayload(proposerUid, nextHangar));
+      } else {
+        throw hangarErr;
+      }
+    }
 
     return { proposal: proposalDoc, hangar: nextHangar };
   };
@@ -520,7 +535,7 @@ export async function sendMarriageProposal(params: {
                 'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
               );
             }
-            handleFirestoreError(fallbackError, OperationType.WRITE, proposalPath);
+            handleFirestoreError(fallbackError, OperationType.WRITE, lastFailedPath);
           }
         }
         handleFirestoreError(retryError, OperationType.WRITE, proposalPath);
@@ -535,21 +550,7 @@ export async function sendMarriageProposal(params: {
         if (isFirestoreQuotaError(fallbackError)) {
           throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
         }
-        if (isPermissionError(fallbackError) && auth.currentUser) {
-          try {
-            await refreshAuthTokenIfPossible();
-            return await executeSequentialServerFallback();
-          } catch (finalError) {
-            if (isBusinessError(finalError)) throw finalError;
-            if (isFirestoreQuotaError(finalError)) {
-              throw new Error(
-                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
-              );
-            }
-            handleFirestoreError(finalError, OperationType.WRITE, proposalPath);
-          }
-        }
-        handleFirestoreError(fallbackError, OperationType.WRITE, proposalPath);
+        handleFirestoreError(fallbackError, OperationType.WRITE, lastFailedPath);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, proposalPath);
@@ -688,6 +689,9 @@ export async function organizeWeddingCeremony(params: {
     });
   };
 
+  const groomHangarPath = `pilot_hangar/${groomUid}`;
+  let lastWeddingFailedPath = marriagePath;
+
   const executeWeddingSequentialFallback = async (): Promise<{
     marriage: PilotMarriageDoc;
     hangar: PilotHangarState;
@@ -713,6 +717,7 @@ export async function organizeWeddingCeremony(params: {
 
     const serverHangar = await readServerHangarDoc(hangarRef);
     if (!serverHangar.exists) {
+      lastWeddingFailedPath = groomHangarPath;
       const bootstrapHangar = buildHangarUpdateFromExisting({
         existingRaw: null,
         localHangar,
@@ -735,17 +740,20 @@ export async function organizeWeddingCeremony(params: {
       marriedAtMs: nowMs,
     };
 
+    lastWeddingFailedPath = marriagePath;
     await setDoc(marriageRef, {
       ...marriageDoc,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
+    lastWeddingFailedPath = `pilot_proposals/${proposal.proposalId}`;
     await updateDoc(proposalRef, {
       status: 'married',
       marriageId,
       updatedAt: serverTimestamp(),
     });
 
+    lastWeddingFailedPath = groomHangarPath;
     const latestHangar = await readServerHangarDoc(hangarRef);
     const nextHangar = buildHangarUpdateFromExisting({
       existingRaw: latestHangar.raw ?? serverHangar.raw,
@@ -753,7 +761,16 @@ export async function organizeWeddingCeremony(params: {
       fallbackGender: 'male',
       feeGems: WEDDING_COST_GEMS,
     });
-    await setDoc(hangarRef, buildCleanPilotHangarPayload(groomUid, nextHangar));
+    try {
+      await setDoc(hangarRef, buildCleanPilotHangarPayload(groomUid, nextHangar));
+    } catch (hangarErr) {
+      if (isPermissionError(hangarErr) && auth.currentUser) {
+        await refreshAuthTokenIfPossible();
+        await setDoc(hangarRef, buildCleanPilotHangarPayload(groomUid, nextHangar));
+      } else {
+        throw hangarErr;
+      }
+    }
 
     return { marriage: marriageDoc, hangar: nextHangar };
   };
@@ -792,7 +809,7 @@ export async function organizeWeddingCeremony(params: {
                 'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
               );
             }
-            handleFirestoreError(fallbackError, OperationType.WRITE, marriagePath);
+            handleFirestoreError(fallbackError, OperationType.WRITE, lastWeddingFailedPath);
           }
         }
         handleFirestoreError(retryError, OperationType.WRITE, marriagePath);
@@ -807,7 +824,7 @@ export async function organizeWeddingCeremony(params: {
         if (isFirestoreQuotaError(fallbackError)) {
           throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
         }
-        handleFirestoreError(fallbackError, OperationType.WRITE, marriagePath);
+        handleFirestoreError(fallbackError, OperationType.WRITE, lastWeddingFailedPath);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, marriagePath);

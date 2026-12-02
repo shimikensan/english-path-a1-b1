@@ -2999,17 +2999,24 @@ export function preserveExistingHangarMonotonicFields(
 
 export function subscribePilotHangar(
   uid: string,
-  onData: (state: PilotHangarState) => void,
+  onData: (
+    state: PilotHangarState,
+    meta: { fromCache: boolean; hasPendingWrites: boolean }
+  ) => void,
   onError?: (error: unknown) => void
 ): Unsubscribe {
   const path = `pilot_hangar/${uid}`;
   return onSnapshot(
     doc(db, 'pilot_hangar', uid),
     (snap) => {
+      const meta = {
+        fromCache: snap.metadata.fromCache,
+        hasPendingWrites: snap.metadata.hasPendingWrites,
+      };
       if (snap.exists()) {
-        onData(normalizeHangarState(snap.data() as Partial<PilotHangarDoc>));
+        onData(normalizeHangarState(snap.data() as Partial<PilotHangarDoc>), meta);
       } else {
-        onData(DEFAULT_HANGAR_STATE);
+        onData(DEFAULT_HANGAR_STATE, meta);
       }
     },
     (error) => {
@@ -4004,6 +4011,9 @@ export async function purchaseMarketListing(params: {
       return { hangar: nextHangar, listing: soldListing };
     });
 
+  const buyerHangarPath = `pilot_hangar/${buyerUid}`;
+  let lastFailedPath = listingPath;
+
   const executeSequentialFallback = async () => {
     const [listingSnap, buyerHangarSnap] = await Promise.all([
       readServerDocSafe(listingRef),
@@ -4023,6 +4033,7 @@ export async function purchaseMarketListing(params: {
     );
 
     // Mark the listing sold first so buyer gems are never deducted if listing update is rejected
+    lastFailedPath = listingPath;
     await updateDoc(listingRef, {
       status: 'sold',
       buyerUid,
@@ -4030,7 +4041,18 @@ export async function purchaseMarketListing(params: {
       soldAtMs,
       updatedAt: serverTimestamp(),
     });
-    await setDoc(buyerHangarRef, buildCleanPilotHangarPayload(buyerUid, nextHangar));
+
+    lastFailedPath = buyerHangarPath;
+    try {
+      await setDoc(buyerHangarRef, buildCleanPilotHangarPayload(buyerUid, nextHangar));
+    } catch (hangarErr) {
+      if (isMarketPermissionError(hangarErr) && auth.currentUser) {
+        await refreshMarketAuthToken();
+        await setDoc(buyerHangarRef, buildCleanPilotHangarPayload(buyerUid, nextHangar));
+      } else {
+        throw hangarErr;
+      }
+    }
 
     return { hangar: nextHangar, listing: soldListing };
   };
@@ -4070,7 +4092,7 @@ export async function purchaseMarketListing(params: {
                 'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
               );
             }
-            handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+            handleFirestoreError(fallbackError, OperationType.WRITE, lastFailedPath);
           }
         }
         handleFirestoreError(retryError, OperationType.WRITE, listingPath);
@@ -4085,21 +4107,7 @@ export async function purchaseMarketListing(params: {
         if (isFirestoreQuotaError(fallbackError)) {
           throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
         }
-        if (isMarketPermissionError(fallbackError) && auth.currentUser) {
-          try {
-            await refreshMarketAuthToken();
-            return await executeSequentialFallback();
-          } catch (finalError) {
-            if (isBusinessErr(finalError)) throw finalError;
-            if (isFirestoreQuotaError(finalError)) {
-              throw new Error(
-                'Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.'
-              );
-            }
-            handleFirestoreError(finalError, OperationType.WRITE, listingPath);
-          }
-        }
-        handleFirestoreError(fallbackError, OperationType.WRITE, listingPath);
+        handleFirestoreError(fallbackError, OperationType.WRITE, lastFailedPath);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, listingPath);

@@ -483,119 +483,13 @@ service cloud.firestore {
         && lw.keys().hasAll([
           'lastDailySpinDate', 'extraSpins', 'totalSpins', 'totalGemsWon', 'lastRewardLabel', 'recentHistory'
         ])
-        && lw.lastDailySpinDate is string
-        && (
-          lw.lastDailySpinDate == ''
-          || (lw.lastDailySpinDate.size() == 10 && lw.lastDailySpinDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
-        )
+        && lw.lastDailySpinDate is string && lw.lastDailySpinDate.size() <= 10
         && lw.extraSpins is number && lw.extraSpins >= 0 && lw.extraSpins <= 50
         && lw.totalSpins is number && lw.totalSpins >= 0 && lw.totalSpins <= 100000
         && lw.totalGemsWon is number && lw.totalGemsWon >= 0 && lw.totalGemsWon <= 10000000
         && lw.lastRewardLabel is string && lw.lastRewardLabel.size() <= 80
         && lw.recentHistory is list
-        && lw.recentHistory.size() <= 8
-        && (lw.recentHistory.size() == 0 || (
-          lw.recentHistory[0] is map
-          && lw.recentHistory[0].keys().hasOnly([
-            'segmentId', 'label', 'gemsWon', 'extraSpinsWon', 'dateKey', 'spunAtMs'
-          ])
-          && lw.recentHistory[0].keys().hasAll([
-            'segmentId', 'label', 'gemsWon', 'extraSpinsWon', 'dateKey', 'spunAtMs'
-          ])
-          && isValidId(lw.recentHistory[0].segmentId)
-          && lw.recentHistory[0].label is string && lw.recentHistory[0].label.size() <= 80
-          && lw.recentHistory[0].gemsWon is number && lw.recentHistory[0].gemsWon >= 0 && lw.recentHistory[0].gemsWon <= 1000
-          && lw.recentHistory[0].extraSpinsWon is number && lw.recentHistory[0].extraSpinsWon >= 0 && lw.recentHistory[0].extraSpinsWon <= 3
-          && lw.recentHistory[0].dateKey is string
-          && lw.recentHistory[0].dateKey.size() == 10
-          && lw.recentHistory[0].dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
-          && lw.recentHistory[0].spunAtMs is number && lw.recentHistory[0].spunAtMs >= 0
-        ));
-    }
-
-    function hasValidPilotGenderField(data) {
-      return 'pilotGender' in data
-        && data.pilotGender is string
-        && data.pilotGender in ['male', 'female'];
-    }
-
-    function hasValidEquippedGender(data) {
-      return 'equipped' in data
-        && data.equipped is map
-        && 'gender' in data.equipped
-        && data.equipped.gender is string
-        && data.equipped.gender in ['male', 'female'];
-    }
-
-    function isValidPilotHangarGenderConsistency(data) {
-      return (!('pilotGender' in data) && !('gender' in data.equipped))
-        || (
-          hasValidPilotGenderField(data)
-          && hasValidEquippedGender(data)
-          && data.equipped.gender == data.pilotGender
-        );
-    }
-
-    function existingPilotGenderOrEmpty(prev) {
-      return hasValidPilotGenderField(prev)
-        ? prev.pilotGender
-        : (hasValidEquippedGender(prev) ? prev.equipped.gender : '');
-    }
-
-    function existingSpentGems(prev) {
-      return ('spentGems' in prev && prev.spentGems is number) ? prev.spentGems : 0;
-    }
-
-    function existingBonusGems(prev) {
-      return ('bonusGems' in prev && prev.bonusGems is number) ? prev.bonusGems : 0;
-    }
-
-    function existingWheelTotalSpins(prev) {
-      return ('luckyWheel' in prev
-        && prev.luckyWheel is map
-        && 'totalSpins' in prev.luckyWheel
-        && prev.luckyWheel.totalSpins is number)
-        ? prev.luckyWheel.totalSpins
-        : 0;
-    }
-
-    function existingWheelTotalGemsWon(prev) {
-      return ('luckyWheel' in prev
-        && prev.luckyWheel is map
-        && 'totalGemsWon' in prev.luckyWheel
-        && prev.luckyWheel.totalGemsWon is number)
-        ? prev.luckyWheel.totalGemsWon
-        : 0;
-    }
-
-    function isValidPilotGenderTransition(prev, next) {
-      return existingPilotGenderOrEmpty(prev) == ''
-        || (
-          hasValidPilotGenderField(next)
-          && hasValidEquippedGender(next)
-          && next.equipped.gender == next.pilotGender
-          && (
-            next.pilotGender == existingPilotGenderOrEmpty(prev)
-            || existingSpentGems(prev) > 99990000
-            || next.spentGems >= existingSpentGems(prev) + 10000
-          )
-        );
-    }
-
-    function isValidPilotLuckyWheelTransition(prev, next) {
-      return !('luckyWheel' in prev)
-        || !(prev.luckyWheel is map)
-        || (
-          'luckyWheel' in next
-          && (
-            existingWheelTotalSpins(prev) > 100000
-            || next.luckyWheel.totalSpins >= existingWheelTotalSpins(prev)
-          )
-          && (
-            existingWheelTotalGemsWon(prev) > 10000000
-            || next.luckyWheel.totalGemsWon >= existingWheelTotalGemsWon(prev)
-          )
-        );
+        && lw.recentHistory.size() <= 8;
     }
 
     function isValidPilotHangar(data) {
@@ -1442,31 +1336,13 @@ service cloud.firestore {
         && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && isValidPilotHangarGenderConsistency(incoming())
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
         && isValidId(userId)
+        && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
-        && incoming().updatedAt == request.time
-        && (
-          (
-            isOwner(userId)
-            && !isRevokedUser()
-            && (
-              existingSpentGems(existing()) > 100000000
-              || incoming().spentGems >= existingSpentGems(existing())
-            )
-            && (
-              existingBonusGems(existing()) > 100000000
-              || incoming().bonusGems >= existingBonusGems(existing())
-            )
-            && isValidPilotHangarGenderConsistency(incoming())
-            && isValidPilotGenderTransition(existing(), incoming())
-            && isValidPilotLuckyWheelTransition(existing(), incoming())
-          )
-          || isAdmin()
-        );
+        && incoming().updatedAt == request.time;
       allow delete: if isValidId(userId) && isAdmin();
     }
 
