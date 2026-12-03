@@ -498,9 +498,25 @@ service cloud.firestore {
         && lw.recentHistory.size() <= 8;
     }
 
+    function isValidDailyCheckInState(dc) {
+      return dc is map
+        && dc.keys().hasOnly([
+          'lastCheckInDate', 'streakDays', 'totalCheckIns', 'totalGemsEarned', 'recentDates'
+        ])
+        && dc.keys().hasAll([
+          'lastCheckInDate', 'streakDays', 'totalCheckIns', 'totalGemsEarned', 'recentDates'
+        ])
+        && dc.lastCheckInDate is string && dc.lastCheckInDate.size() <= 10
+        && dc.streakDays is number && dc.streakDays >= 0 && dc.streakDays <= 10000
+        && dc.totalCheckIns is number && dc.totalCheckIns >= 0 && dc.totalCheckIns <= 100000
+        && dc.totalGemsEarned is number && dc.totalGemsEarned >= 0 && dc.totalGemsEarned <= 100000000
+        && dc.recentDates is list
+        && dc.recentDates.size() <= 7;
+    }
+
     function isValidPilotHangar(data) {
       return data.keys().hasOnly([
-          'uid', 'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'updatedAt'
+          'uid', 'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'luckyWheel', 'dailyCheckIn', 'updatedAt'
         ])
         && data.keys().hasAll([
           'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'updatedAt'
@@ -524,6 +540,7 @@ service cloud.firestore {
         && data.spentGems is number && data.spentGems >= 0 && data.spentGems <= 100000000
         && data.bonusGems is number && data.bonusGems >= 0 && data.bonusGems <= 100000000
         && (!('luckyWheel' in data) || isValidLuckyWheelState(data.luckyWheel))
+        && (!('dailyCheckIn' in data) || isValidDailyCheckInState(data.dailyCheckIn))
         && data.updatedAt is timestamp;
     }
 

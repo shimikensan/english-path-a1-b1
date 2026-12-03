@@ -1,5 +1,16 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Award, Crown, Eye, Gem, Medal, RefreshCw, Trophy } from 'lucide-react';
+import {
+  ArrowRight,
+  Award,
+  Clock,
+  Crown,
+  Eye,
+  Gem,
+  GraduationCap,
+  Medal,
+  RefreshCw,
+  Trophy,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
 import {
@@ -11,6 +22,7 @@ import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
 import { openDirectMessageWithPeer } from '../services/directMessageService';
 import type { AppRoute, LeaderboardEntryDoc } from '../types';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
+import { formatAccessDurationVi } from '../utils/helpers';
 import { LevelBadgeStrip } from './LevelBadgeEmblem';
 import {
   LeaderboardPilotModal,
@@ -19,12 +31,74 @@ import {
 
 interface PilotHallOfFameProps {
   onNavigate: (route: AppRoute) => void;
+  hideViewAllButton?: boolean;
 }
+
+type HonorBoardId = 'knowledge' | 'wealth' | 'diligence';
+type HonorBoardFilter = 'all' | HonorBoardId;
 
 interface HallOfFamePilot extends RankedLeaderboardEntry {
   rank: number;
+  effectiveAccessSeconds: number;
   badges: LevelBadgeDefinition[];
 }
+
+interface HonorBoardConfig {
+  id: HonorBoardId;
+  title: string;
+  subtitle: string;
+  shortTag: string;
+  icon: typeof GraduationCap;
+  headerAccentClass: string;
+  badgeBgClass: string;
+  rankLabels: Record<1 | 2 | 3, string>;
+}
+
+const HONOR_BOARDS: HonorBoardConfig[] = [
+  {
+    id: 'knowledge',
+    title: 'Tam đại Trí thức',
+    subtitle: 'Top 3 học viên có phần trăm hoàn thiện cao nhất',
+    shortTag: 'Trí thức',
+    icon: GraduationCap,
+    headerAccentClass: 'text-emerald-700 dark:text-emerald-400',
+    badgeBgClass:
+      'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300',
+    rankLabels: {
+      1: 'Hạng 1 · Đứng đầu Trí thức',
+      2: 'Hạng 2 · Á quân Trí thức',
+      3: 'Hạng 3 · Top 3 Trí thức',
+    },
+  },
+  {
+    id: 'wealth',
+    title: 'Tam đại Phú hộ',
+    subtitle: 'Top 3 học viên sở hữu số Ngọc nhiều nhất',
+    shortTag: 'Phú hộ',
+    icon: Gem,
+    headerAccentClass: 'text-amber-700 dark:text-amber-400',
+    badgeBgClass: 'bg-amber-500/12 border-amber-500/35 text-amber-700 dark:text-amber-300',
+    rankLabels: {
+      1: 'Hạng 1 · Quán quân Phú hộ',
+      2: 'Hạng 2 · Á quân Phú hộ',
+      3: 'Hạng 3 · Top 3 Phú hộ',
+    },
+  },
+  {
+    id: 'diligence',
+    title: 'Tam đại Cần mẫn',
+    subtitle: 'Top 3 học viên có tổng thời gian truy cập nhiều nhất',
+    shortTag: 'Cần mẫn',
+    icon: Clock,
+    headerAccentClass: 'text-sky-700 dark:text-sky-400',
+    badgeBgClass: 'bg-sky-500/12 border-sky-500/35 text-sky-700 dark:text-sky-300',
+    rankLabels: {
+      1: 'Hạng 1 · Quán quân Cần mẫn',
+      2: 'Hạng 2 · Á quân Cần mẫn',
+      3: 'Hạng 3 · Top 3 Cần mẫn',
+    },
+  },
+];
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -34,7 +108,6 @@ function getInitials(name: string): string {
 }
 
 interface TierVisualConfig {
-  rankTitle: string;
   medalIcon: typeof Crown;
   orderClass: string;
   elevationClass: string;
@@ -46,13 +119,12 @@ interface TierVisualConfig {
   breatheClass: string;
   avatarSurfaceClass: string;
   rankNumberClass: string;
-  gemTextClass: string;
+  metricTextClass: string;
   pedestalBarClass: string;
 }
 
 const TIER_VISUALS: Record<1 | 2 | 3, TierVisualConfig> = {
   1: {
-    rankTitle: 'Hạng 1 · Quán quân Ngọc',
     medalIcon: Crown,
     orderClass: 'order-1 lg:order-2',
     elevationClass: 'lg:-mt-3 lg:pb-6',
@@ -68,11 +140,10 @@ const TIER_VISUALS: Record<1 | 2 | 3, TierVisualConfig> = {
     avatarSurfaceClass:
       'bg-gradient-to-br from-amber-100 via-amber-50 to-orange-100 dark:from-amber-900/90 dark:via-[#2C1B06] dark:to-orange-950 text-amber-900 dark:text-amber-200 border-amber-400/80 dark:border-amber-300/70',
     rankNumberClass: 'text-amber-700 dark:text-amber-300',
-    gemTextClass: 'text-amber-700 dark:text-amber-300',
+    metricTextClass: 'text-amber-700 dark:text-amber-300',
     pedestalBarClass: 'from-amber-400 via-[#FF6B00] to-amber-300',
   },
   2: {
-    rankTitle: 'Hạng 2 · Á quân Ngọc',
     medalIcon: Medal,
     orderClass: 'order-2 lg:order-1',
     elevationClass: 'lg:mt-4',
@@ -88,11 +159,10 @@ const TIER_VISUALS: Record<1 | 2 | 3, TierVisualConfig> = {
     avatarSurfaceClass:
       'bg-gradient-to-br from-sky-100 via-slate-50 to-slate-200 dark:from-slate-700 dark:via-slate-800 dark:to-sky-950 text-slate-800 dark:text-sky-100 border-sky-300/80 dark:border-sky-300/60',
     rankNumberClass: 'text-sky-700 dark:text-sky-300',
-    gemTextClass: 'text-sky-700 dark:text-sky-300',
+    metricTextClass: 'text-sky-700 dark:text-sky-300',
     pedestalBarClass: 'from-slate-300 via-sky-400 to-slate-200',
   },
   3: {
-    rankTitle: 'Hạng 3 · Phi công nổi bật',
     medalIcon: Award,
     orderClass: 'order-3 lg:order-3',
     elevationClass: 'lg:mt-6',
@@ -108,12 +178,15 @@ const TIER_VISUALS: Record<1 | 2 | 3, TierVisualConfig> = {
     avatarSurfaceClass:
       'bg-gradient-to-br from-orange-100 via-amber-50 to-orange-200 dark:from-orange-950 dark:via-[#2A180D] dark:to-amber-950 text-orange-900 dark:text-orange-200 border-orange-400/75 dark:border-orange-400/60',
     rankNumberClass: 'text-orange-700 dark:text-orange-300',
-    gemTextClass: 'text-orange-700 dark:text-orange-300',
+    metricTextClass: 'text-orange-700 dark:text-orange-300',
     pedestalBarClass: 'from-orange-400 via-amber-500 to-orange-300',
   },
 };
 
-export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
+export function PilotHallOfFame({
+  onNavigate,
+  hideViewAllButton = false,
+}: PilotHallOfFameProps) {
   const {
     leaderboard,
     leaderboardLoading,
@@ -125,6 +198,7 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
     hangarState,
   } = useApp();
 
+  const [activeFilter, setActiveFilter] = useState<HonorBoardFilter>('all');
   const [selectedPilot, setSelectedPilot] = useState<RankedLeaderboardEntry | null>(null);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -133,7 +207,7 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
     [lessons, progressMap]
   );
 
-  const { topThree, currentUserRankInfo } = useMemo(() => {
+  const boardsData = useMemo(() => {
     const publishedLessons = lessons.filter((l) => l.isPublished !== false);
     const canonicalTotalLessons = Math.max(1, publishedLessons.length);
     const canonicalTotalVocab = Math.max(
@@ -153,6 +227,13 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
       const gemsCount = isCurrentUser
         ? Math.max(0, Math.floor(gemBreakdown.availableGems))
         : resolveLeaderboardCurrentGems(entry);
+      const effectiveAccessSeconds = isCurrentUser
+        ? Math.max(
+            0,
+            Math.floor(entry.totalAccessSeconds ?? 0),
+            Math.floor(profile?.totalAccessSeconds ?? 0)
+          )
+        : Math.max(0, Math.floor(entry.totalAccessSeconds ?? 0));
       const effectiveEarnedBadges = isCurrentUser
         ? currentUserEarnedBadgeIds
         : entry.earnedBadges;
@@ -167,6 +248,8 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
       return {
         ...entry,
         avatarUrl,
+        totalAccessSeconds: effectiveAccessSeconds,
+        effectiveAccessSeconds,
         earnedBadges: effectiveEarnedBadges,
         badges,
         totalLessons,
@@ -175,8 +258,39 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
       };
     });
 
-    // Rank strictly by current available Gems (tie-break by completion, lessons, vocab, streak)
-    const sorted = [...enriched].sort((a, b) => {
+    const rankBy = (
+      comparator: (a: (typeof enriched)[number], b: (typeof enriched)[number]) => number
+    ) => {
+      const sorted = [...enriched].sort(comparator);
+      const ranked: HallOfFamePilot[] = sorted.map((item, idx) => ({
+        ...item,
+        globalRank: idx + 1,
+        rank: idx + 1,
+      }));
+      const me = profile?.uid ? ranked.find((r) => r.uid === profile.uid) ?? null : null;
+      return {
+        topThree: ranked.slice(0, 3),
+        currentUserRankInfo: me,
+      };
+    };
+
+    const knowledge = rankBy((a, b) => {
+      if (b.completionPercent !== a.completionPercent) {
+        return b.completionPercent - a.completionPercent;
+      }
+      if (b.completedLessons !== a.completedLessons) {
+        return b.completedLessons - a.completedLessons;
+      }
+      if (b.learnedVocabCount !== a.learnedVocabCount) {
+        return b.learnedVocabCount - a.learnedVocabCount;
+      }
+      if (b.averageQuizScore !== a.averageQuizScore) {
+        return b.averageQuizScore - a.averageQuizScore;
+      }
+      return b.gemsCount - a.gemsCount;
+    });
+
+    const wealth = rankBy((a, b) => {
       if (b.gemsCount !== a.gemsCount) {
         return b.gemsCount - a.gemsCount;
       }
@@ -192,23 +306,30 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
       return b.streakDays - a.streakDays;
     });
 
-    const ranked: HallOfFamePilot[] = sorted.map((item, idx) => ({
-      ...item,
-      globalRank: idx + 1,
-      rank: idx + 1,
-    }));
-
-    const me = profile?.uid ? ranked.find((r) => r.uid === profile.uid) ?? null : null;
+    const diligence = rankBy((a, b) => {
+      if (b.effectiveAccessSeconds !== a.effectiveAccessSeconds) {
+        return b.effectiveAccessSeconds - a.effectiveAccessSeconds;
+      }
+      if (b.streakDays !== a.streakDays) {
+        return b.streakDays - a.streakDays;
+      }
+      if (b.completionPercent !== a.completionPercent) {
+        return b.completionPercent - a.completionPercent;
+      }
+      return b.gemsCount - a.gemsCount;
+    });
 
     return {
-      topThree: ranked.slice(0, 3),
-      currentUserRankInfo: me,
+      knowledge,
+      wealth,
+      diligence,
     };
   }, [
     leaderboard,
     lessons,
     profile?.uid,
     profile?.avatarUrl,
+    profile?.totalAccessSeconds,
     gemBreakdown.availableGems,
     currentUserEarnedBadgeIds,
   ]);
@@ -222,65 +343,103 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
     }
   };
 
-  const thirdPlaceGems = topThree[2]?.gemsCount ?? 0;
-  const gemsGapToPodium =
-    currentUserRankInfo && currentUserRankInfo.rank > 3
-      ? Math.max(1, thirdPlaceGems - currentUserRankInfo.gemsCount + 1)
-      : 0;
+  const visibleBoards =
+    activeFilter === 'all'
+      ? HONOR_BOARDS
+      : HONOR_BOARDS.filter((board) => board.id === activeFilter);
+
+  const hasAnyPilot = boardsData.knowledge.topThree.length > 0;
 
   return (
     <section
       aria-labelledby="pilot-hall-of-fame-heading"
-      className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7"
+      className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-7 space-y-6"
     >
-      {/* Subtle Top Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-slate-100 dark:border-slate-800/80">
-        <div className="space-y-1">
+      {/* Top Header */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800/80">
+        <div className="space-y-1.5">
           <div className="flex items-center gap-2 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524]">
             <Trophy className="w-3.5 h-3.5 shrink-0" />
-            <span>Vinh danh đường bay</span>
+            <span>Bảng vinh danh 3 hạng mục</span>
             <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
               ·
             </span>
             <span className="text-slate-500 dark:text-slate-400 font-medium">
-              Theo tổng số Ngọc hiện có
+              Trí thức · Phú hộ · Cần mẫn
             </span>
           </div>
           <h3
             id="pilot-hall-of-fame-heading"
             className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight"
           >
-            Bảng vàng phi công
+            Bảng vinh danh Phi công
           </h3>
           <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
-            Top 3 học viên sở hữu tổng số Ngọc hiện có cao nhất. Nhấn vào từng phi công để ngắm mô hình 3D.
+            Vinh danh Top 3 xuất sắc nhất ở 3 bảng: Tam đại Trí thức, Tam đại Phú hộ và Tam đại Cần mẫn. Nhấn vào từng phi công để ngắm mô hình 3D.
           </p>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
             type="button"
             onClick={() => void handleRefresh()}
             disabled={refreshing || leaderboardLoading}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             Cập nhật
           </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('leaderboard')}
-            className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap"
-          >
-            Xem toàn bộ
-            <ArrowRight className="w-4 h-4" />
-          </button>
+          {!hideViewAllButton && (
+            <button
+              type="button"
+              onClick={() => onNavigate('leaderboard')}
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Xem bảng xếp hạng
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
+      {/* Board Filter Switcher */}
+      <div className="flex flex-wrap items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 rounded-xl w-fit max-w-full">
+        <button
+          type="button"
+          onClick={() => setActiveFilter('all')}
+          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+            activeFilter === 'all'
+              ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+              : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          <Trophy className="w-3.5 h-3.5" />
+          <span>Tất cả 3 bảng</span>
+        </button>
+        {HONOR_BOARDS.map((board) => {
+          const BoardIcon = board.icon;
+          const active = activeFilter === board.id;
+          return (
+            <button
+              key={board.id}
+              type="button"
+              onClick={() => setActiveFilter(board.id)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                active
+                  ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-300/70 dark:ring-slate-600'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+              }`}
+            >
+              <BoardIcon className={`w-3.5 h-3.5 ${active ? board.headerAccentClass : ''}`} />
+              <span>{board.title}</span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* Loading Skeleton State */}
-      {leaderboardLoading && topThree.length === 0 ? (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-7 items-end">
+      {leaderboardLoading && !hasAnyPilot ? (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-2 items-end">
           {[1, 2, 3].map((slot) => (
             <div
               key={slot}
@@ -293,213 +452,273 @@ export function PilotHallOfFame({ onNavigate }: PilotHallOfFameProps) {
             </div>
           ))}
         </div>
-      ) : topThree.length === 0 ? (
+      ) : !hasAnyPilot ? (
         /* Empty State */
-        <div className="mt-6 rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-6 py-10 text-center">
+        <div className="rounded-xl border border-dashed border-slate-200 dark:border-slate-700 px-6 py-10 text-center">
           <Trophy className="w-8 h-8 text-amber-500 mx-auto mb-3" />
           <p className="text-sm font-bold text-slate-900 dark:text-white">
-            Chưa có phi công nào ghi danh Bảng vàng
+            Chưa có phi công nào ghi danh Bảng vinh danh
           </p>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4 max-w-md mx-auto">
-            Hãy học từ vựng, hoàn thành bài kiểm tra hoặc chinh phục chặng TOEIC để tích lũy Ngọc và trở thành Quán quân đầu tiên!
+            Hãy điểm danh mỗi ngày, học từ vựng và hoàn thành bài học để ghi danh vào Tam đại Trí thức, Tam đại Phú hộ và Tam đại Cần mẫn!
           </p>
           <button
             type="button"
             onClick={() => onNavigate('practice')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors"
+            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors cursor-pointer"
           >
-            Bắt đầu tích lũy Ngọc
+            Bắt đầu hành trình học tập
             <ArrowRight className="w-3.5 h-3.5" />
           </button>
         </div>
       ) : (
-        /* Podium Showcase with Radiant Position Auras */
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-7 items-end">
-          {topThree.map((pilot) => {
-            const rankPos = (pilot.rank <= 3 ? pilot.rank : 3) as 1 | 2 | 3;
-            const visual = TIER_VISUALS[rankPos];
-            const MedalIcon = visual.medalIcon;
-            const pilotRankMeta = PILOT_RANKS[pilot.currentLevel] || PILOT_RANKS.A1;
-            const isCurrentUser = Boolean(profile?.uid && pilot.uid === profile.uid);
+        /* 3 Honor Boards */
+        <div className="space-y-8">
+          {visibleBoards.map((board, boardIndex) => {
+            const BoardIcon = board.icon;
+            const { topThree, currentUserRankInfo } = boardsData[board.id];
+            const thirdPilot = topThree[2];
 
             return (
-              <button
-                key={pilot.uid}
-                type="button"
-                onClick={() => setSelectedPilot(pilot)}
-                className={`group relative text-center rounded-2xl border p-6 transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] cursor-pointer overflow-hidden ${visual.orderClass} ${visual.elevationClass} ${visual.cardSurfaceClass} ${visual.cardGlowClass}`}
+              <div
+                key={board.id}
+                className={
+                  boardIndex > 0
+                    ? 'pt-7 border-t border-slate-200/80 dark:border-slate-800/80 space-y-5'
+                    : 'space-y-5'
+                }
               >
-                {/* Top Radiant Rim Line */}
-                <div
-                  aria-hidden="true"
-                  className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${visual.pedestalBarClass}`}
-                />
-
-                {/* Soft Ambient Aura Spotlight Behind Podium Header */}
-                <div
-                  aria-hidden="true"
-                  className={`pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-56 h-56 rounded-full blur-2xl ${visual.breatheClass}`}
-                  style={{ background: visual.ambientGlowStyle }}
-                />
-
-                {/* Content Layer */}
-                <div className="relative z-10 flex flex-col items-center">
-                  {/* Rank Label Row (Zero-pill clean typography) */}
-                  <div
-                    className={`inline-flex items-center gap-1.5 text-xs font-bold tracking-tight ${visual.rankNumberClass}`}
-                  >
-                    <MedalIcon className="w-4 h-4 shrink-0" />
-                    <span>{visual.rankTitle}</span>
+                {/* Individual Board Title Row */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${board.badgeBgClass}`}
+                    >
+                      <BoardIcon className="w-5 h-5" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
+                        {board.title}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {board.subtitle}
+                      </p>
+                    </div>
                   </div>
 
-                  {/* Radiant Aura Avatar Medallion */}
-                  <div className="relative my-5 flex items-center justify-center">
-                    {/* Outer Breathing Soft Glow Halo */}
-                    <div
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute -inset-4 rounded-full blur-md ${visual.breatheClass}`}
-                      style={{ background: visual.ambientGlowStyle }}
-                    />
-
-                    {/* Rotating Conic Halo Ring */}
-                    <div
-                      aria-hidden="true"
-                      className={`pointer-events-none absolute -inset-1.5 rounded-full opacity-90 ${visual.spinClass}`}
-                      style={{ background: visual.conicRingStyle }}
-                    />
-
-                    {/* Inner Mask Ring for Crisp Halo Separation */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute -inset-[3px] rounded-full bg-white dark:bg-slate-900"
-                    />
-
-                    {/* Pilot Avatar / Initials Crest */}
-                    <div
-                      className={`relative overflow-hidden flex items-center justify-center rounded-full border-2 font-extrabold tracking-tight shadow-inner ${
-                        rankPos === 1 ? 'w-20 h-20 text-2xl' : 'w-16 h-16 text-xl'
-                      } ${visual.avatarSurfaceClass}`}
-                    >
-                      {sanitizeAvatarUrl(pilot.avatarUrl) ? (
-                        <img
-                          src={sanitizeAvatarUrl(pilot.avatarUrl)}
-                          alt={pilot.displayName}
-                          className="w-full h-full object-cover"
-                        />
-                      ) : (
-                        getInitials(pilot.displayName)
+                  {currentUserRankInfo && (
+                    <div className="text-xs text-slate-600 dark:text-slate-300 tabular-nums sm:text-right">
+                      <span className="font-bold text-slate-900 dark:text-white">
+                        Hạng của bạn: #{currentUserRankInfo.rank}
+                      </span>
+                      <span className="mx-1.5 text-slate-400" aria-hidden="true">
+                        ·
+                      </span>
+                      {board.id === 'knowledge' && (
+                        <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                          {currentUserRankInfo.completionPercent}% hoàn thiện
+                        </span>
+                      )}
+                      {board.id === 'wealth' && (
+                        <span className="font-semibold text-amber-700 dark:text-amber-400">
+                          {currentUserRankInfo.gemsCount.toLocaleString('vi-VN')} Ngọc
+                        </span>
+                      )}
+                      {board.id === 'diligence' && (
+                        <span className="font-semibold text-sky-700 dark:text-sky-400">
+                          {formatAccessDurationVi(currentUserRankInfo.effectiveAccessSeconds)}
+                        </span>
+                      )}
+                      {currentUserRankInfo.rank > 3 && thirdPilot && board.id === 'wealth' && (
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                          Cần thêm{' '}
+                          <strong className="text-[#D94E00] dark:text-[#FF8524]">
+                            {Math.max(
+                              1,
+                              thirdPilot.gemsCount - currentUserRankInfo.gemsCount + 1
+                            ).toLocaleString('vi-VN')}{' '}
+                            Ngọc
+                          </strong>{' '}
+                          để vào Top 3
+                        </span>
                       )}
                     </div>
-
-                    {/* Numeric Position Medallion Stamp */}
-                    <span
-                      className={`absolute -bottom-2 left-1/2 -translate-x-1/2 min-w-[26px] h-6 px-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-[11px] font-extrabold flex items-center justify-center tabular-nums shadow-sm`}
-                    >
-                      #{rankPos}
-                    </span>
-                  </div>
-
-                  {/* Pilot Name & Quiet Unboxed Metadata */}
-                  <h4
-                    title={pilot.displayName}
-                    className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white max-w-full truncate px-1"
-                  >
-                    {pilot.displayName}
-                    {isCurrentUser && (
-                      <span className="ml-1.5 text-xs font-bold text-[#D94E00] dark:text-[#FF8524]">
-                        (Bạn)
-                      </span>
-                    )}
-                  </h4>
-
-                  <div className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
-                    <span>{pilotRankMeta.rankVi}</span>
-                    <span aria-hidden="true">·</span>
-                    <span>CEFR {pilot.currentLevel}</span>
-                    <span aria-hidden="true">·</span>
-                    <span className="tabular-nums">{pilot.streakDays} ngày bay</span>
-                  </div>
-
-                  {pilot.badges.length > 0 && (
-                    <div className="mt-2.5 flex justify-center max-w-full">
-                      <LevelBadgeStrip badges={pilot.badges} size="xs" showHighestTitle />
-                    </div>
                   )}
-
-                  {/* Total Current Gems Counter */}
-                  <div className="mt-4 pt-4 w-full border-t border-slate-200/70 dark:border-slate-700/60 flex flex-col items-center">
-                    <div
-                      className={`inline-flex items-center gap-1.5 font-extrabold tabular-nums ${
-                        rankPos === 1 ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
-                      } ${visual.gemTextClass}`}
-                    >
-                      <Gem className={rankPos === 1 ? 'w-5 h-5 shrink-0' : 'w-4 h-4 shrink-0'} />
-                      <span>{pilot.gemsCount.toLocaleString('vi-VN')}</span>
-                    </div>
-                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
-                      Ngọc hiện có
-                    </span>
-
-                    <span className="mt-3 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 group-hover:text-[#D94E00] dark:group-hover:text-[#FF8524] transition-colors">
-                      <Eye className="w-3.5 h-3.5" />
-                      Xem Phi công 3D
-                    </span>
-                  </div>
                 </div>
-              </button>
+
+                {/* Podium Showcase with Radiant Position Auras */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 pt-2 items-end">
+                  {topThree.map((pilot) => {
+                    const rankPos = (pilot.rank <= 3 ? pilot.rank : 3) as 1 | 2 | 3;
+                    const visual = TIER_VISUALS[rankPos];
+                    const MedalIcon = visual.medalIcon;
+                    const pilotRankMeta = PILOT_RANKS[pilot.currentLevel] || PILOT_RANKS.A1;
+                    const isCurrentUser = Boolean(profile?.uid && pilot.uid === profile.uid);
+                    const safeAvatar = sanitizeAvatarUrl(pilot.avatarUrl);
+
+                    return (
+                      <button
+                        key={`${board.id}-${pilot.uid}`}
+                        type="button"
+                        onClick={() => setSelectedPilot(pilot)}
+                        className={`group relative text-center rounded-2xl border p-5 sm:p-6 transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] cursor-pointer overflow-hidden ${visual.orderClass} ${visual.elevationClass} ${visual.cardSurfaceClass} ${visual.cardGlowClass}`}
+                      >
+                        {/* Top Radiant Rim Line */}
+                        <div
+                          aria-hidden="true"
+                          className={`absolute inset-x-0 top-0 h-1 bg-gradient-to-r ${visual.pedestalBarClass}`}
+                        />
+
+                        {/* Soft Ambient Aura Spotlight Behind Podium Header */}
+                        <div
+                          aria-hidden="true"
+                          className={`pointer-events-none absolute -top-10 left-1/2 -translate-x-1/2 w-56 h-56 rounded-full blur-2xl ${visual.breatheClass}`}
+                          style={{ background: visual.ambientGlowStyle }}
+                        />
+
+                        {/* Content Layer */}
+                        <div className="relative z-10 flex flex-col items-center">
+                          {/* Rank Label Row */}
+                          <div
+                            className={`inline-flex items-center gap-1.5 text-xs font-bold tracking-tight ${visual.rankNumberClass}`}
+                          >
+                            <MedalIcon className="w-4 h-4 shrink-0" />
+                            <span>{board.rankLabels[rankPos]}</span>
+                          </div>
+
+                          {/* Radiant Aura Avatar Medallion */}
+                          <div className="relative my-4 flex items-center justify-center">
+                            <div
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -inset-4 rounded-full blur-md ${visual.breatheClass}`}
+                              style={{ background: visual.ambientGlowStyle }}
+                            />
+                            <div
+                              aria-hidden="true"
+                              className={`pointer-events-none absolute -inset-1.5 rounded-full opacity-90 ${visual.spinClass}`}
+                              style={{ background: visual.conicRingStyle }}
+                            />
+                            <div
+                              aria-hidden="true"
+                              className="pointer-events-none absolute -inset-[3px] rounded-full bg-white dark:bg-slate-900"
+                            />
+                            <div
+                              className={`relative overflow-hidden flex items-center justify-center rounded-full border-2 font-extrabold tracking-tight shadow-inner ${
+                                rankPos === 1 ? 'w-20 h-20 text-2xl' : 'w-16 h-16 text-xl'
+                              } ${visual.avatarSurfaceClass}`}
+                            >
+                              {safeAvatar ? (
+                                <img
+                                  src={safeAvatar}
+                                  alt={pilot.displayName}
+                                  referrerPolicy="no-referrer"
+                                  className="w-full h-full object-cover"
+                                />
+                              ) : (
+                                getInitials(pilot.displayName)
+                              )}
+                            </div>
+
+                            <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 min-w-[26px] h-6 px-1.5 rounded-full bg-slate-900 dark:bg-white text-white dark:text-slate-950 text-[11px] font-extrabold flex items-center justify-center tabular-nums shadow-sm">
+                              #{rankPos}
+                            </span>
+                          </div>
+
+                          {/* Pilot Name & Quiet Metadata */}
+                          <h5
+                            title={pilot.displayName}
+                            className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white max-w-full truncate px-1"
+                          >
+                            {pilot.displayName}
+                            {isCurrentUser && (
+                              <span className="ml-1.5 text-xs font-bold text-[#D94E00] dark:text-[#FF8524]">
+                                (Bạn)
+                              </span>
+                            )}
+                          </h5>
+
+                          <div className="mt-1 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400">
+                            <span>{pilotRankMeta.rankVi}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>CEFR {pilot.currentLevel}</span>
+                          </div>
+
+                          {pilot.badges.length > 0 && (
+                            <div className="mt-2 flex justify-center max-w-full">
+                              <LevelBadgeStrip badges={pilot.badges} size="xs" showHighestTitle />
+                            </div>
+                          )}
+
+                          {/* Board-Specific Metric Highlight */}
+                          <div className="mt-4 pt-3.5 w-full border-t border-slate-200/70 dark:border-slate-700/60 flex flex-col items-center">
+                            {board.id === 'knowledge' && (
+                              <>
+                                <div
+                                  className={`inline-flex items-center gap-1.5 font-extrabold tabular-nums ${
+                                    rankPos === 1 ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
+                                  } ${visual.metricTextClass}`}
+                                >
+                                  <GraduationCap
+                                    className={rankPos === 1 ? 'w-5 h-5 shrink-0' : 'w-4 h-4 shrink-0'}
+                                  />
+                                  <span>{pilot.completionPercent}%</span>
+                                </div>
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                  {pilot.completedLessons}/{pilot.totalLessons} bài ·{' '}
+                                  {pilot.learnedVocabCount} từ vựng
+                                </span>
+                              </>
+                            )}
+
+                            {board.id === 'wealth' && (
+                              <>
+                                <div
+                                  className={`inline-flex items-center gap-1.5 font-extrabold tabular-nums ${
+                                    rankPos === 1 ? 'text-2xl sm:text-3xl' : 'text-xl sm:text-2xl'
+                                  } ${visual.metricTextClass}`}
+                                >
+                                  <Gem
+                                    className={rankPos === 1 ? 'w-5 h-5 shrink-0' : 'w-4 h-4 shrink-0'}
+                                  />
+                                  <span>{pilot.gemsCount.toLocaleString('vi-VN')}</span>
+                                </div>
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5">
+                                  Ngọc hiện có
+                                </span>
+                              </>
+                            )}
+
+                            {board.id === 'diligence' && (
+                              <>
+                                <div
+                                  className={`inline-flex items-center gap-1.5 font-extrabold tabular-nums ${
+                                    rankPos === 1 ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
+                                  } ${visual.metricTextClass}`}
+                                >
+                                  <Clock
+                                    className={rankPos === 1 ? 'w-5 h-5 shrink-0' : 'w-4 h-4 shrink-0'}
+                                  />
+                                  <span>{formatAccessDurationVi(pilot.effectiveAccessSeconds)}</span>
+                                </div>
+                                <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
+                                  Thời gian truy cập · {pilot.streakDays} ngày bay
+                                </span>
+                              </>
+                            )}
+
+                            <span className="mt-2.5 inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 group-hover:text-[#D94E00] dark:group-hover:text-[#FF8524] transition-colors">
+                              <Eye className="w-3.5 h-3.5" />
+                              Xem Phi công 3D
+                            </span>
+                          </div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             );
           })}
-        </div>
-      )}
-
-      {/* Personal Standing Footer Strip */}
-      {currentUserRankInfo && (
-        <div className="mt-6 pt-4 border-t border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs sm:text-sm">
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-600 dark:text-slate-300 tabular-nums">
-            <span className="font-bold text-slate-900 dark:text-white">
-              Vị trí của bạn: #{currentUserRankInfo.rank}
-            </span>
-            <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
-              ·
-            </span>
-            <span>
-              {currentUserRankInfo.gemsCount.toLocaleString('vi-VN')} Ngọc hiện có
-            </span>
-            {currentUserRankInfo.rank <= 3 ? (
-              <>
-                <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-                <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-                  Bạn đang tỏa sáng trên Bảng vàng phi công!
-                </span>
-              </>
-            ) : (
-              <>
-                <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-                <span>
-                  Cần thêm{' '}
-                  <strong className="text-[#D94E00] dark:text-[#FF8524]">
-                    {gemsGapToPodium.toLocaleString('vi-VN')} Ngọc
-                  </strong>{' '}
-                  để vào Top 3
-                </span>
-              </>
-            )}
-          </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              type="button"
-              onClick={() => onNavigate('pilot-hangar')}
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap"
-            >
-              Đổi thưởng Ngọc
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
         </div>
       )}
 

@@ -6,6 +6,8 @@ import {
   BookOpen,
   BookOpenText,
   Briefcase,
+  CalendarCheck2,
+  CheckCircle2,
   ClipboardCheck,
   Compass,
   Dumbbell,
@@ -15,6 +17,7 @@ import {
   Gamepad2,
   Gem,
   Home,
+  Loader2,
   LogOut,
   Maximize2,
   Menu,
@@ -44,6 +47,10 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { APP_BRAND, PILOT_RANKS } from '../data';
+import {
+  DAILY_CHECKIN_REWARD_GEMS,
+  hasCheckedInToday,
+} from '../data/dailyCheckIn';
 import {
   openDirectMessageInbox,
   subscribeDirectMessageUnreadCount,
@@ -105,16 +112,37 @@ export function Layout({
   onExitFocusMode,
   children,
 }: LayoutProps) {
-  const { profile, isAdmin, signOutUser, gemBreakdown } = useApp();
+  const {
+    profile,
+    isAdmin,
+    signOutUser,
+    gemBreakdown,
+    hangarState,
+    hangarHydrated,
+    claimDailyCheckIn,
+  } = useApp();
   const { theme, toggleTheme } = useTheme();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
+  const [claimingCheckIn, setClaimingCheckIn] = useState(false);
   const [leaderboardImpact, setLeaderboardImpact] = useState<{
     key: number;
     amount: number;
   } | null>(null);
+
+  const checkedInToday = hasCheckedInToday(hangarState.dailyCheckIn);
+
+  const handleQuickCheckIn = async () => {
+    if (claimingCheckIn || !hangarHydrated || checkedInToday) return;
+    setClaimingCheckIn(true);
+    try {
+      await claimDailyCheckIn();
+    } finally {
+      setClaimingCheckIn(false);
+    }
+  };
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
   useEffect(() => subscribeDirectMessageUnreadCount(setDmUnreadCount), []);
@@ -484,6 +512,49 @@ export function Layout({
             </div>
 
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+              <button
+                type="button"
+                onClick={() => void handleQuickCheckIn()}
+                disabled={!hangarHydrated || claimingCheckIn || checkedInToday}
+                title={
+                  checkedInToday
+                    ? `Bạn đã điểm danh hôm nay (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc). Quay lại vào ngày mai nhé!`
+                    : `Điểm danh mỗi ngày để nhận ngay +${DAILY_CHECKIN_REWARD_GEMS} Ngọc`
+                }
+                aria-label={
+                  checkedInToday
+                    ? 'Đã điểm danh hôm nay'
+                    : `Điểm danh hôm nay nhận ${DAILY_CHECKIN_REWARD_GEMS} Ngọc`
+                }
+                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap ${
+                  checkedInToday
+                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default'
+                    : 'border-amber-500/60 bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white hover:from-[#FF7A1A] hover:to-amber-400 shadow-[0_0_14px_rgba(255,107,0,0.3)] cursor-pointer disabled:opacity-60'
+                }`}
+              >
+                {claimingCheckIn ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" />
+                ) : checkedInToday ? (
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                ) : (
+                  <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
+                )}
+                <span className="hidden lg:inline">
+                  {checkedInToday
+                    ? 'Đã điểm danh'
+                    : `Điểm danh +${DAILY_CHECKIN_REWARD_GEMS}`}
+                </span>
+                <span className="lg:hidden">
+                  {checkedInToday ? 'Đã điểm' : `+${DAILY_CHECKIN_REWARD_GEMS}`}
+                </span>
+                {!checkedInToday && hangarHydrated && (
+                  <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5 pointer-events-none">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-80" />
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-200 ring-1 ring-[#FF6B00]" />
+                  </span>
+                )}
+              </button>
+
               <button
                 type="button"
                 onClick={() => openDirectMessageInbox()}

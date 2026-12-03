@@ -424,6 +424,14 @@ export interface LuckyWheelState {
   recentHistory: LuckyWheelSpinRecord[];
 }
 
+export interface DailyCheckInState {
+  lastCheckInDate: string;
+  streakDays: number;
+  totalCheckIns: number;
+  totalGemsEarned: number;
+  recentDates: string[];
+}
+
 export interface PilotHangarDoc {
   uid: string;
   pilotGender?: PilotGender | null;
@@ -441,6 +449,7 @@ export interface PilotHangarDoc {
   spentGems: number;
   bonusGems: number;
   luckyWheel?: LuckyWheelState;
+  dailyCheckIn?: DailyCheckInState;
   updatedAt: unknown;
 }
 

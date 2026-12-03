@@ -1118,11 +1118,15 @@
         },
         "bonusGems": {
           "type": "number",
-          "description": "Additional gems earned from mini-games, daily lucky wheel spins, marketplace sales, admin grants, and special activities (0 to 100,000,000)."
+          "description": "Additional gems earned from mini-games, daily check-ins (+500 gems/day), daily lucky wheel spins, marketplace sales, admin grants, and special activities (0 to 100,000,000)."
         },
         "luckyWheel": {
           "type": "object",
           "description": "Per-user Daily Lucky Wheel state (lastDailySpinDate YYYY-MM-DD, extraSpins 0..50, totalSpins, totalGemsWon, lastRewardLabel, recentHistory bounded to 8 items)."
+        },
+        "dailyCheckIn": {
+          "type": "object",
+          "description": "Per-user Daily Check-In state awarding +500 Gems once per calendar day (lastCheckInDate YYYY-MM-DD, streakDays 0..10000, totalCheckIns 0..100000, totalGemsEarned 0..100000000, recentDates bounded to 7 items)."
         },
         "updatedAt": {
           "type": "string",

@@ -11,6 +11,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { GemLeaderboardFlight } from './components/GemLeaderboardFlight';
 import { Layout } from './components/Layout';
 import { LeaderboardPanel } from './components/LeaderboardPanel';
+import { PilotHallOfFame } from './components/PilotHallOfFame';
 import { LevelUpCelebrationModal } from './components/LevelUpCelebrationModal';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { ToastContainer } from './components/ToastContainer';
@@ -476,7 +477,12 @@ function AppShell() {
             {route === 'progress' && (
               <ProgressPage onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')} />
             )}
-            {route === 'leaderboard' && <LeaderboardPanel />}
+            {route === 'leaderboard' && (
+              <div className="space-y-6">
+                <PilotHallOfFame onNavigate={handleNavigate} hideViewAllButton />
+                <LeaderboardPanel />
+              </div>
+            )}
             {route === 'feedback' && <FeedbackPage />}
             {route === 'account' && (
               <AccountPage

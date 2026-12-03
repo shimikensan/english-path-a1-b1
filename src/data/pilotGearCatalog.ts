@@ -1,4 +1,5 @@
 import type {
+  DailyCheckInState,
   LessonDoc,
   LuckyWheelState,
   QuizResultDoc,
@@ -6,6 +7,7 @@ import type {
   UserProgressDoc,
   UserVocabularyDoc,
 } from '../types';
+import { DEFAULT_DAILY_CHECKIN_STATE } from './dailyCheckIn';
 
 export type PilotGearSlot =
   | 'helmet'
@@ -104,6 +106,7 @@ export interface PilotHangarState {
   spentGems: number;
   bonusGems: number;
   luckyWheel: LuckyWheelState;
+  dailyCheckIn: DailyCheckInState;
 }
 
 export const DEFAULT_LUCKY_WHEEL_STATE: LuckyWheelState = {
@@ -159,6 +162,7 @@ export const DEFAULT_HANGAR_STATE: PilotHangarState = {
   spentGems: 0,
   bonusGems: 0,
   luckyWheel: { ...DEFAULT_LUCKY_WHEEL_STATE, recentHistory: [] },
+  dailyCheckIn: { ...DEFAULT_DAILY_CHECKIN_STATE, recentDates: [] },
 };
 
 export const PILOT_GEAR_SLOT_LABELS: Record<PilotGearSlot, string> = {

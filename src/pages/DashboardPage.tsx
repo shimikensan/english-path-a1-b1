@@ -27,6 +27,7 @@ import {
   YAxis,
 } from 'recharts';
 import { DailyChallengesWidget } from '../components/DailyChallengesWidget';
+import { DailyCheckInBanner } from '../components/DailyCheckInBanner';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { calculateLessonCompletion, LessonMiniProgress } from '../components/LessonMiniProgress';
 import {
@@ -350,6 +351,9 @@ export function DashboardPage({
           </div>
         </div>
       </section>
+
+      {/* Daily Check-In Banner (+500 Gems Every Day) */}
+      <DailyCheckInBanner />
 
       {/* Daily Lucky Wheel Banner (1 Free Spin Every Study Day) */}
       <DailyLuckyWheelBanner onOpenWheel={() => setLuckyWheelOpen(true)} />

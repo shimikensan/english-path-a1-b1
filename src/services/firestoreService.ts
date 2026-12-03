@@ -93,8 +93,20 @@ import type {
   UserVocabularyDoc,
   VocabularyItem,
 } from '../types';
+import {
+  buildNextDailyCheckInState,
+  DAILY_CHECKIN_REWARD_GEMS,
+  mergeDailyCheckInStates,
+  normalizeDailyCheckInState,
+} from '../data/dailyCheckIn';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
-import { calculateUpdatedStreak, sanitizeId, toTimestampMillis, truncate } from '../utils/helpers';
+import {
+  calculateUpdatedStreak,
+  getLocalDateString,
+  sanitizeId,
+  toTimestampMillis,
+  truncate,
+} from '../utils/helpers';
 
 // --- Lightweight Local TTL Cache (cuts repeat Firestore read units on reloads) ---
 
@@ -2937,6 +2949,7 @@ export function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): Pilo
     spentGems: Math.max(0, Math.min(100000000, Math.floor(Number(raw.spentGems ?? 0) || 0))),
     bonusGems: Math.max(0, Math.min(100000000, Math.floor(Number(raw.bonusGems ?? 0) || 0))),
     luckyWheel: normalizeLuckyWheelState(raw.luckyWheel),
+    dailyCheckIn: normalizeDailyCheckInState(raw.dailyCheckIn),
   };
 }
 
@@ -2965,6 +2978,7 @@ export function buildCleanPilotHangarPayload(
     spentGems: safe.spentGems,
     bonusGems: safe.bonusGems,
     luckyWheel: normalizeLuckyWheelState(safe.luckyWheel),
+    dailyCheckIn: normalizeDailyCheckInState(safe.dailyCheckIn),
     updatedAt: serverTimestamp(),
   };
   if (safe.pilotGender) {
@@ -2989,6 +3003,10 @@ export function preserveExistingHangarMonotonicFields(
       ? existingRaw.luckyWheel
       : null;
   const baseWheel = normalizeLuckyWheelState(candidate.luckyWheel);
+  const mergedCheckIn = mergeDailyCheckInStates(
+    candidate.dailyCheckIn,
+    normalizeDailyCheckInState(existingRaw.dailyCheckIn)
+  );
   return {
     ...candidate,
     spentGems: Math.min(
@@ -3010,6 +3028,7 @@ export function preserveExistingHangarMonotonicFields(
         safeExistingMonotonicInt(existingWheel?.totalGemsWon, 10000000)
       ),
     },
+    dailyCheckIn: mergedCheckIn,
   };
 }
 
@@ -3151,6 +3170,11 @@ export async function savePilotHangarState(
       ),
     };
 
+    const mergedCheckIn = mergeDailyCheckInStates(
+      safe.dailyCheckIn,
+      normalizeDailyCheckInState(existingData.dailyCheckIn)
+    );
+
     return {
       pilotGender: resolvedGender,
       ownedItemIds: mergedOwnedIds,
@@ -3158,6 +3182,7 @@ export async function savePilotHangarState(
       spentGems: mergedSpent,
       bonusGems: mergedBonus,
       luckyWheel: mergedWheel,
+      dailyCheckIn: mergedCheckIn,
     };
   };
 
@@ -3258,6 +3283,87 @@ export async function savePilotHangarState(
           }
         }
         handleFirestoreError(fallbackError, OperationType.WRITE, path);
+      }
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function claimDailyCheckInInHangar(
+  uid: string,
+  fallbackState: PilotHangarState,
+  todayStr: string = getLocalDateString()
+): Promise<{
+  claimed: boolean;
+  alreadyClaimed: boolean;
+  rewardGems: number;
+  hangar: PilotHangarState;
+}> {
+  const path = `pilot_hangar/${uid}`;
+  const ref = doc(db, 'pilot_hangar', uid);
+  const safeFallback = normalizeHangarState(fallbackState);
+
+  if (!auth.currentUser || !auth.currentUser.emailVerified || auth.currentUser.uid !== uid) {
+    throw new Error('Vui lòng đăng nhập và xác minh email để điểm danh nhận Ngọc.');
+  }
+
+  const applyCheckIn = (existingRaw: Partial<PilotHangarDoc> | null) => {
+    const base = existingRaw ? normalizeHangarState(existingRaw) : safeFallback;
+    const currentCheckIn = normalizeDailyCheckInState(base.dailyCheckIn);
+    if (currentCheckIn.lastCheckInDate === todayStr) {
+      return {
+        claimed: false,
+        alreadyClaimed: true,
+        rewardGems: 0,
+        nextState: base,
+      };
+    }
+
+    const nextCheckIn = buildNextDailyCheckInState(currentCheckIn, todayStr);
+    const nextState: PilotHangarState = preserveExistingHangarMonotonicFields(existingRaw, {
+      ...base,
+      bonusGems: Math.min(100000000, base.bonusGems + DAILY_CHECKIN_REWARD_GEMS),
+      dailyCheckIn: nextCheckIn,
+    });
+    return {
+      claimed: true,
+      alreadyClaimed: false,
+      rewardGems: DAILY_CHECKIN_REWARD_GEMS,
+      nextState,
+    };
+  };
+
+  const runTx = async () => {
+    return runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      const existingRaw = snap.exists() ? (snap.data() as Partial<PilotHangarDoc>) : null;
+      const result = applyCheckIn(existingRaw);
+      if (result.claimed) {
+        tx.set(ref, buildCleanPilotHangarPayload(uid, result.nextState));
+      }
+      return {
+        claimed: result.claimed,
+        alreadyClaimed: result.alreadyClaimed,
+        rewardGems: result.rewardGems,
+        hangar: result.nextState,
+      };
+    });
+  };
+
+  try {
+    return await runTx();
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw error;
+    }
+    const code = (error as { code?: string } | null)?.code;
+    if (auth.currentUser && (code === 'permission-denied' || code === 'aborted' || code === 'failed-precondition')) {
+      try {
+        await auth.currentUser.reload().catch(() => undefined);
+        await auth.currentUser.getIdToken(true);
+        return await runTx();
+      } catch (retryErr) {
+        handleFirestoreError(retryErr, OperationType.WRITE, path);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, path);

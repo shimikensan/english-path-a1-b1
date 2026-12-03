@@ -14,6 +14,12 @@ import {
   type User,
 } from 'firebase/auth';
 import { ALL_DEFAULT_LESSONS, DEFAULT_LEVELS, DEFAULT_READING_PASSAGES } from '../data';
+import {
+  DAILY_CHECKIN_REWARD_GEMS,
+  hasCheckedInToday,
+  mergeDailyCheckInStates,
+  normalizeDailyCheckInState,
+} from '../data/dailyCheckIn';
 import { computeEarnedLevelBadgeIds } from '../data/levelBadges';
 import {
   getLuckyWheelAvailability,
@@ -72,6 +78,7 @@ import {
   normalizeLuckyWheelState,
   purchaseMarketListing,
   savePilotHangarState,
+  claimDailyCheckInInHangar,
   seedCurriculumToFirestore,
   subscribeActiveMarketListings,
   subscribePilotHangar,
@@ -262,6 +269,11 @@ interface AppContextValue {
   cancelMyStallListing: (listingId: string) => Promise<boolean>;
   buyFromPlayerStall: (listingId: string) => Promise<boolean>;
   awardBonusGems: (amount: number, reason?: string) => void;
+  claimDailyCheckIn: () => Promise<{
+    claimed: boolean;
+    alreadyClaimed?: boolean;
+    rewardGems: number;
+  }>;
   consumeLuckyWheelTurn: () => boolean;
   consumePaidLuckyWheelTurn: () => boolean;
   grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
@@ -732,6 +744,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   luckyWheel: isConfirmedServer
                     ? remoteHangar.luckyWheel
                     : mergeLuckyWheelStates(prev.luckyWheel, remoteHangar.luckyWheel),
+                  dailyCheckIn: isConfirmedServer
+                    ? remoteHangar.dailyCheckIn
+                    : mergeDailyCheckInStates(prev.dailyCheckIn, remoteHangar.dailyCheckIn),
                 };
                 try {
                   window.localStorage.setItem(
@@ -814,6 +829,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             spentGems: Math.max(0, Math.floor(Number(parsed.spentGems ?? 0) || 0)),
             bonusGems: Math.max(0, Math.floor(Number(parsed.bonusGems ?? 0) || 0)),
             luckyWheel: normalizeLuckyWheelState(parsed.luckyWheel),
+            dailyCheckIn: normalizeDailyCheckInState(parsed.dailyCheckIn),
           });
         } else {
           setHangarState(DEFAULT_HANGAR_STATE);
@@ -1743,6 +1759,61 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, persistHangar, addToast]
   );
 
+  const claimDailyCheckIn = useCallback(async (): Promise<{
+    claimed: boolean;
+    alreadyClaimed?: boolean;
+    rewardGems: number;
+  }> => {
+    const uid = profile?.uid || firebaseUser?.uid;
+    if (!uid) {
+      addToast('info', 'Vui lòng đăng nhập để điểm danh nhận +500 Ngọc mỗi ngày.');
+      return { claimed: false, rewardGems: 0 };
+    }
+    if (!navigator.onLine) {
+      addToast('info', 'Bạn cần kết nối mạng để điểm danh và lưu +500 Ngọc lên hệ thống.');
+      return { claimed: false, rewardGems: 0 };
+    }
+    if (hasCheckedInToday(hangarStateRef.current.dailyCheckIn)) {
+      addToast('info', 'Bạn đã điểm danh hôm nay rồi! Hẹn gặp lại vào ngày mai để nhận thêm +500 Ngọc.');
+      return { claimed: false, alreadyClaimed: true, rewardGems: 0 };
+    }
+    try {
+      const result = await claimDailyCheckInInHangar(uid, hangarStateRef.current);
+      setHangarState(result.hangar);
+      hangarStateRef.current = result.hangar;
+      try {
+        window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(result.hangar));
+      } catch {
+        // Ignore storage quota errors
+      }
+      if (result.alreadyClaimed) {
+        addToast('info', 'Bạn đã điểm danh hôm nay rồi! Quay lại vào ngày mai để nhận tiếp +500 Ngọc.');
+        return { claimed: false, alreadyClaimed: true, rewardGems: 0 };
+      }
+      triggerGemFlight({
+        amount: result.rewardGems || DAILY_CHECKIN_REWARD_GEMS,
+        lessonCompleted: false,
+        label: `Điểm danh hôm nay · +${DAILY_CHECKIN_REWARD_GEMS} Ngọc`,
+      });
+      addToast(
+        'success',
+        `Điểm danh thành công! Bạn nhận được +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc (chuỗi ${result.hangar.dailyCheckIn.streakDays} ngày).`,
+        { durationMs: 5500 }
+      );
+      return { claimed: true, rewardGems: result.rewardGems };
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        notifyQuotaExceeded();
+      }
+      const msg =
+        err instanceof Error && !err.message.trim().startsWith('{')
+          ? err.message
+          : 'Không thể điểm danh lúc này. Vui lòng thử lại sau.';
+      addToast('error', msg);
+      return { claimed: false, rewardGems: 0 };
+    }
+  }, [profile?.uid, firebaseUser?.uid, addToast, triggerGemFlight, notifyQuotaExceeded]);
+
   const consumeLuckyWheelTurn = useCallback((): boolean => {
     const uid = profile?.uid || firebaseUser?.uid;
     if (!uid) return false;
@@ -2074,6 +2145,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         spentGems: Math.min(100000000, current.spentGems + item.priceGems),
         bonusGems: current.bonusGems,
         luckyWheel: current.luckyWheel,
+        dailyCheckIn: current.dailyCheckIn,
       };
       const saved = await persistHangar(uid, next);
       if (!saved) {
@@ -2897,6 +2969,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cancelMyStallListing,
         buyFromPlayerStall,
         awardBonusGems,
+        claimDailyCheckIn,
         consumeLuckyWheelTurn,
         consumePaidLuckyWheelTurn,
         grantLuckyWheelReward,
