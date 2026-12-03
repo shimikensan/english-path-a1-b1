@@ -8,7 +8,9 @@ import {
   ChevronRight,
   ChevronUp,
   Clock,
+  EyeOff,
   Flower2,
+  Footprints,
   Gem,
   Loader2,
   Lock,
@@ -17,12 +19,17 @@ import {
   Sprout,
   Sun,
   Trash2,
+  Trophy,
 } from 'lucide-react';
 import { FarmHarvestQuizModal } from '../components/farm/FarmHarvestQuizModal';
 import {
   SunflowerFarm3DScene,
   type FarmCameraPreset,
 } from '../components/farm/SunflowerFarm3DScene';
+import {
+  VisitPlayerFarmModal,
+  type FarmVisitTarget,
+} from '../components/farm/VisitPlayerFarmModal';
 import { useApp } from '../context/AppContext';
 import { computeLevelBadgeProgress } from '../data/levelBadges';
 import {
@@ -57,6 +64,7 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
     plantSunflowerSeed,
     harvestSunflowerPlot,
     clearWitheredSunflowerPlot,
+    clearFarmTheftHistory,
   } = useApp();
 
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
@@ -68,6 +76,8 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
   const [hudExpanded, setHudExpanded] = useState<boolean>(true);
   const [busyPlotIndex, setBusyPlotIndex] = useState<number | null>(null);
   const [harvestModalPlotIndex, setHarvestModalPlotIndex] = useState<number | null>(null);
+  const [visitThiefTarget, setVisitThiefTarget] = useState<FarmVisitTarget | null>(null);
+  const [clearingTheftLog, setClearingTheftLog] = useState<boolean>(false);
 
   // Live 1-second timer for accurate 24h / 48h / 72h transitions & countdowns
   useEffect(() => {
@@ -244,6 +254,12 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                 <Gem className="w-3.5 h-3.5" />
                 {gemBreakdown.availableGems.toLocaleString('vi-VN')}
               </span>
+              {farmState.recentThefts.length > 0 && (
+                <span className="inline-flex items-center gap-1 text-rose-300 font-bold">
+                  <Footprints className="w-3.5 h-3.5" />
+                  Bị trộm: {farmState.recentThefts.length} lượt
+                </span>
+              )}
             </div>
           </div>
 
@@ -502,6 +518,124 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                 )}
               </div>
             </div>
+          </div>
+        )}
+      </section>
+
+      {/* Recent Theft Trace Alerts & Visit Leaderboard Bar */}
+      <section className="rounded-2xl border border-slate-800 bg-slate-900/80 p-4 sm:p-5 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-0.5">
+            <h3 className="text-sm sm:text-base font-extrabold text-white flex items-center gap-2">
+              <Footprints className="w-4 h-4 text-rose-400" />
+              <span>
+                Nhật ký Trộm hoa & Dấu vết ({farmState.recentThefts.length})
+              </span>
+            </h3>
+            <p className="text-xs text-slate-400">
+              Khi hoa chín (24–72 giờ), người chơi khác từ Bảng xếp hạng có thể ghé thăm và thu hoạch trộm. Người trộm sẽ để lại dấu vết trừ khi chịu mất 50% Ngọc để ẩn danh.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {farmState.recentThefts.length > 0 && (
+              <button
+                type="button"
+                disabled={clearingTheftLog}
+                onClick={async () => {
+                  setClearingTheftLog(true);
+                  try {
+                    await clearFarmTheftHistory();
+                  } finally {
+                    setClearingTheftLog(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-700 text-xs font-semibold text-slate-300 hover:bg-slate-800 hover:text-white transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{clearingTheftLog ? 'Đang xóa...' : 'Xóa nhật ký'}</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate('leaderboard')}
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#FF7D1F] text-white text-xs font-extrabold transition-colors cursor-pointer"
+            >
+              <Trophy className="w-3.5 h-3.5" />
+              <span>Sang Bảng xếp hạng thăm vườn</span>
+            </button>
+          </div>
+        </div>
+
+        {farmState.recentThefts.length > 0 && (
+          <div className="space-y-2 max-h-64 overflow-y-auto pr-1">
+            {farmState.recentThefts.map((ev) => {
+              const seedCfg = SUNFLOWER_SEED_BY_LEVEL[ev.levelId];
+              const timeStr = new Date(ev.stolenAtMs).toLocaleString('vi-VN', {
+                hour: '2-digit',
+                minute: '2-digit',
+                day: '2-digit',
+                month: '2-digit',
+              });
+              const canRetaliate = !ev.stealth && ev.thiefUid !== 'anonymous';
+
+              return (
+                <div
+                  key={ev.eventId}
+                  className={`rounded-xl border px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs ${
+                    ev.stealth
+                      ? 'border-violet-500/35 bg-violet-950/20'
+                      : 'border-rose-500/35 bg-rose-950/20'
+                  }`}
+                >
+                  <div className="space-y-0.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ev.stealth ? (
+                        <span className="inline-flex items-center gap-1 font-extrabold text-violet-300">
+                          <EyeOff className="w-3.5 h-3.5 shrink-0" />
+                          Phi công ẩn danh
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 font-extrabold text-rose-300">
+                          <Footprints className="w-3.5 h-3.5 shrink-0" />
+                          {ev.thiefName}
+                        </span>
+                      )}
+                      <span className="text-slate-500" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-slate-300">
+                        Ô #{ev.plotIndex + 1} ({seedCfg?.nameVi || ev.levelId})
+                      </span>
+                      <span className="text-slate-500" aria-hidden="true">
+                        ·
+                      </span>
+                      <span className="text-slate-400 tabular-nums">{timeStr}</span>
+                    </div>
+                    <p className="text-[11px] text-slate-300 tabular-nums">
+                      {ev.stealth
+                        ? `Đã thu hoạch ẩn danh giá trị ${ev.fullRewardGems.toLocaleString('vi-VN')} Ngọc (kẻ trộm mất 50% còn +${ev.thiefGainedGems.toLocaleString('vi-VN')} Ngọc để xóa hoàn toàn dấu vết).`
+                        : `Đã thu hoạch trộm trọn vẹn +${ev.thiefGainedGems.toLocaleString('vi-VN')} Ngọc và để lại dấu vết!`}
+                    </p>
+                  </div>
+
+                  {canRetaliate && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setVisitThiefTarget({
+                          uid: ev.thiefUid,
+                          displayName: ev.thiefName,
+                        })
+                      }
+                      className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 hover:bg-amber-500/25 text-amber-200 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <Sprout className="w-3.5 h-3.5" />
+                      <span>Ghé vườn {ev.thiefName}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
@@ -917,6 +1051,11 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
             }}
           />
         )}
+
+      <VisitPlayerFarmModal
+        owner={visitThiefTarget}
+        onClose={() => setVisitThiefTarget(null)}
+      />
     </div>
   );
 }

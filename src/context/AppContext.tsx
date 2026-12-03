@@ -109,9 +109,11 @@ import {
   WEDDING_MIN_GEMS_REQUIRED,
 } from '../services/marriageService';
 import {
+  clearFarmTheftHistoryTx,
   clearWitheredSunflowerPlotTx,
   harvestSunflowerPlotTx,
   plantSunflowerSeedTx,
+  stealRipeSunflowerPlotTx,
   subscribePilotFarm,
 } from '../services/farmService';
 import {
@@ -317,6 +319,19 @@ interface AppContextValue {
     multiplier: 2 | 1 | 0;
   }>;
   clearWitheredSunflowerPlot: (plotIndex: number) => Promise<boolean>;
+  stealOtherPlayerSunflowerPlot: (params: {
+    ownerUid: string;
+    ownerName: string;
+    plotIndex: number;
+    stealth: boolean;
+  }) => Promise<{
+    ok: boolean;
+    gainedGems: number;
+    fullRewardGems: number;
+    lostToStealthGems: number;
+    stealth: boolean;
+  }>;
+  clearFarmTheftHistory: () => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -2063,6 +2078,160 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, addToast, notifyQuotaExceeded]
   );
 
+  const stealOtherPlayerSunflowerPlot = useCallback(
+    async (params: {
+      ownerUid: string;
+      ownerName: string;
+      plotIndex: number;
+      stealth: boolean;
+    }): Promise<{
+      ok: boolean;
+      gainedGems: number;
+      fullRewardGems: number;
+      lostToStealthGems: number;
+      stealth: boolean;
+    }> => {
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
+      if (!uid) {
+        addToast('info', 'Vui lòng đăng nhập để thu hoạch từ nông trại người chơi khác.');
+        return {
+          ok: false,
+          gainedGems: 0,
+          fullRewardGems: 0,
+          lostToStealthGems: 0,
+          stealth: params.stealth,
+        };
+      }
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để thu hoạch nông trại trực tuyến.');
+        return {
+          ok: false,
+          gainedGems: 0,
+          fullRewardGems: 0,
+          lostToStealthGems: 0,
+          stealth: params.stealth,
+        };
+      }
+
+      const thiefName =
+        profile?.fullName?.trim() || auth.currentUser?.displayName?.trim() || 'Phi công';
+
+      try {
+        const res = await stealRipeSunflowerPlotTx({
+          thiefUid: uid,
+          thiefName,
+          ownerUid: params.ownerUid,
+          plotIndex: params.plotIndex,
+          stealth: params.stealth,
+          fallbackThiefHangar: hangarStateRef.current,
+        });
+
+        setHangarState(res.thiefHangar);
+        hangarStateRef.current = res.thiefHangar;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.thiefHangar));
+        } catch {
+          // Ignore storage quota errors
+        }
+
+        if (!res.ok) {
+          addToast('info', res.reason || 'Không thể thu hoạch ô đất này.');
+          return {
+            ok: false,
+            gainedGems: 0,
+            fullRewardGems: 0,
+            lostToStealthGems: 0,
+            stealth: params.stealth,
+          };
+        }
+
+        if (res.gainedGems > 0) {
+          triggerGemFlight({
+            amount: res.gainedGems,
+            lessonCompleted: false,
+            label: res.stealth
+              ? `Thu hoạch ẩn danh vườn ${params.ownerName} · +${res.gainedGems} Ngọc (-50% xóa dấu)`
+              : `Thu hoạch vườn ${params.ownerName} · +${res.gainedGems} Ngọc`,
+          });
+        }
+
+        addToast(
+          'success',
+          res.stealth
+            ? `Thu hoạch ẩn danh thành công! Bạn nhận +${res.gainedGems.toLocaleString('vi-VN')} Ngọc (đã trừ ${res.lostToStealthGems.toLocaleString('vi-VN')} Ngọc để xóa dấu vết).`
+            : `Thu hoạch thành công! Bạn nhận trọn +${res.gainedGems.toLocaleString('vi-VN')} Ngọc từ vườn của ${params.ownerName} (đã để lại dấu vết).`,
+          { durationMs: 5500 }
+        );
+
+        return {
+          ok: true,
+          gainedGems: res.gainedGems,
+          fullRewardGems: res.fullRewardGems,
+          lostToStealthGems: res.lostToStealthGems,
+          stealth: res.stealth,
+        };
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          notifyQuotaExceeded();
+          addToast('error', 'Firestore đang chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+          return {
+            ok: false,
+            gainedGems: 0,
+            fullRewardGems: 0,
+            lostToStealthGems: 0,
+            stealth: params.stealth,
+          };
+        }
+        const rawMsg = err instanceof Error ? err.message : '';
+        const isPermDenied =
+          rawMsg.includes('Missing or insufficient permissions') ||
+          rawMsg.includes('permission-denied');
+        addToast(
+          'error',
+          isPermDenied
+            ? 'Không thể thu hoạch trộm do quyền ghi bị từ chối hoặc trạng thái cây vừa thay đổi.'
+            : 'Không thể thu hoạch từ nông trại này lúc này. Vui lòng thử lại.'
+        );
+        return {
+          ok: false,
+          gainedGems: 0,
+          fullRewardGems: 0,
+          lostToStealthGems: 0,
+          stealth: params.stealth,
+        };
+      }
+    },
+    [profile?.uid, profile?.fullName, firebaseUser?.uid, addToast, triggerGemFlight, notifyQuotaExceeded]
+  );
+
+  const clearFarmTheftHistory = useCallback(async (): Promise<boolean> => {
+    const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
+    if (!uid) return false;
+    try {
+      const res = await clearFarmTheftHistoryTx({
+        uid,
+        fallbackFarm: farmStateRef.current,
+      });
+      setFarmState(res.farm);
+      farmStateRef.current = res.farm;
+      try {
+        window.localStorage.setItem(`pilot_farm_v1_${uid}`, JSON.stringify(res.farm));
+      } catch {
+        // Ignore storage quota errors
+      }
+      if (res.ok) {
+        addToast('info', 'Đã xóa nhật ký cảnh báo mất trộm.');
+      }
+      return res.ok;
+    } catch (err) {
+      if (isFirestoreQuotaError(err)) {
+        notifyQuotaExceeded();
+      }
+      addToast('error', 'Không thể xóa nhật ký lúc này. Vui lòng thử lại.');
+      return false;
+    }
+  }, [profile?.uid, firebaseUser?.uid, addToast, notifyQuotaExceeded]);
+
   const consumeLuckyWheelTurn = useCallback((): boolean => {
     const uid = profile?.uid || firebaseUser?.uid;
     if (!uid) return false;
@@ -3238,6 +3407,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         plantSunflowerSeed,
         harvestSunflowerPlot,
         clearWitheredSunflowerPlot,
+        stealOtherPlayerSunflowerPlot,
+        clearFarmTheftHistory,
       }}
     >
       {children}

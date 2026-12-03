@@ -37,18 +37,18 @@ const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'full',
     label: 'Toàn cảnh',
-    soloPosition: [0.35, 1.52, 3.85],
-    soloTarget: [0, 0.96, 0],
+    soloPosition: [0.28, 1.52, 3.85],
+    soloTarget: [0, 1.12, 0],
     fleetPosition: [0.45, 1.95, 5.15],
-    fleetTarget: [0.05, 0.96, -0.22],
+    fleetTarget: [0.05, 1.04, -0.22],
   },
   {
     id: 'head',
     label: 'Phi công',
-    soloPosition: [0.22, 1.72, 1.95],
-    soloTarget: [0, 1.54, 0],
-    fleetPosition: [-0.85, 1.52, 2.75],
-    fleetTarget: [-0.95, 1.12, 0.68],
+    soloPosition: [0.2, 1.98, 1.68],
+    soloTarget: [0, 1.88, 0],
+    fleetPosition: [-0.85, 1.72, 2.65],
+    fleetTarget: [-0.95, 1.42, 0.68],
   },
   {
     id: 'aircraft',
@@ -62,9 +62,9 @@ const CAMERA_PRESETS: CameraPreset[] = [
     id: 'back',
     label: 'Góc sau',
     soloPosition: [-1.68, 1.56, -3.45],
-    soloTarget: [0, 0.96, 0],
+    soloTarget: [0, 1.12, 0],
     fleetPosition: [-2.15, 1.95, -4.15],
-    fleetTarget: [0.25, 0.92, -0.45],
+    fleetTarget: [0.25, 0.98, -0.45],
   },
 ];
 
@@ -505,42 +505,257 @@ export function Pilot3DCanvas({
         pilotShadow.position.x = rig.root.position.x;
         pilotShadow.position.z = rig.root.position.z;
 
-        const breath = Math.sin(elapsed * 2.2);
-        let bounceY = 0;
-        let celebrateWave = 0;
+        const breathPhase = elapsed * 1.85;
+        const breath = Math.sin(breathPhase) * 0.5 + 0.5;
+        const groovePhase = elapsed * 2.55;
+        const sway = Math.sin(groovePhase);
+        const beatDip = Math.abs(Math.sin(groovePhase)) * 0.015;
+        const isCelebrating = celebrateTimerRef.current > 0;
 
-        if (celebrateTimerRef.current > 0) {
+        let jumpY = 0;
+        let celebrateWave = 0;
+        let celebrateTilt = 0;
+
+        if (isCelebrating) {
           celebrateTimerRef.current = Math.max(0, celebrateTimerRef.current - dt);
           const progress = 1 - celebrateTimerRef.current / 1.45;
-          bounceY = Math.abs(Math.sin(progress * Math.PI * 2)) * 0.11;
-          celebrateWave = Math.sin(elapsed * 14) * 0.32;
+          jumpY = Math.abs(Math.sin(progress * Math.PI * 3)) * 0.09;
+          celebrateWave = Math.sin(elapsed * 14) * 0.34;
+          celebrateTilt = Math.sin(progress * Math.PI * 2) * 0.075;
         }
 
-        rig.bodyGroup.position.y = breath * 0.014 + bounceY;
-        rig.headGroup.rotation.y = Math.sin(elapsed * 0.9) * 0.11;
-        rig.headGroup.rotation.x = Math.sin(elapsed * 1.4) * 0.035;
+        // Keep feet planted firmly at y = 0 during Idle; hop cleanly only on Wave emote
+        rig.bodyGroup.position.y = THREE.MathUtils.damp(
+          rig.bodyGroup.position.y,
+          isCelebrating ? jumpY : 0,
+          12,
+          dt
+        );
+        rig.bodyGroup.rotation.z = THREE.MathUtils.damp(
+          rig.bodyGroup.rotation.z,
+          isCelebrating ? celebrateTilt * 0.4 : 0,
+          10,
+          dt
+        );
 
-        if (celebrateTimerRef.current > 0) {
-          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 2.45 + celebrateWave, 10, dt);
-          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.38, 8, dt);
+        // Grounded Audition breathing + musical hip/waist sway pivoted cleanly at hips
+        const baseUpperY =
+          typeof rig.upperBodyGroup.userData.baseY === 'number'
+            ? rig.upperBodyGroup.userData.baseY
+            : 1.04;
+        const targetUpperY = isCelebrating ? baseUpperY : baseUpperY + breath * 0.011 - beatDip;
+        const targetUpperRotZ = isCelebrating
+          ? celebrateTilt
+          : sway * (rig.isFemale ? 0.036 : 0.025);
+        const targetUpperRotY = isCelebrating
+          ? Math.sin(elapsed * 5.2) * 0.09
+          : Math.sin(groovePhase * 0.5 + 0.35) * (rig.isFemale ? 0.068 : 0.048);
+        const targetUpperRotX = isCelebrating
+          ? -0.04
+          : -Math.sin(breathPhase) * 0.016 + Math.sin(groovePhase * 2) * 0.012;
+
+        rig.upperBodyGroup.position.y = THREE.MathUtils.damp(
+          rig.upperBodyGroup.position.y,
+          targetUpperY,
+          10,
+          dt
+        );
+        rig.upperBodyGroup.rotation.z = THREE.MathUtils.damp(
+          rig.upperBodyGroup.rotation.z,
+          targetUpperRotZ,
+          8,
+          dt
+        );
+        rig.upperBodyGroup.rotation.y = THREE.MathUtils.damp(
+          rig.upperBodyGroup.rotation.y,
+          targetUpperRotY,
+          8,
+          dt
+        );
+        rig.upperBodyGroup.rotation.x = THREE.MathUtils.damp(
+          rig.upperBodyGroup.rotation.x,
+          targetUpperRotX,
+          8,
+          dt
+        );
+
+        // Subtle ribcage inhale expansion (kept refined so clothes/badges never distort)
+        const chestScaleX = 1 + breath * 0.01;
+        const chestScaleY = 1 + breath * 0.007;
+        const chestScaleZ = 1 + breath * 0.016;
+        rig.upperBodyGroup.scale.set(
+          THREE.MathUtils.damp(rig.upperBodyGroup.scale.x, chestScaleX, 8, dt),
+          THREE.MathUtils.damp(rig.upperBodyGroup.scale.y, chestScaleY, 8, dt),
+          THREE.MathUtils.damp(rig.upperBodyGroup.scale.z, chestScaleZ, 8, dt)
+        );
+
+        // Expressive contrapposto head nod, curious gaze scan & counter-tilt
+        rig.headGroup.rotation.y = THREE.MathUtils.damp(
+          rig.headGroup.rotation.y,
+          isCelebrating
+            ? Math.sin(elapsed * 4.5) * 0.14
+            : Math.sin(elapsed * 0.72) * 0.13 + sway * 0.035,
+          8,
+          dt
+        );
+        rig.headGroup.rotation.x = THREE.MathUtils.damp(
+          rig.headGroup.rotation.x,
+          isCelebrating
+            ? -0.06
+            : -0.012 + Math.sin(groovePhase * 2 - 0.45) * 0.032 - Math.sin(breathPhase) * 0.015,
+          8,
+          dt
+        );
+        rig.headGroup.rotation.z = THREE.MathUtils.damp(
+          rig.headGroup.rotation.z,
+          isCelebrating
+            ? Math.sin(elapsed * 7) * 0.08
+            : -sway * (rig.isFemale ? 0.065 : 0.038),
+          8,
+          dt
+        );
+
+        // Natural periodic anime eye blink every ~3.8s
+        const blinkCycle = elapsed % 3.8;
+        let blinkFactor = 1;
+        if (blinkCycle < 0.16) {
+          blinkFactor = 1 - Math.sin((blinkCycle / 0.16) * Math.PI) * 0.88;
+        }
+        for (let i = 0; i < rig.eyePatches.length; i++) {
+          const eye = rig.eyePatches[i];
+          const baseScaleY =
+            typeof eye.userData.baseScaleY === 'number' ? eye.userData.baseScaleY : 0.92;
+          eye.scale.y = baseScaleY * blinkFactor;
+        }
+
+        // Gender-styled Audition shoulder & elbow poise
+        if (isCelebrating) {
+          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 2.48 + celebrateWave, 11, dt);
+          rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.18, 10, dt);
+          rig.rightForearm.rotation.x = THREE.MathUtils.damp(
+            rig.rightForearm.rotation.x,
+            -0.32 + Math.cos(elapsed * 14) * 0.22,
+            12,
+            dt
+          );
+          rig.rightForearm.rotation.z = THREE.MathUtils.damp(rig.rightForearm.rotation.z, 0.12, 10, dt);
+
+          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.44, 9, dt);
+          rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.12, 9, dt);
+          rig.leftForearm.rotation.x = THREE.MathUtils.damp(rig.leftForearm.rotation.x, -0.34, 9, dt);
+          rig.leftForearm.rotation.z = THREE.MathUtils.damp(rig.leftForearm.rotation.z, 0.14, 9, dt);
+        } else if (rig.isFemale) {
+          // Audition Female Idol Idle: poised right elbow, soft waist-balanced left arm
+          rig.rightArm.rotation.z = THREE.MathUtils.damp(
+            rig.rightArm.rotation.z,
+            0.18 + breath * 0.03 + sway * 0.038,
+            7,
+            dt
+          );
+          rig.rightArm.rotation.x = THREE.MathUtils.damp(
+            rig.rightArm.rotation.x,
+            0.03 + Math.sin(groovePhase) * 0.045,
+            7,
+            dt
+          );
+          rig.rightForearm.rotation.x = THREE.MathUtils.damp(
+            rig.rightForearm.rotation.x,
+            -0.32 + Math.sin(groovePhase - 0.5) * 0.065,
+            7,
+            dt
+          );
+          rig.rightForearm.rotation.z = THREE.MathUtils.damp(
+            rig.rightForearm.rotation.z,
+            -0.08 + sway * 0.03,
+            7,
+            dt
+          );
+
+          rig.leftArm.rotation.z = THREE.MathUtils.damp(
+            rig.leftArm.rotation.z,
+            -0.16 - breath * 0.03 + sway * 0.038,
+            7,
+            dt
+          );
+          rig.leftArm.rotation.x = THREE.MathUtils.damp(
+            rig.leftArm.rotation.x,
+            -0.02 - Math.sin(groovePhase) * 0.04,
+            7,
+            dt
+          );
+          rig.leftForearm.rotation.x = THREE.MathUtils.damp(
+            rig.leftForearm.rotation.x,
+            -0.2 + Math.cos(groovePhase - 0.4) * 0.05,
+            7,
+            dt
+          );
+          rig.leftForearm.rotation.z = THREE.MathUtils.damp(
+            rig.leftForearm.rotation.z,
+            0.06 + sway * 0.025,
+            7,
+            dt
+          );
         } else {
-          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0.14 + Math.sin(elapsed * 2.0) * 0.04, 6, dt);
-          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.14 - Math.sin(elapsed * 2.0) * 0.04, 6, dt);
+          // Audition Male Dancer Idle: relaxed cool open shoulders & rhythmic elbow bounce
+          rig.rightArm.rotation.z = THREE.MathUtils.damp(
+            rig.rightArm.rotation.z,
+            0.16 + breath * 0.028 + sway * 0.03,
+            7,
+            dt
+          );
+          rig.rightArm.rotation.x = THREE.MathUtils.damp(
+            rig.rightArm.rotation.x,
+            Math.sin(groovePhase) * 0.045,
+            7,
+            dt
+          );
+          rig.rightForearm.rotation.x = THREE.MathUtils.damp(
+            rig.rightForearm.rotation.x,
+            -0.25 + Math.sin(groovePhase * 2 - 0.45) * 0.055,
+            7,
+            dt
+          );
+          rig.rightForearm.rotation.z = THREE.MathUtils.damp(rig.rightForearm.rotation.z, -0.05, 7, dt);
+
+          rig.leftArm.rotation.z = THREE.MathUtils.damp(
+            rig.leftArm.rotation.z,
+            -0.16 - breath * 0.028 + sway * 0.03,
+            7,
+            dt
+          );
+          rig.leftArm.rotation.x = THREE.MathUtils.damp(
+            rig.leftArm.rotation.x,
+            -Math.sin(groovePhase) * 0.045,
+            7,
+            dt
+          );
+          rig.leftForearm.rotation.x = THREE.MathUtils.damp(
+            rig.leftForearm.rotation.x,
+            -0.23 + Math.sin(groovePhase * 2 - 0.45) * 0.05,
+            7,
+            dt
+          );
+          rig.leftForearm.rotation.z = THREE.MathUtils.damp(rig.leftForearm.rotation.z, 0.05, 7, dt);
         }
 
         if (rig.scarfTail) {
-          rig.scarfTail.rotation.x = 0.25 + Math.sin(elapsed * 3.8) * 0.14;
-          rig.scarfTail.rotation.z = Math.sin(elapsed * 2.4) * 0.08;
+          if (rig.scarfTail.userData.isNecktie) {
+            rig.scarfTail.rotation.x = -0.04 - breath * 0.025 + Math.sin(elapsed * 2.6) * 0.02;
+            rig.scarfTail.rotation.z = Math.sin(elapsed * 2.1) * 0.035 - sway * 0.025;
+          } else {
+            rig.scarfTail.rotation.x = 0.22 + Math.sin(elapsed * 3.1) * 0.11 + breath * 0.04;
+            rig.scarfTail.rotation.z = Math.sin(elapsed * 2.1) * 0.075 - sway * 0.04;
+          }
         }
 
         if (rig.ponytail) {
-          const swingBoost = celebrateTimerRef.current > 0 ? 2.2 : 1.0;
-          rig.ponytail.rotation.x = 0.08 + Math.sin(elapsed * 3.1 * swingBoost) * 0.09 * swingBoost;
-          rig.ponytail.rotation.z = Math.sin(elapsed * 2.1 * swingBoost) * 0.1 * swingBoost;
+          const swingBoost = isCelebrating ? 2.1 : 1.0;
+          rig.ponytail.rotation.x = 0.03 + Math.sin(groovePhase * 2 - 0.55) * 0.045 * swingBoost;
+          rig.ponytail.rotation.z = Math.sin(groovePhase - 0.55) * 0.05 * swingBoost;
         }
 
         if (rig.wingLeft && rig.wingRight) {
-          const flutter = Math.sin(elapsed * 3.2) * 0.08;
+          const flutter = Math.sin(elapsed * 2.9) * 0.07 + breath * 0.03;
           rig.wingLeft.rotation.y = 0.28 + flutter;
           rig.wingRight.rotation.y = -0.28 - flutter;
         }

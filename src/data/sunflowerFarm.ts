@@ -1,5 +1,6 @@
 import type {
   FarmPlotDoc,
+  FarmTheftEventDoc,
   LearnerCEFRLevel,
   LessonDoc,
   PilotFarmState,
@@ -7,6 +8,8 @@ import type {
 } from '../types';
 
 export const FARM_PLOT_COUNT = 12;
+export const MAX_FARM_THEFT_LOGS = 20;
+export const ANONYMOUS_FARM_THIEF_NAME = 'Phi công ẩn danh';
 
 export const FARM_HOUR_MS = 60 * 60 * 1000;
 export const FARM_MATURE_MS = 24 * FARM_HOUR_MS; // 24h -> ready to harvest at 2x
@@ -122,11 +125,12 @@ export const DEFAULT_PILOT_FARM_STATE: PilotFarmState = {
   totalWitheredCleared: 0,
   totalGemsSpent: 0,
   totalGemsEarned: 0,
+  recentThefts: [],
 };
 
 export function normalizePilotFarmState(raw: unknown): PilotFarmState {
   if (!raw || typeof raw !== 'object') {
-    return { ...DEFAULT_PILOT_FARM_STATE, plots: [] };
+    return { ...DEFAULT_PILOT_FARM_STATE, plots: [], recentThefts: [] };
   }
   const obj = raw as Partial<PilotFarmState>;
   const rawPlots = Array.isArray(obj.plots) ? obj.plots : [];
@@ -155,6 +159,56 @@ export function normalizePilotFarmState(raw: unknown): PilotFarmState {
 
   plots.sort((a, b) => a.plotIndex - b.plotIndex);
 
+  const rawThefts = Array.isArray(obj.recentThefts) ? obj.recentThefts : [];
+  const seenEventIds = new Set<string>();
+  const recentThefts: FarmTheftEventDoc[] = [];
+
+  for (const item of rawThefts) {
+    if (!item || typeof item !== 'object') continue;
+    const ev = item as Partial<FarmTheftEventDoc>;
+    const eventId = typeof ev.eventId === 'string' ? ev.eventId.trim() : '';
+    if (!eventId || seenEventIds.has(eventId)) continue;
+    if (!isValidFarmLevel(ev.levelId)) continue;
+    const plotIndex = Math.floor(Number(ev.plotIndex));
+    if (!Number.isFinite(plotIndex) || plotIndex < 0 || plotIndex >= FARM_PLOT_COUNT) continue;
+    const stealth = Boolean(ev.stealth);
+    const seed = SUNFLOWER_SEED_BY_LEVEL[ev.levelId];
+    const fullRewardRaw = Math.floor(Number(ev.fullRewardGems));
+    const fullRewardGems =
+      fullRewardRaw === seed.harvest2xGems || fullRewardRaw === seed.harvest1xGems
+        ? fullRewardRaw
+        : seed.harvest2xGems;
+    const thiefGainedGems = stealth ? Math.floor(fullRewardGems / 2) : fullRewardGems;
+    const stolenAtMs = Math.floor(Number(ev.stolenAtMs));
+    if (!Number.isFinite(stolenAtMs) || stolenAtMs <= 0) continue;
+
+    const thiefUid = stealth
+      ? 'anonymous'
+      : typeof ev.thiefUid === 'string' && ev.thiefUid.trim().length > 0
+        ? ev.thiefUid.trim().slice(0, 128)
+        : 'anonymous';
+    const thiefName = stealth
+      ? ANONYMOUS_FARM_THIEF_NAME
+      : typeof ev.thiefName === 'string' && ev.thiefName.trim().length > 0
+        ? ev.thiefName.trim().slice(0, 100)
+        : 'Phi công';
+
+    seenEventIds.add(eventId);
+    recentThefts.push({
+      eventId: eventId.slice(0, 128),
+      thiefUid,
+      thiefName,
+      plotIndex,
+      levelId: ev.levelId,
+      fullRewardGems,
+      thiefGainedGems,
+      stealth,
+      stolenAtMs,
+    });
+  }
+
+  recentThefts.sort((a, b) => b.stolenAtMs - a.stolenAtMs);
+
   return {
     plots: plots.slice(0, FARM_PLOT_COUNT),
     totalPlanted: Math.max(0, Math.min(1000000, Math.floor(Number(obj.totalPlanted ?? 0) || 0))),
@@ -171,6 +225,7 @@ export function normalizePilotFarmState(raw: unknown): PilotFarmState {
       0,
       Math.min(100000000, Math.floor(Number(obj.totalGemsEarned ?? 0) || 0))
     ),
+    recentThefts: recentThefts.slice(0, MAX_FARM_THEFT_LOGS),
   };
 }
 

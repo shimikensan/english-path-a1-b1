@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Plane,
   Sparkles,
+  Sprout,
   Store,
   Trophy,
   X,
@@ -48,6 +49,7 @@ interface LeaderboardPilotModalProps {
   spouseName?: string | null;
   proposalAction?: PilotModalProposalAction | null;
   onOpenStall?: (entry: RankedLeaderboardEntry) => void;
+  onOpenFarm?: (entry: RankedLeaderboardEntry) => void;
   onMessagePeer?: (entry: RankedLeaderboardEntry) => void;
   onClose: () => void;
 }
@@ -70,6 +72,7 @@ export function LeaderboardPilotModal({
   spouseName = null,
   proposalAction = null,
   onOpenStall,
+  onOpenFarm,
   onMessagePeer,
   onClose,
 }: LeaderboardPilotModalProps) {
@@ -323,6 +326,19 @@ export function LeaderboardPilotModal({
               >
                 <Store className="w-3.5 h-3.5" />
                 <span>Gian hàng{stallCount > 0 ? ` (${stallCount})` : ''}</span>
+              </button>
+            )}
+            {onOpenFarm && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onOpenFarm(entry);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Sprout className="w-3.5 h-3.5" />
+                <span>Nông trại</span>
               </button>
             )}
             <button

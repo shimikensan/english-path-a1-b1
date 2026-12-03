@@ -517,44 +517,44 @@ export function createClubPilotAvatar(params: {
 
   // Glowing chest flight-core bar
   const chestNeonBar = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.022, 0.22, 6, 12)),
+    trackGeo(new THREE.CapsuleGeometry(0.018, 0.16, 6, 12)),
     neonPrimaryMat
   );
   chestNeonBar.rotation.z = Math.PI / 2;
-  chestNeonBar.position.set(0, 0.22, 0.34);
+  chestNeonBar.position.set(0, 0.48, 0.21);
   neonSuitGroup.add(chestNeonBar);
 
   // Glowing left & right neon shoulder trim arcs
-  const shoulderArcGeo = trackGeo(new THREE.TorusGeometry(0.16, 0.018, 8, 20, Math.PI * 0.78));
+  const shoulderArcGeo = trackGeo(new THREE.TorusGeometry(0.095, 0.014, 8, 20, Math.PI * 0.78));
   const leftShoulderArc = new THREE.Mesh(shoulderArcGeo, neonSecondaryMat);
-  leftShoulderArc.position.set(-0.34, 0.31, 0.02);
+  leftShoulderArc.position.set(-0.24, 0.64, 0.01);
   leftShoulderArc.rotation.set(0.15, Math.PI / 2, 0.25);
   neonSuitGroup.add(leftShoulderArc);
 
   const rightShoulderArc = new THREE.Mesh(shoulderArcGeo, neonSecondaryMat);
-  rightShoulderArc.position.set(0.34, 0.31, 0.02);
+  rightShoulderArc.position.set(0.24, 0.64, 0.01);
   rightShoulderArc.rotation.set(0.15, -Math.PI / 2, -0.25);
   neonSuitGroup.add(rightShoulderArc);
 
   // Subtle neon belt trim around waist
   const waistNeonRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.32, 0.014, 8, 28)),
+    trackGeo(new THREE.TorusGeometry(0.21, 0.013, 8, 28)),
     neonSecondaryMat
   );
   waistNeonRing.rotation.x = Math.PI / 2;
-  waistNeonRing.position.set(0, -0.14, 0.01);
+  waistNeonRing.position.set(0, 0.07, 0.01);
   neonSuitGroup.add(waistNeonRing);
 
-  pilotRig.bodyGroup.add(neonSuitGroup);
+  pilotRig.upperBodyGroup.add(neonSuitGroup);
 
   // Glowing neon helmet/goggle visor rim mounted onto headGroup
   const neonHeadGroup = new THREE.Group();
   neonHeadGroup.visible = false;
   const visorNeonArc = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.45, 0.018, 8, 28, Math.PI * 0.62)),
+    trackGeo(new THREE.TorusGeometry(0.35, 0.014, 8, 28, Math.PI * 0.62)),
     neonPrimaryMat
   );
-  visorNeonArc.position.set(0, 0.14, 0.06);
+  visorNeonArc.position.set(0, 0.12, 0.045);
   visorNeonArc.rotation.set(Math.PI / 2 - 0.12, 0, Math.PI * 0.19);
   neonHeadGroup.add(visorNeonArc);
   pilotRig.headGroup.add(neonHeadGroup);
@@ -773,6 +773,7 @@ export function createClubPilotAvatar(params: {
 
   // Preserve base transforms from buildPilotAvatar
   const baseBodyY = pilotRig.bodyGroup.position.y;
+  const baseUpperBodyY = pilotRig.upperBodyGroup.position.y;
   const baseHeadRotY = pilotRig.headGroup.rotation.y;
   const baseLeftArmZ = pilotRig.leftArm.rotation.z;
   const baseRightArmZ = pilotRig.rightArm.rotation.z;
@@ -791,6 +792,8 @@ export function createClubPilotAvatar(params: {
     let targetBodyY = baseBodyY;
     let targetBodyRotX = 0;
     let targetBodyRotZ = 0;
+    let targetUpperY = baseUpperBodyY;
+    let targetUpperRotZ = 0;
 
     let targetHeadRotX = 0;
     let targetHeadRotY = baseHeadRotY;
@@ -800,6 +803,8 @@ export function createClubPilotAvatar(params: {
     let targetLeftArmZ = baseLeftArmZ;
     let targetRightArmX = 0;
     let targetRightArmZ = baseRightArmZ;
+    let targetLeftForearmX = 0;
+    let targetRightForearmX = 0;
 
     let targetLeftLegX = 0;
     let targetRightLegX = 0;
@@ -820,6 +825,8 @@ export function createClubPilotAvatar(params: {
       targetRightArmX = stride * 0.44;
       targetLeftArmZ = baseLeftArmZ + 0.05;
       targetRightArmZ = baseRightArmZ - 0.05;
+      targetLeftForearmX = -0.18;
+      targetRightForearmX = -0.18;
 
       targetHeadRotX = -0.04 + lift * 0.03;
       targetHeadRotY = stride * 0.06;
@@ -834,13 +841,15 @@ export function createClubPilotAvatar(params: {
       // Raise right arm high & wave hand happily
       targetRightArmX = -0.22;
       targetRightArmZ = 2.48 + Math.sin(wavePhase) * 0.34;
+      targetRightForearmX = -0.26 + Math.cos(wavePhase) * 0.2;
 
-      // Left arm rests on hip/relaxed
+      // Left arm rests relaxed
       targetLeftArmX = 0.08;
       targetLeftArmZ = baseLeftArmZ - 0.12;
+      targetLeftForearmX = -0.24;
     } else if (activeState === 'talk') {
       const t = elapsed * 4.2;
-      targetBodyY = baseBodyY + Math.sin(t * 0.9) * 0.018;
+      targetUpperY = baseUpperBodyY + Math.sin(t * 0.9) * 0.015;
       targetBodyRotX = 0.03;
 
       // Expressive conversational head nods and hand gestures
@@ -850,48 +859,83 @@ export function createClubPilotAvatar(params: {
 
       targetLeftArmX = -0.32 + Math.sin(t * 1.2) * 0.18;
       targetLeftArmZ = baseLeftArmZ - 0.16;
+      targetLeftForearmX = -0.32;
       targetRightArmX = -0.38 + Math.cos(t * 1.35) * 0.22;
       targetRightArmZ = baseRightArmZ + 0.18;
+      targetRightForearmX = -0.38;
     } else {
-      // Relaxed aviator breathing idle
-      const idleT = elapsed * 2.1;
-      targetBodyY = baseBodyY + Math.sin(idleT) * 0.02;
-      targetHeadRotY = Math.sin(elapsed * 0.65) * 0.11;
-      targetHeadRotX = Math.sin(elapsed * 1.05) * 0.03;
-      targetLeftArmZ = baseLeftArmZ + Math.sin(idleT) * 0.03;
-      targetRightArmZ = baseRightArmZ - Math.sin(idleT) * 0.03;
+      // Audition grounded rhythm-dance breathing & idol sway
+      const breathPhase = elapsed * 1.85;
+      const breath = Math.sin(breathPhase) * 0.5 + 0.5;
+      const groove = elapsed * 2.55;
+      const sway = Math.sin(groove);
+
+      targetUpperY = baseUpperBodyY + breath * 0.01 - Math.abs(sway) * 0.014;
+      targetUpperRotZ = sway * (pilotRig.isFemale ? 0.034 : 0.024);
+
+      targetHeadRotY = Math.sin(elapsed * 0.72) * 0.12 + sway * 0.03;
+      targetHeadRotX = Math.sin(groove * 2 - 0.45) * 0.03 - Math.sin(breathPhase) * 0.015;
+      targetHeadRotZ = -sway * (pilotRig.isFemale ? 0.058 : 0.035);
+
+      targetLeftArmZ = baseLeftArmZ - 0.14 - breath * 0.025 + sway * 0.035;
+      targetRightArmZ = baseRightArmZ + 0.16 + breath * 0.025 + sway * 0.035;
+      targetLeftArmX = -sway * 0.04;
+      targetRightArmX = sway * 0.04;
+      targetLeftForearmX = pilotRig.isFemale ? -0.2 : -0.23;
+      targetRightForearmX = pilotRig.isFemale ? -0.32 : -0.25;
     }
 
     const blend = activeState === 'walk' ? 14 : 10;
     pilotRig.bodyGroup.position.y = damp(pilotRig.bodyGroup.position.y, targetBodyY, blend, dt);
     pilotRig.bodyGroup.rotation.x = damp(pilotRig.bodyGroup.rotation.x, targetBodyRotX, blend, dt);
     pilotRig.bodyGroup.rotation.z = damp(pilotRig.bodyGroup.rotation.z, targetBodyRotZ, blend, dt);
+    pilotRig.upperBodyGroup.position.y = damp(pilotRig.upperBodyGroup.position.y, targetUpperY, blend, dt);
+    pilotRig.upperBodyGroup.rotation.z = damp(pilotRig.upperBodyGroup.rotation.z, targetUpperRotZ, blend, dt);
 
     pilotRig.headGroup.rotation.x = damp(pilotRig.headGroup.rotation.x, targetHeadRotX, blend, dt);
     pilotRig.headGroup.rotation.y = damp(pilotRig.headGroup.rotation.y, targetHeadRotY, blend, dt);
     pilotRig.headGroup.rotation.z = damp(pilotRig.headGroup.rotation.z, targetHeadRotZ, blend, dt);
 
+    // Periodic anime blink
+    const blinkCycle = elapsed % 3.9;
+    const blinkFactor =
+      blinkCycle < 0.16 ? 1 - Math.sin((blinkCycle / 0.16) * Math.PI) * 0.88 : 1;
+    for (let i = 0; i < pilotRig.eyePatches.length; i++) {
+      const eye = pilotRig.eyePatches[i];
+      const baseScaleY =
+        typeof eye.userData.baseScaleY === 'number' ? eye.userData.baseScaleY : 0.92;
+      eye.scale.y = baseScaleY * blinkFactor;
+    }
+
     pilotRig.leftArm.rotation.x = damp(pilotRig.leftArm.rotation.x, targetLeftArmX, blend, dt);
     pilotRig.leftArm.rotation.z = damp(pilotRig.leftArm.rotation.z, targetLeftArmZ, blend, dt);
+    pilotRig.leftForearm.rotation.x = damp(pilotRig.leftForearm.rotation.x, targetLeftForearmX, blend, dt);
     pilotRig.rightArm.rotation.x = damp(pilotRig.rightArm.rotation.x, targetRightArmX, blend, dt);
     pilotRig.rightArm.rotation.z = damp(pilotRig.rightArm.rotation.z, targetRightArmZ, blend, dt);
+    pilotRig.rightForearm.rotation.x = damp(pilotRig.rightForearm.rotation.x, targetRightForearmX, blend, dt);
 
     pilotRig.leftLeg.rotation.x = damp(pilotRig.leftLeg.rotation.x, targetLeftLegX, 15, dt);
     pilotRig.rightLeg.rotation.x = damp(pilotRig.rightLeg.rotation.x, targetRightLegX, 15, dt);
 
     // Live pilot gear animations (scarf flutter, wing flap, jetpack flame flicker, companion orbit)
     if (pilotRig.scarfTail) {
-      const windBoost = activeState === 'walk' ? 2.1 : 1.0;
-      pilotRig.scarfTail.rotation.x =
-        0.16 * windBoost + Math.sin(elapsed * 3.8 * windBoost) * 0.09;
-      pilotRig.scarfTail.rotation.y = Math.cos(elapsed * 2.5) * 0.08;
+      if (pilotRig.scarfTail.userData.isNecktie) {
+        const windBoost = activeState === 'walk' ? 1.8 : 1.0;
+        pilotRig.scarfTail.rotation.x = -0.04 - Math.abs(Math.sin(elapsed * 2.8)) * 0.04 * windBoost;
+        pilotRig.scarfTail.rotation.z = Math.sin(elapsed * 2.4) * 0.04 * windBoost;
+      } else {
+        const windBoost = activeState === 'walk' ? 2.1 : 1.0;
+        pilotRig.scarfTail.rotation.x =
+          0.16 * windBoost + Math.sin(elapsed * 3.8 * windBoost) * 0.09;
+        pilotRig.scarfTail.rotation.y = Math.cos(elapsed * 2.5) * 0.08;
+      }
     }
 
     if (pilotRig.ponytail) {
-      const swingBoost = activeState === 'walk' ? 2.2 : activeState === 'wave' ? 1.8 : 1.0;
+      const swingBoost = activeState === 'walk' ? 1.8 : activeState === 'wave' ? 1.5 : 1.0;
       pilotRig.ponytail.rotation.x =
-        0.08 * swingBoost + Math.sin(elapsed * 3.4 * swingBoost) * 0.09 * swingBoost;
-      pilotRig.ponytail.rotation.z = Math.sin(elapsed * 2.3 * swingBoost) * 0.1 * swingBoost;
+        0.04 * swingBoost + Math.sin(elapsed * 3.4 * swingBoost) * 0.045 * swingBoost;
+      pilotRig.ponytail.rotation.z = Math.sin(elapsed * 2.3 * swingBoost) * 0.05 * swingBoost;
     }
 
     if (pilotRig.wingLeft && pilotRig.wingRight) {

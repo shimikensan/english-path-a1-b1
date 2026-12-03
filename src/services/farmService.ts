@@ -6,6 +6,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
+  updateDoc,
   type DocumentReference,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -18,16 +19,19 @@ import {
 } from '../firebase';
 import type { PilotHangarState } from '../data/pilotGearCatalog';
 import {
+  ANONYMOUS_FARM_THIEF_NAME,
   DEFAULT_PILOT_FARM_STATE,
   FARM_DEGRADED_MS,
   FARM_MATURE_MS,
   FARM_PLOT_COUNT,
   FARM_WITHERED_MS,
+  MAX_FARM_THEFT_LOGS,
   normalizePilotFarmState,
   SUNFLOWER_SEED_BY_LEVEL,
 } from '../data/sunflowerFarm';
 import type {
   FarmPlotDoc,
+  FarmTheftEventDoc,
   LearnerCEFRLevel,
   PilotFarmDoc,
   PilotFarmState,
@@ -38,6 +42,20 @@ import {
   normalizeHangarState,
   preserveExistingHangarMonotonicFields,
 } from './firestoreService';
+
+function serializeTheftEvent(ev: FarmTheftEventDoc): FarmTheftEventDoc {
+  return {
+    eventId: ev.eventId,
+    thiefUid: ev.thiefUid,
+    thiefName: ev.thiefName,
+    plotIndex: ev.plotIndex,
+    levelId: ev.levelId,
+    fullRewardGems: ev.fullRewardGems,
+    thiefGainedGems: ev.thiefGainedGems,
+    stealth: ev.stealth,
+    stolenAtMs: ev.stolenAtMs,
+  };
+}
 
 function buildCleanPilotFarmPayload(uid: string, state: PilotFarmState) {
   const safe = normalizePilotFarmState(state);
@@ -54,6 +72,7 @@ function buildCleanPilotFarmPayload(uid: string, state: PilotFarmState) {
     totalWitheredCleared: safe.totalWitheredCleared,
     totalGemsSpent: safe.totalGemsSpent,
     totalGemsEarned: safe.totalGemsEarned,
+    recentThefts: safe.recentThefts.slice(0, MAX_FARM_THEFT_LOGS).map(serializeTheftEvent),
     updatedAt: serverTimestamp(),
   };
 }
@@ -718,6 +737,420 @@ export async function clearWitheredSunflowerPlotTx(params: {
         }
         handleFirestoreError(fallbackErr, OperationType.WRITE, farmPath);
       }
+    }
+    handleFirestoreError(error, OperationType.WRITE, farmPath);
+  }
+}
+
+/**
+ * Live-subscribes to another learner's 3D Sunflower Farm for leaderboard visits.
+ */
+export function subscribeOtherPilotFarm(
+  ownerUid: string,
+  onUpdate: (state: PilotFarmState, exists: boolean) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const path = `pilot_farms/${ownerUid}`;
+  const ref = doc(db, 'pilot_farms', ownerUid);
+
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate({ ...DEFAULT_PILOT_FARM_STATE, plots: [], recentThefts: [] }, false);
+        return;
+      }
+      onUpdate(normalizePilotFarmState(snap.data() as Partial<PilotFarmDoc>), true);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+      } else {
+        try {
+          handleFirestoreError(err, OperationType.GET, path);
+        } catch {
+          // Swallow inside background snapshot callback
+        }
+      }
+    }
+  );
+}
+
+/**
+ * Steals 1 mature sunflower plot (>=24h and <72h) from another learner's farm.
+ * - stealth = false ("Để lại dấu vết"): thief gets 100% Gems, owner sees thief's UID + name.
+ * - stealth = true  ("Xóa dấu vết"): thief loses 50% Gems (gets 50%), owner sees anonymous entry only.
+ */
+export async function stealRipeSunflowerPlotTx(params: {
+  thiefUid: string;
+  thiefName: string;
+  ownerUid: string;
+  plotIndex: number;
+  stealth: boolean;
+  fallbackThiefHangar: PilotHangarState;
+}): Promise<{
+  ok: boolean;
+  reason?: string;
+  gainedGems: number;
+  fullRewardGems: number;
+  lostToStealthGems: number;
+  levelId?: LearnerCEFRLevel;
+  stealth: boolean;
+  thiefHangar: PilotHangarState;
+  ownerFarm?: PilotFarmState;
+}> {
+  const { thiefUid, thiefName, ownerUid, plotIndex, stealth, fallbackThiefHangar } = params;
+  const safeFallbackHangar = normalizeHangarState(fallbackThiefHangar);
+
+  if (!auth.currentUser || !auth.currentUser.emailVerified || auth.currentUser.uid !== thiefUid) {
+    return {
+      ok: false,
+      reason: 'Vui lòng đăng nhập và xác minh email để thu hoạch nông trại của người khác.',
+      gainedGems: 0,
+      fullRewardGems: 0,
+      lostToStealthGems: 0,
+      stealth,
+      thiefHangar: safeFallbackHangar,
+    };
+  }
+
+  if (!ownerUid || thiefUid === ownerUid) {
+    return {
+      ok: false,
+      reason: 'Bạn không thể trộm nông trại của chính mình.',
+      gainedGems: 0,
+      fullRewardGems: 0,
+      lostToStealthGems: 0,
+      stealth,
+      thiefHangar: safeFallbackHangar,
+    };
+  }
+
+  const safePlotIndex = Math.floor(plotIndex);
+  if (!Number.isFinite(safePlotIndex) || safePlotIndex < 0 || safePlotIndex >= FARM_PLOT_COUNT) {
+    return {
+      ok: false,
+      reason: 'Ô đất không hợp lệ.',
+      gainedGems: 0,
+      fullRewardGems: 0,
+      lostToStealthGems: 0,
+      stealth,
+      thiefHangar: safeFallbackHangar,
+    };
+  }
+
+  const cleanThiefName =
+    thiefName.trim().slice(0, 100) || auth.currentUser.displayName?.trim().slice(0, 100) || 'Phi công';
+  const ownerFarmRef = doc(db, 'pilot_farms', ownerUid);
+  const thiefHangarRef = doc(db, 'pilot_hangar', thiefUid);
+  const ownerFarmPath = `pilot_farms/${ownerUid}`;
+  const thiefHangarPath = `pilot_hangar/${thiefUid}`;
+
+  const computeStealPlan = (
+    existingOwnerFarmRaw: Partial<PilotFarmDoc> | null,
+    existingThiefHangarRaw: Partial<PilotHangarDoc> | null
+  ) => {
+    const baseThiefHangar = existingThiefHangarRaw
+      ? normalizeHangarState(existingThiefHangarRaw)
+      : safeFallbackHangar;
+
+    if (!existingOwnerFarmRaw) {
+      return {
+        ok: false as const,
+        reason: 'Người chơi này chưa gieo hạt hướng dương nào.',
+        gainedGems: 0,
+        fullRewardGems: 0,
+        lostToStealthGems: 0,
+        stealth,
+        thiefHangar: baseThiefHangar,
+      };
+    }
+
+    const ownerFarm = normalizePilotFarmState(existingOwnerFarmRaw);
+    const rawPlots = Array.isArray(existingOwnerFarmRaw.plots) ? existingOwnerFarmRaw.plots : [];
+    const targetPlot = ownerFarm.plots.find((p) => p.plotIndex === safePlotIndex);
+    if (!targetPlot) {
+      return {
+        ok: false as const,
+        reason: 'Ô đất này đã được thu hoạch hoặc đang trống.',
+        gainedGems: 0,
+        fullRewardGems: 0,
+        lostToStealthGems: 0,
+        stealth,
+        thiefHangar: baseThiefHangar,
+        ownerFarm,
+      };
+    }
+
+    const elapsedMs = Math.max(0, Date.now() - targetPlot.plantedAtMs);
+    if (elapsedMs < FARM_MATURE_MS) {
+      return {
+        ok: false as const,
+        reason: 'Cây ở ô này chưa đủ 24 giờ để chín, bạn chưa thể thu hoạch trộm.',
+        gainedGems: 0,
+        fullRewardGems: 0,
+        lostToStealthGems: 0,
+        levelId: targetPlot.levelId,
+        stealth,
+        thiefHangar: baseThiefHangar,
+        ownerFarm,
+      };
+    }
+
+    if (elapsedMs >= FARM_WITHERED_MS) {
+      return {
+        ok: false as const,
+        reason: 'Cây đã quá 72 giờ và bị héo chết (0 Ngọc), không thể thu hoạch.',
+        gainedGems: 0,
+        fullRewardGems: 0,
+        lostToStealthGems: 0,
+        levelId: targetPlot.levelId,
+        stealth,
+        thiefHangar: baseThiefHangar,
+        ownerFarm,
+      };
+    }
+
+    const seed = SUNFLOWER_SEED_BY_LEVEL[targetPlot.levelId];
+    const fullRewardGems = elapsedMs < FARM_DEGRADED_MS ? seed.harvest2xGems : seed.harvest1xGems;
+    const thiefGainedGems = stealth ? Math.floor(fullRewardGems / 2) : fullRewardGems;
+    const lostToStealthGems = fullRewardGems - thiefGainedGems;
+    const nowMs = Date.now();
+    const eventId = `theft_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
+
+    const theftEvent: FarmTheftEventDoc = {
+      eventId,
+      thiefUid: stealth ? 'anonymous' : thiefUid,
+      thiefName: stealth ? ANONYMOUS_FARM_THIEF_NAME : cleanThiefName,
+      plotIndex: safePlotIndex,
+      levelId: targetPlot.levelId,
+      fullRewardGems,
+      thiefGainedGems,
+      stealth,
+      stolenAtMs: nowMs,
+    };
+
+    // Preserve exact remaining raw plot objects so existing().plots.hasAll(incoming().plots) holds identically
+    const nextRawPlots = rawPlots.filter(
+      (p) => !(p && typeof p === 'object' && Math.floor(Number((p as FarmPlotDoc).plotIndex)) === safePlotIndex)
+    );
+    const existingRawThefts = Array.isArray(existingOwnerFarmRaw.recentThefts)
+      ? existingOwnerFarmRaw.recentThefts
+      : [];
+    const nextRawThefts = [serializeTheftEvent(theftEvent), ...existingRawThefts].slice(
+      0,
+      MAX_FARM_THEFT_LOGS
+    );
+
+    const nextOwnerFarm = normalizePilotFarmState({
+      ...ownerFarm,
+      plots: ownerFarm.plots.filter((p) => p.plotIndex !== safePlotIndex),
+      recentThefts: [theftEvent, ...ownerFarm.recentThefts].slice(0, MAX_FARM_THEFT_LOGS),
+    });
+
+    const nextThiefHangar: PilotHangarState = preserveExistingHangarMonotonicFields(
+      existingThiefHangarRaw,
+      {
+        ...baseThiefHangar,
+        bonusGems: Math.min(100000000, baseThiefHangar.bonusGems + thiefGainedGems),
+      }
+    );
+
+    return {
+      ok: true as const,
+      gainedGems: thiefGainedGems,
+      fullRewardGems,
+      lostToStealthGems,
+      levelId: targetPlot.levelId,
+      stealth,
+      thiefHangar: nextThiefHangar,
+      ownerFarm: nextOwnerFarm,
+      nextRawPlots,
+      nextRawThefts,
+    };
+  };
+
+  const runTx = async () => {
+    return runTransaction(db, async (tx) => {
+      const ownerFarmSnap = await tx.get(ownerFarmRef);
+      const thiefHangarSnap = await tx.get(thiefHangarRef);
+
+      const existingOwnerFarmRaw = ownerFarmSnap.exists()
+        ? (ownerFarmSnap.data() as Partial<PilotFarmDoc>)
+        : null;
+      const existingThiefHangarRaw = thiefHangarSnap.exists()
+        ? (thiefHangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+
+      const plan = computeStealPlan(existingOwnerFarmRaw, existingThiefHangarRaw);
+      if (!plan.ok) {
+        return {
+          ok: false,
+          reason: plan.reason,
+          gainedGems: 0,
+          fullRewardGems: 0,
+          lostToStealthGems: 0,
+          levelId: plan.levelId,
+          stealth,
+          thiefHangar: plan.thiefHangar,
+          ownerFarm: plan.ownerFarm,
+        };
+      }
+
+      tx.update(ownerFarmRef, {
+        plots: plan.nextRawPlots,
+        recentThefts: plan.nextRawThefts,
+        updatedAt: serverTimestamp(),
+      });
+      tx.set(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, plan.thiefHangar));
+
+      return {
+        ok: true,
+        gainedGems: plan.gainedGems,
+        fullRewardGems: plan.fullRewardGems,
+        lostToStealthGems: plan.lostToStealthGems,
+        levelId: plan.levelId,
+        stealth,
+        thiefHangar: plan.thiefHangar,
+        ownerFarm: plan.ownerFarm,
+      };
+    });
+  };
+
+  let lastFailedPath = ownerFarmPath;
+
+  const executeSequentialServerFallback = async () => {
+    const serverHangar = await readServerDocSafe<PilotHangarDoc>(thiefHangarRef);
+    if (!serverHangar.exists) {
+      lastFailedPath = thiefHangarPath;
+      await setDocWithAuthRetry(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, safeFallbackHangar));
+    }
+
+    const serverFarm = await readServerDocSafe<PilotFarmDoc>(ownerFarmRef);
+    const plan = computeStealPlan(serverFarm.raw, serverHangar.raw);
+    if (!plan.ok) {
+      return {
+        ok: false,
+        reason: plan.reason,
+        gainedGems: 0,
+        fullRewardGems: 0,
+        lostToStealthGems: 0,
+        levelId: plan.levelId,
+        stealth,
+        thiefHangar: plan.thiefHangar,
+        ownerFarm: plan.ownerFarm,
+      };
+    }
+
+    // Update target owner's farm FIRST so thief cannot gain Gems if farm write fails
+    lastFailedPath = ownerFarmPath;
+    await updateDoc(ownerFarmRef, {
+      plots: plan.nextRawPlots,
+      recentThefts: plan.nextRawThefts,
+      updatedAt: serverTimestamp(),
+    });
+
+    lastFailedPath = thiefHangarPath;
+    const latestHangar = await readServerDocSafe<PilotHangarDoc>(thiefHangarRef);
+    const authoritativeBaseHangar = latestHangar.raw
+      ? normalizeHangarState(latestHangar.raw)
+      : serverHangar.raw
+        ? normalizeHangarState(serverHangar.raw)
+        : safeFallbackHangar;
+    const authoritativeNextHangar = preserveExistingHangarMonotonicFields(
+      latestHangar.raw ?? serverHangar.raw,
+      {
+        ...authoritativeBaseHangar,
+        bonusGems: Math.min(100000000, authoritativeBaseHangar.bonusGems + plan.gainedGems),
+      }
+    );
+    await setDocWithAuthRetry(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, authoritativeNextHangar));
+
+    return {
+      ok: true,
+      gainedGems: plan.gainedGems,
+      fullRewardGems: plan.fullRewardGems,
+      lostToStealthGems: plan.lostToStealthGems,
+      levelId: plan.levelId,
+      stealth,
+      thiefHangar: authoritativeNextHangar,
+      ownerFarm: plan.ownerFarm,
+    };
+  };
+
+  try {
+    return await runTx();
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw error;
+    }
+    if (isPermissionError(error) && auth.currentUser) {
+      try {
+        await refreshAuthTokenIfPossible();
+        return await runTx();
+      } catch (retryErr) {
+        if (isFirestoreQuotaError(retryErr)) {
+          throw retryErr;
+        }
+        if (isPermissionError(retryErr) || isRecoverableTxError(retryErr)) {
+          try {
+            return await executeSequentialServerFallback();
+          } catch (fallbackErr) {
+            if (isFirestoreQuotaError(fallbackErr)) {
+              throw fallbackErr;
+            }
+            handleFirestoreError(fallbackErr, OperationType.WRITE, lastFailedPath);
+          }
+        }
+        handleFirestoreError(retryErr, OperationType.WRITE, ownerFarmPath);
+      }
+    }
+    if (isRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await executeSequentialServerFallback();
+      } catch (fallbackErr) {
+        if (isFirestoreQuotaError(fallbackErr)) {
+          throw fallbackErr;
+        }
+        handleFirestoreError(fallbackErr, OperationType.WRITE, lastFailedPath);
+      }
+    }
+    handleFirestoreError(error, OperationType.WRITE, ownerFarmPath);
+  }
+}
+
+/**
+ * Clears recent theft trace alerts on the owner's own farm document.
+ */
+export async function clearFarmTheftHistoryTx(params: {
+  uid: string;
+  fallbackFarm: PilotFarmState;
+}): Promise<{ ok: boolean; farm: PilotFarmState }> {
+  const { uid, fallbackFarm } = params;
+  const safeFallbackFarm = normalizePilotFarmState(fallbackFarm);
+
+  if (!auth.currentUser || !auth.currentUser.emailVerified || auth.currentUser.uid !== uid) {
+    return { ok: false, farm: safeFallbackFarm };
+  }
+
+  const farmRef = doc(db, 'pilot_farms', uid);
+  const farmPath = `pilot_farms/${uid}`;
+
+  try {
+    const serverFarm = await readServerDocSafe<PilotFarmDoc>(farmRef);
+    const baseFarm = serverFarm.raw ? normalizePilotFarmState(serverFarm.raw) : safeFallbackFarm;
+    const nextFarm = normalizePilotFarmState({
+      ...baseFarm,
+      recentThefts: [],
+    });
+    if (serverFarm.exists) {
+      await setDocWithAuthRetry(farmRef, buildCleanPilotFarmPayload(uid, nextFarm));
+    }
+    return { ok: true, farm: nextFarm };
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw error;
     }
     handleFirestoreError(error, OperationType.WRITE, farmPath);
   }

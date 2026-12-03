@@ -733,6 +733,18 @@ export interface FarmPlotDoc {
   plantedAtMs: number;
 }
 
+export interface FarmTheftEventDoc {
+  eventId: string;
+  thiefUid: string;
+  thiefName: string;
+  plotIndex: number;
+  levelId: LearnerCEFRLevel;
+  fullRewardGems: number;
+  thiefGainedGems: number;
+  stealth: boolean;
+  stolenAtMs: number;
+}
+
 export interface PilotFarmState {
   plots: FarmPlotDoc[];
   totalPlanted: number;
@@ -740,6 +752,7 @@ export interface PilotFarmState {
   totalWitheredCleared: number;
   totalGemsSpent: number;
   totalGemsEarned: number;
+  recentThefts: FarmTheftEventDoc[];
 }
 
 export interface PilotFarmDoc extends PilotFarmState {

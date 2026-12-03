@@ -1976,7 +1976,7 @@
     },
     "PilotFarm": {
       "title": "PilotFarm",
-      "description": "Per-user 3D Sunflower Farm (Nong trai vui ve) state with up to 12 planted plots and cumulative harvest stats, isolated to owner and admins.",
+      "description": "Per-user 3D Sunflower Farm (Nong trai vui ve) state with up to 12 planted plots, cumulative harvest stats, and bounded theft trace logs when visiting learners harvest ripe crops.",
       "type": "object",
       "properties": {
         "uid": {
@@ -1995,7 +1995,7 @@
         },
         "totalHarvested": {
           "type": "number",
-          "description": "Cumulative mature sunflowers harvested (0 to 1,000,000)."
+          "description": "Cumulative mature sunflowers harvested by the owner (0 to 1,000,000)."
         },
         "totalWitheredCleared": {
           "type": "number",
@@ -2007,7 +2007,11 @@
         },
         "totalGemsEarned": {
           "type": "number",
-          "description": "Cumulative Gems harvested from sunflowers (0 to 100,000,000)."
+          "description": "Cumulative Gems harvested by the owner (0 to 100,000,000)."
+        },
+        "recentThefts": {
+          "type": "array",
+          "description": "Bounded list of up to 20 recent visitor harvest (theft) events ({ eventId, thiefUid, thiefName, plotIndex, levelId, fullRewardGems, thiefGainedGems, stealth, stolenAtMs }). When stealth is true, thiefUid is 'anonymous' and thiefGainedGems is 50% of fullRewardGems."
         },
         "updatedAt": {
           "type": "string",
@@ -2133,7 +2137,7 @@
     },
     "/pilot_farms/{userId}": {
       "schema": { "$ref": "#/entities/PilotFarm" },
-      "description": "Per-user 3D Sunflower Farm plots and harvest ledger isolated to owner and admins."
+      "description": "PII-free 3D Sunflower Farm plots, harvest ledger, and bounded visitor theft trace logs readable by signed-in learners from the Leaderboard."
     }
   }
 }

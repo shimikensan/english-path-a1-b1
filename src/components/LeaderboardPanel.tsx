@@ -19,6 +19,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Sprout,
   Store,
   Swords,
   Trophy,
@@ -53,6 +54,7 @@ import {
 import type { PilotAvatarPreset } from '../data/pilotAvatarCatalog';
 import { PilotAvatarPickerModal } from './PilotAvatarGallery';
 import { PlayerStallModal } from './pilot3d/PlayerStallModal';
+import { VisitPlayerFarmModal, type FarmVisitTarget } from './farm/VisitPlayerFarmModal';
 
 interface LeaderboardPanelProps {
   compact?: boolean;
@@ -290,6 +292,7 @@ export function LeaderboardPanel({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedPilotEntry, setSelectedPilotEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [selectedStallEntry, setSelectedStallEntry] = useState<RankedLeaderboardEntry | null>(null);
+  const [selectedFarmTarget, setSelectedFarmTarget] = useState<FarmVisitTarget | null>(null);
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [savingPresetAvatarUrl, setSavingPresetAvatarUrl] = useState<string | null>(null);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
@@ -811,6 +814,26 @@ export function LeaderboardPanel({
                           </button>
                         );
                       })()}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedFarmTarget({
+                            uid: entry.uid,
+                            displayName: entry.displayName,
+                            currentLevel: entry.currentLevel,
+                            globalRank: entry.globalRank,
+                          })
+                        }
+                        title={
+                          isMe
+                            ? 'Xem trước Nông trại 3D của bạn'
+                            : `Ghé thăm Nông trại 3D của ${entry.displayName} để xem & thu hoạch trộm cây chín`
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        <Sprout className="w-3 h-3" />
+                        <span>Nông trại</span>
+                      </button>
                     </div>
                     <div className="mt-1.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums flex flex-wrap items-center gap-x-1.5">
                       <span>
@@ -855,6 +878,14 @@ export function LeaderboardPanel({
           }
           proposalAction={getProposalActionForEntry(selectedPilotEntry)}
           onOpenStall={(entry) => setSelectedStallEntry(entry)}
+          onOpenFarm={(entry) =>
+            setSelectedFarmTarget({
+              uid: entry.uid,
+              displayName: entry.displayName,
+              currentLevel: entry.currentLevel,
+              globalRank: entry.globalRank,
+            })
+          }
           onMessagePeer={
             profile?.uid
               ? (entry) =>
@@ -874,6 +905,12 @@ export function LeaderboardPanel({
           onRequireLogin={onRequireLogin}
           onOpenPilot3D={(entry) => setSelectedPilotEntry(entry)}
           onClose={() => setSelectedStallEntry(null)}
+        />
+
+        <VisitPlayerFarmModal
+          owner={selectedFarmTarget}
+          onRequireLogin={onRequireLogin}
+          onClose={() => setSelectedFarmTarget(null)}
         />
       </section>
     );
@@ -1060,6 +1097,26 @@ export function LeaderboardPanel({
                               </button>
                             );
                           })()}
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedFarmTarget({
+                                uid: entry.uid,
+                                displayName: entry.displayName,
+                                currentLevel: entry.currentLevel,
+                                globalRank: entry.globalRank,
+                              })
+                            }
+                            title={
+                              isMe
+                                ? 'Xem trước Nông trại 3D của bạn'
+                                : `Ghé thăm Nông trại 3D của ${entry.displayName} để xem & thu hoạch trộm cây chín`
+                            }
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/90 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            <Sprout className="w-3.5 h-3.5" />
+                            <span>Nông trại</span>
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -1536,6 +1593,26 @@ export function LeaderboardPanel({
                                   </button>
                                 );
                               })()}
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setSelectedFarmTarget({
+                                    uid: entry.uid,
+                                    displayName: entry.displayName,
+                                    currentLevel: entry.currentLevel,
+                                    globalRank: entry.globalRank,
+                                  })
+                                }
+                                title={
+                                  isMe
+                                    ? 'Xem trước Nông trại 3D của bạn'
+                                    : `Ghé thăm Nông trại 3D của ${entry.displayName} để xem & thu hoạch trộm cây chín`
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-700 dark:text-amber-300 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                <Sprout className="w-3 h-3" />
+                                <span>Nông trại</span>
+                              </button>
                             </div>
                           </div>
                         </div>
@@ -1632,6 +1709,14 @@ export function LeaderboardPanel({
         }
         proposalAction={getProposalActionForEntry(selectedPilotEntry)}
         onOpenStall={(entry) => setSelectedStallEntry(entry)}
+        onOpenFarm={(entry) =>
+          setSelectedFarmTarget({
+            uid: entry.uid,
+            displayName: entry.displayName,
+            currentLevel: entry.currentLevel,
+            globalRank: entry.globalRank,
+          })
+        }
         onMessagePeer={
           profile?.uid
             ? (entry) =>
@@ -1651,6 +1736,12 @@ export function LeaderboardPanel({
         onRequireLogin={onRequireLogin}
         onOpenPilot3D={(entry) => setSelectedPilotEntry(entry)}
         onClose={() => setSelectedStallEntry(null)}
+      />
+
+      <VisitPlayerFarmModal
+        owner={selectedFarmTarget}
+        onRequireLogin={onRequireLogin}
+        onClose={() => setSelectedFarmTarget(null)}
       />
 
       <PilotAvatarPickerModal
