@@ -409,8 +409,8 @@ export function Layout({
       <div className={`flex-1 flex flex-col min-w-0 ${focusMode ? '' : 'lg:pl-64'}`}>
         {/* Top Bar: Minimal Focus Header vs Standard Workspace Header */}
         {focusMode ? (
-          <header className="sticky top-0 z-20 h-14 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30 px-4 sm:px-6 lg:px-10 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5 min-w-0">
+          <header className="sticky top-0 z-20 min-h-14 py-2 sm:py-0 sm:h-14 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30 px-3 sm:px-6 lg:px-10 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-2 min-w-0 flex-1">
               <Focus className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
               <span className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] whitespace-nowrap shrink-0">
                 Focus Mode
@@ -423,7 +423,7 @@ export function Layout({
               </h1>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
               {dmUnreadCount > 0 && (
                 <button
                   type="button"
@@ -472,31 +472,32 @@ export function Layout({
                 <button
                   type="button"
                   onClick={onExitFocusMode}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs font-bold transition-colors whitespace-nowrap"
                 >
-                  <Minimize2 className="w-3.5 h-3.5" />
-                  Thoát tập trung
+                  <Minimize2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Thoát</span>
+                  <span className="hidden sm:inline">tập trung</span>
                 </button>
               )}
             </div>
           </header>
         ) : (
-          <header className="sticky top-0 z-20 h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-2 sm:py-0 sm:h-16 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="lg:hidden shrink-0 p-2 -ml-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                 aria-label="Mở menu điều hướng"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white truncate">
+              <h1 className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white truncate">
                 {pageTitle}
               </h1>
             </div>
 
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleQuickCheckIn()}
@@ -614,14 +615,14 @@ export function Layout({
                     : { scale: 1 }
                 }
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Gem className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
                 <span>{gemBreakdown.availableGems.toLocaleString('vi-VN')}</span>
-                <span className="hidden sm:inline font-semibold">Ngọc</span>
+                <span className="hidden xl:inline font-semibold">Ngọc</span>
               </motion.button>
 
-              <div className="hidden md:flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums mr-1">
+              <div className="hidden 2xl:flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums mr-1">
                 <Flame className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />
                 <span>{profile?.streakDays ?? 1} ngày bay</span>
                 <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
@@ -639,10 +640,10 @@ export function Layout({
                   type="button"
                   onClick={onToggleFocusMode}
                   title="Bật chế độ Focus Mode (ẩn thanh điều hướng và mở bài học hiện tại toàn màn hình)"
-                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15 text-xs font-semibold transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15 text-xs font-semibold transition-colors whitespace-nowrap"
                 >
-                  <Maximize2 className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Focus Mode</span>
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden xl:inline">Focus Mode</span>
                 </button>
               )}
 
@@ -654,7 +655,7 @@ export function Layout({
                     ? 'Đang bật tiếng bíp buồng lái (nhấn để tắt)'
                     : 'Đang tắt tiếng bíp buồng lái (nhấn để bật)'
                 }
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                   audioEnabled
                     ? 'border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15'
                     : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -664,13 +665,13 @@ export function Layout({
               >
                 {audioEnabled ? (
                   <>
-                    <Volume2 className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />
-                    <span className="hidden sm:inline">Bíp buồng lái</span>
+                    <Volume2 className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
+                    <span className="hidden xl:inline">Bíp buồng lái</span>
                   </>
                 ) : (
                   <>
-                    <VolumeX className="w-4 h-4" />
-                    <span className="hidden sm:inline">Tắt bíp</span>
+                    <VolumeX className="w-4 h-4 shrink-0" />
+                    <span className="hidden xl:inline">Tắt bíp</span>
                   </>
                 )}
               </button>
