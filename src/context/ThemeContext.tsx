@@ -1,6 +1,6 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect } from 'react';
 
-type Theme = 'light' | 'dark';
+type Theme = 'dark';
 
 interface ThemeContextValue {
   theme: Theme;
@@ -13,28 +13,24 @@ const ThemeContext = createContext<ThemeContextValue | undefined>(undefined);
 const THEME_STORAGE_KEY = 'pilot-cockpit-theme';
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    if (typeof window === 'undefined') return 'dark';
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
-    return 'dark';
-  });
+  const theme: Theme = 'dark';
 
   useEffect(() => {
     const root = document.documentElement;
-    if (theme === 'dark') {
-      root.classList.add('dark');
-    } else {
-      root.classList.remove('dark');
+    root.classList.add('dark');
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, 'dark');
+    } catch {
+      // Ignore storage quota errors
     }
-    window.localStorage.setItem(THEME_STORAGE_KEY, theme);
-  }, [theme]);
+  }, []);
 
-  const toggleTheme = () => setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
-  const setTheme = (next: Theme) => setThemeState(next);
+  const noop = () => {
+    // Day mode has been removed; cockpit stays in dark mode permanently.
+  };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, setTheme }}>
+    <ThemeContext.Provider value={{ theme, toggleTheme: noop, setTheme: noop }}>
       {children}
     </ThemeContext.Provider>
   );

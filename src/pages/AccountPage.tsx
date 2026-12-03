@@ -9,14 +9,11 @@ import {
   KeyRound,
   Loader2,
   LogOut,
-  Moon,
   Save,
   ShieldCheck,
-  Sun,
   Trash2,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import { useTheme } from '../context/ThemeContext';
 import { LevelBadgeShowcase, LevelBadgeStrip } from '../components/LevelBadgeEmblem';
 import { PilotAvatarGalleryGrid } from '../components/PilotAvatarGallery';
 import { PILOT_RANKS } from '../data';
@@ -53,7 +50,6 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
     changeUserPassword,
     signOutUser,
   } = useApp();
-  const { theme, toggleTheme } = useTheme();
 
   const [fullName, setFullName] = useState(profile?.fullName || '');
   const [currentLevel, setCurrentLevel] = useState<LearnerCEFRLevel>(
@@ -678,26 +674,18 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
         )}
       </section>
 
-      {/* Appearance & Sign out */}
+      {/* Sign out */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-            Giao diện Buồng lái & Phiên đăng nhập
+            Phiên đăng nhập
           </h3>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Đang sử dụng chế độ {theme === 'dark' ? 'Buồng lái Đêm (Navy · Steel · Neon Orange)' : 'Ban ngày (Cockpit Daylight)'}.
+            Đang sử dụng giao diện Buồng lái Đêm (Navy · Steel · Neon Orange).
           </p>
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-          >
-            {theme === 'dark' ? <Sun className="w-4 h-4 text-[#FF8524]" /> : <Moon className="w-4 h-4 text-slate-700" />}
-            Đổi giao diện
-          </button>
           <button
             type="button"
             onClick={() => void signOutUser()}

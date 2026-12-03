@@ -7,6 +7,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookMarked, Plane, Volume2, WifiOff, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { DailyChallengesCelebration } from './components/DailyChallengesCelebration';
+import { DailyCheckInPromptModal } from './components/DailyCheckInPromptModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { GemLeaderboardFlight } from './components/GemLeaderboardFlight';
 import { Layout } from './components/Layout';
@@ -546,6 +547,7 @@ function AppShell() {
       <MarriageHubManager onNavigateToPilotHangar={() => handleNavigate('pilot-hangar')} />
       <DirectMessageManager />
       <PilotGenderSelectModal />
+      <DailyCheckInPromptModal />
       <OfflineIndicator
         showSavedShortcut={route !== 'saved'}
         onOpenSavedWords={() => handleNavigate('saved')}

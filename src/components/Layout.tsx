@@ -26,12 +26,10 @@ import {
   MessageSquarePlus,
   MessageSquareQuote,
   Minimize2,
-  Moon,
   Phone,
   Plane,
   Radar,
   ShieldCheck,
-  Sun,
   Swords,
   Trophy,
   UserCircle,
@@ -45,7 +43,6 @@ import { LEADERBOARD_GEM_IMPACT_EVENT } from './GemLeaderboardFlight';
 import { HudOverlay } from './HudOverlay';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useApp } from '../context/AppContext';
-import { useTheme } from '../context/ThemeContext';
 import { APP_BRAND, PILOT_RANKS } from '../data';
 import {
   DAILY_CHECKIN_REWARD_GEMS,
@@ -121,7 +118,6 @@ export function Layout({
     hangarHydrated,
     claimDailyCheckIn,
   } = useApp();
-  const { theme, toggleTheme } = useTheme();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
@@ -470,19 +466,6 @@ export function Layout({
                 {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </button>
 
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="p-2 rounded-lg border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                aria-label={theme === 'dark' ? 'Chuyển sang chế độ ban ngày' : 'Chuyển sang chế độ buồng lái đêm'}
-              >
-                {theme === 'dark' ? (
-                  <Sun className="w-4 h-4 text-[#FF8524]" />
-                ) : (
-                  <Moon className="w-4 h-4 text-slate-700" />
-                )}
-              </button>
-
               {onExitFocusMode && (
                 <button
                   type="button"
@@ -686,25 +669,6 @@ export function Layout({
                   <>
                     <VolumeX className="w-4 h-4" />
                     <span className="hidden sm:inline">Tắt bíp</span>
-                  </>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={toggleTheme}
-                className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-                aria-label={theme === 'dark' ? 'Chuyển sang chế độ ban ngày' : 'Chuyển sang chế độ buồng lái đêm'}
-              >
-                {theme === 'dark' ? (
-                  <>
-                    <Sun className="w-4 h-4 text-[#FF8524]" />
-                    <span className="hidden sm:inline">Ban ngày</span>
-                  </>
-                ) : (
-                  <>
-                    <Moon className="w-4 h-4 text-slate-700" />
-                    <span className="hidden sm:inline">Buồng lái đêm</span>
                   </>
                 )}
               </button>

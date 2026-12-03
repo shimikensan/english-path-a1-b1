@@ -5,16 +5,13 @@ import {
   KeyRound,
   LogOut,
   Mail,
-  Moon,
   Plane,
   RefreshCw,
-  Sun,
   Trophy,
 } from 'lucide-react';
 import { HudOverlay } from '../components/HudOverlay';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { useApp } from '../context/AppContext';
-import { useTheme } from '../context/ThemeContext';
 import { APP_BRAND, AUTH_HERO_IMAGE } from '../data';
 import type { LearnerCEFRLevel } from '../types';
 
@@ -41,7 +38,6 @@ export function AuthPage() {
     refreshVerificationStatus,
     signOutUser,
   } = useApp();
-  const { theme, toggleTheme } = useTheme();
 
   const [mode, setMode] = useState<AuthMode>('login');
   const [fullName, setFullName] = useState('');
@@ -178,24 +174,6 @@ export function AuthPage() {
           >
             <Trophy className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524]" />
             <span>Bảng xếp hạng</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap shrink-0"
-          >
-            {theme === 'dark' ? (
-              <>
-                <Sun className="w-3.5 h-3.5 text-[#FF8524]" />
-                <span className="hidden sm:inline">Ban ngày</span>
-              </>
-            ) : (
-              <>
-                <Moon className="w-3.5 h-3.5 text-slate-700" />
-                <span className="hidden sm:inline">Buồng lái đêm</span>
-              </>
-            )}
           </button>
         </div>
       </header>
