@@ -49,6 +49,7 @@ import { RoadmapPage } from './pages/RoadmapPage';
 import { SavedWordsPage } from './pages/SavedWordsPage';
 import { SpecializedHubPage } from './pages/SpecializedHubPage';
 import { StoriesPage } from './pages/StoriesPage';
+import { SunflowerFarmPage } from './pages/SunflowerFarmPage';
 import { ToeicHubPage } from './pages/ToeicHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
 import { VocabularyHubPage } from './pages/VocabularyHubPage';
@@ -75,6 +76,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   reading: 'Bài viết cuộc sống · Thẻ lật song ngữ',
   stories: 'Học tiếng Anh qua truyện',
   games: 'Game học từ vựng',
+  'sunflower-farm': 'Nông trại vui vẻ 3D',
   practice: 'Luyện tập tương tác',
   quizzes: 'Kiểm tra trắc nghiệm',
   saved: 'Từ vựng đã lưu',
@@ -183,6 +185,7 @@ function AppShell() {
         nextRoute === 'reading' ||
         nextRoute === 'stories' ||
         nextRoute === 'games' ||
+        nextRoute === 'sunflower-farm' ||
         nextRoute === 'toeic'
       ) {
         recordStudyActivity();
@@ -223,6 +226,7 @@ function AppShell() {
       'reading',
       'stories',
       'games',
+      'sunflower-farm',
       'toeic',
     ]);
 
@@ -467,7 +471,14 @@ function AppShell() {
             )}
             {route === 'reading' && <ReadingHubPage />}
             {route === 'stories' && <StoriesPage />}
-            {route === 'games' && <VocabGamesPage />}
+            {route === 'games' && (
+              <VocabGamesPage
+                onOpenSunflowerFarm={() => handleNavigate('sunflower-farm')}
+              />
+            )}
+            {route === 'sunflower-farm' && (
+              <SunflowerFarmPage onNavigate={handleNavigate} />
+            )}
             {route === 'practice' && <PracticePage />}
             {route === 'quizzes' && (
               <QuizzesHubPage onStartLessonQuiz={(id) => handleOpenLesson(id, 'quiz')} />

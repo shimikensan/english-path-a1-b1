@@ -1973,6 +1973,57 @@
         "createdAtMs",
         "createdAt"
       ]
+    },
+    "PilotFarm": {
+      "title": "PilotFarm",
+      "description": "Per-user 3D Sunflower Farm (Nong trai vui ve) state with up to 12 planted plots and cumulative harvest stats, isolated to owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plots": {
+          "type": "array",
+          "description": "Bounded list of up to 12 currently planted sunflower plots ({ plotIndex: 0..11, levelId: A1..C1, seedCostGems: 50..250, plantedAtMs })."
+        },
+        "totalPlanted": {
+          "type": "number",
+          "description": "Cumulative seeds planted (0 to 1,000,000)."
+        },
+        "totalHarvested": {
+          "type": "number",
+          "description": "Cumulative mature sunflowers harvested (0 to 1,000,000)."
+        },
+        "totalWitheredCleared": {
+          "type": "number",
+          "description": "Cumulative withered (>72h) sunflowers cleared (0 to 1,000,000)."
+        },
+        "totalGemsSpent": {
+          "type": "number",
+          "description": "Cumulative Gems spent purchasing sunflower seeds (0 to 100,000,000)."
+        },
+        "totalGemsEarned": {
+          "type": "number",
+          "description": "Cumulative Gems harvested from sunflowers (0 to 100,000,000)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "plots",
+        "totalPlanted",
+        "totalHarvested",
+        "totalWitheredCleared",
+        "totalGemsSpent",
+        "totalGemsEarned",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2079,6 +2130,10 @@
     "/direct_conversations/{conversationId}/messages/{messageId}": {
       "schema": { "$ref": "#/entities/DirectMessage" },
       "description": "Immutable 1-on-1 direct messages scoped to participants of the parent conversation."
+    },
+    "/pilot_farms/{userId}": {
+      "schema": { "$ref": "#/entities/PilotFarm" },
+      "description": "Per-user 3D Sunflower Farm plots and harvest ledger isolated to owner and admins."
     }
   }
 }

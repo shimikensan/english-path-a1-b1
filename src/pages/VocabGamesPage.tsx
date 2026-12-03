@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowRight,
   Gamepad2,
   Grid3x3,
   Pickaxe,
+  Sprout,
   Target,
   Trophy,
   Volume2,
@@ -50,7 +52,11 @@ function readScores(storageKey: string): GameHighScores {
   }
 }
 
-export function VocabGamesPage() {
+interface VocabGamesPageProps {
+  onOpenSunflowerFarm?: () => void;
+}
+
+export function VocabGamesPage({ onOpenSunflowerFarm }: VocabGamesPageProps) {
   const { profile, lessons, recordStudyActivity, awardBonusGems } = useApp();
   const [activeGame, setActiveGame] = useState<ActiveVocabGame>('wordalot');
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => isGameSfxMuted());
@@ -231,6 +237,36 @@ export function VocabGamesPage() {
           </button>
         </div>
       </div>
+
+      {/* Featured 3D Sunflower Farm Game Banner */}
+      {onOpenSunflowerFarm && (
+        <div className="rounded-2xl border border-amber-500/35 bg-gradient-to-r from-amber-500/12 via-slate-900 to-emerald-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/40 text-amber-300 flex items-center justify-center shrink-0">
+              <Sprout className="w-6 h-6" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                Game 3D mới · Hoa hướng dương A1–C1
+              </div>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">
+                Nông trại vui vẻ 3D
+              </h3>
+              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                Mua hạt giống hoa hướng dương theo cấp độ đã hoàn thành (50–250 Ngọc), chờ 24 giờ và trả lời nghĩa từ vựng đúng cấp độ để thu hoạch nhân đôi số Ngọc!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSunflowerFarm}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Vào Nông trại 3D</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Game Switcher Cards */}
       <div

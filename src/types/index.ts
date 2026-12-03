@@ -726,6 +726,27 @@ export interface DirectMessageDoc {
   createdAt?: Timestamp | Date;
 }
 
+export interface FarmPlotDoc {
+  plotIndex: number;
+  levelId: LearnerCEFRLevel;
+  seedCostGems: number;
+  plantedAtMs: number;
+}
+
+export interface PilotFarmState {
+  plots: FarmPlotDoc[];
+  totalPlanted: number;
+  totalHarvested: number;
+  totalWitheredCleared: number;
+  totalGemsSpent: number;
+  totalGemsEarned: number;
+}
+
+export interface PilotFarmDoc extends PilotFarmState {
+  uid: string;
+  updatedAt?: Timestamp | Date;
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'pilot-hangar'
@@ -734,6 +755,7 @@ export type AppRoute =
   | 'toeic'
   | 'ai-tutor'
   | 'english-club'
+  | 'sunflower-farm'
   | 'vocabulary'
   | 'patterns'
   | 'reading'

@@ -544,6 +544,27 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPilotFarm(data) {
+      return data.keys().hasAll([
+          'uid', 'plots', 'totalPlanted', 'totalHarvested',
+          'totalWitheredCleared', 'totalGemsSpent', 'totalGemsEarned', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'plots', 'totalPlanted', 'totalHarvested',
+          'totalWitheredCleared', 'totalGemsSpent', 'totalGemsEarned', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.plots is list
+        && data.plots.size() <= 12
+        && (data.plots.size() == 0 || data.plots[0] is map)
+        && data.totalPlanted is number && data.totalPlanted >= 0 && data.totalPlanted <= 1000000
+        && data.totalHarvested is number && data.totalHarvested >= 0 && data.totalHarvested <= 1000000
+        && data.totalWitheredCleared is number && data.totalWitheredCleared >= 0 && data.totalWitheredCleared <= 1000000
+        && data.totalGemsSpent is number && data.totalGemsSpent >= 0 && data.totalGemsSpent <= 100000000
+        && data.totalGemsEarned is number && data.totalGemsEarned >= 0 && data.totalGemsEarned <= 100000000
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPilotMarketListing(data) {
       return data.keys().hasAll([
           'listingId', 'sellerUid', 'sellerName', 'itemId', 'slot',
@@ -1373,6 +1394,30 @@ service cloud.firestore {
         && isValidPilotHangar(incoming())
         && incoming().uid == userId
         && incoming().updatedAt == request.time;
+      allow delete: if isValidId(userId) && isAdmin();
+    }
+
+    // --- Collection: pilot_farms (Per-User 3D Sunflower Farm Plots & Harvest Stats) ---
+    match /pilot_farms/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
+        && isValidPilotFarm(incoming())
+        && incoming().uid == userId
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && ((isOwner(userId) && !isRevokedUser()) || isAdmin())
+        && isValidPilotFarm(incoming())
+        && incoming().uid == existing().uid
+        && incoming().uid == userId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'plots', 'totalPlanted', 'totalHarvested',
+          'totalWitheredCleared', 'totalGemsSpent', 'totalGemsEarned', 'updatedAt'
+        ]);
       allow delete: if isValidId(userId) && isAdmin();
     }
 

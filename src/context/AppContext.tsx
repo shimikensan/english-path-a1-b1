@@ -108,11 +108,23 @@ import {
   WEDDING_COST_GEMS,
   WEDDING_MIN_GEMS_REQUIRED,
 } from '../services/marriageService';
+import {
+  clearWitheredSunflowerPlotTx,
+  harvestSunflowerPlotTx,
+  plantSunflowerSeedTx,
+  subscribePilotFarm,
+} from '../services/farmService';
+import {
+  DEFAULT_PILOT_FARM_STATE,
+  normalizePilotFarmState,
+  SUNFLOWER_SEED_BY_LEVEL,
+} from '../data/sunflowerFarm';
 import type {
   LeaderboardEntryDoc,
   LearnerCEFRLevel,
   LessonDoc,
   LevelDoc,
+  PilotFarmState,
   PilotMarketListingDoc,
   PilotMarriageDoc,
   PilotProposalDoc,
@@ -296,6 +308,15 @@ interface AppContextValue {
   ) => Promise<boolean>;
   organizeWedding: (proposal: PilotProposalDoc) => Promise<PilotMarriageDoc | null>;
   divorceCurrentMarriage: () => Promise<boolean>;
+  farmState: PilotFarmState;
+  farmHydrated: boolean;
+  plantSunflowerSeed: (plotIndex: number, levelId: LearnerCEFRLevel) => Promise<boolean>;
+  harvestSunflowerPlot: (plotIndex: number) => Promise<{
+    ok: boolean;
+    rewardGems: number;
+    multiplier: 2 | 1 | 0;
+  }>;
+  clearWitheredSunflowerPlot: (plotIndex: number) => Promise<boolean>;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -350,6 +371,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [quizHydrated, setQuizHydrated] = useState(false);
   const [vocabHydrated, setVocabHydrated] = useState(false);
   const [hangarHydrated, setHangarHydrated] = useState(false);
+  const [farmHydrated, setFarmHydrated] = useState(false);
   const [leaderboard, setLeaderboard] = useState<LeaderboardEntryDoc[]>(() =>
     getCachedLeaderboardSnapshot()
   );
@@ -361,6 +383,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hangarState, setHangarState] = useState<PilotHangarState>(DEFAULT_HANGAR_STATE);
   const hangarStateRef = useRef<PilotHangarState>(DEFAULT_HANGAR_STATE);
   hangarStateRef.current = hangarState;
+  const [farmState, setFarmState] = useState<PilotFarmState>(DEFAULT_PILOT_FARM_STATE);
+  const farmStateRef = useRef<PilotFarmState>(DEFAULT_PILOT_FARM_STATE);
+  farmStateRef.current = farmState;
   const [activeMarketListings, setActiveMarketListings] = useState<PilotMarketListingDoc[]>([]);
   const [myMarketListings, setMyMarketListings] = useState<PilotMarketListingDoc[]>([]);
   const [myProposals, setMyProposals] = useState<PilotProposalDoc[]>([]);
@@ -799,11 +824,56 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           }
         )
       );
+      unsubscribers.push(
+        subscribePilotFarm(
+          firebaseUser.uid,
+          (remoteFarm) => {
+            if (!cancelled) {
+              setFarmState(remoteFarm);
+              farmStateRef.current = remoteFarm;
+              setFarmHydrated(true);
+              try {
+                window.localStorage.setItem(
+                  `pilot_farm_v1_${firebaseUser.uid}`,
+                  JSON.stringify(remoteFarm)
+                );
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+          },
+          (err) => {
+            if (isFirestoreQuotaError(err)) {
+              notifyQuotaExceeded();
+            }
+            if (!cancelled) {
+              setFarmHydrated(true);
+            }
+          }
+        )
+      );
     };
 
     const bootstrap = async () => {
       setDataLoading(true);
       setHangarHydrated(false);
+      setFarmHydrated(false);
+
+      // Hydrate cached 3D Sunflower Farm state immediately
+      try {
+        const rawFarm = window.localStorage.getItem(`pilot_farm_v1_${firebaseUser.uid}`);
+        if (rawFarm) {
+          const parsedFarm = normalizePilotFarmState(JSON.parse(rawFarm));
+          setFarmState(parsedFarm);
+          farmStateRef.current = parsedFarm;
+        } else {
+          setFarmState({ ...DEFAULT_PILOT_FARM_STATE, plots: [] });
+          farmStateRef.current = { ...DEFAULT_PILOT_FARM_STATE, plots: [] };
+        }
+      } catch {
+        setFarmState({ ...DEFAULT_PILOT_FARM_STATE, plots: [] });
+        farmStateRef.current = { ...DEFAULT_PILOT_FARM_STATE, plots: [] };
+      }
 
       // Hydrate cached 3D Pilot Hangar state immediately for instant UI responsiveness
       try {
@@ -1813,6 +1883,163 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       return { claimed: false, rewardGems: 0 };
     }
   }, [profile?.uid, firebaseUser?.uid, addToast, triggerGemFlight, notifyQuotaExceeded]);
+
+  const plantSunflowerSeed = useCallback(
+    async (plotIndex: number, levelId: LearnerCEFRLevel): Promise<boolean> => {
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
+      if (!uid) {
+        addToast('info', 'Vui lòng đăng nhập để trồng hoa hướng dương.');
+        return false;
+      }
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để gieo hạt và đồng bộ Nông trại 3D.');
+        return false;
+      }
+      const seed = SUNFLOWER_SEED_BY_LEVEL[levelId];
+      if (!seed) return false;
+      if (gemBreakdown.availableGems < seed.seedCostGems) {
+        addToast(
+          'info',
+          `Bạn cần thêm ${seed.seedCostGems - gemBreakdown.availableGems} Ngọc để mua hạt giống ${seed.nameVi}.`
+        );
+        return false;
+      }
+
+      try {
+        const res = await plantSunflowerSeedTx({
+          uid,
+          plotIndex,
+          levelId,
+          fallbackHangar: hangarStateRef.current,
+          fallbackFarm: farmStateRef.current,
+          availableGemsBeforeTx: gemBreakdown.availableGems,
+        });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        setFarmState(res.farm);
+        farmStateRef.current = res.farm;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+          window.localStorage.setItem(`pilot_farm_v1_${uid}`, JSON.stringify(res.farm));
+        } catch {
+          // Ignore storage quota errors
+        }
+        if (!res.ok) {
+          addToast('info', res.reason || 'Không thể gieo hạt ở ô đất này.');
+          return false;
+        }
+        addToast(
+          'success',
+          `Đã gieo hạt ${seed.nameVi} (-${seed.seedCostGems} Ngọc) tại ô #${plotIndex + 1}! Sau 24 giờ có thể thu hoạch ${seed.harvest2xGems} Ngọc.`
+        );
+        return true;
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          notifyQuotaExceeded();
+        }
+        addToast('error', 'Không thể lưu hạt giống lên hệ thống. Vui lòng thử lại.');
+        return false;
+      }
+    },
+    [profile?.uid, firebaseUser?.uid, gemBreakdown.availableGems, addToast, notifyQuotaExceeded]
+  );
+
+  const harvestSunflowerPlot = useCallback(
+    async (
+      plotIndex: number
+    ): Promise<{ ok: boolean; rewardGems: number; multiplier: 2 | 1 | 0 }> => {
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
+      if (!uid) {
+        return { ok: false, rewardGems: 0, multiplier: 0 };
+      }
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để thu hoạch và cộng Ngọc vào kho.');
+        return { ok: false, rewardGems: 0, multiplier: 0 };
+      }
+      try {
+        const res = await harvestSunflowerPlotTx({
+          uid,
+          plotIndex,
+          fallbackHangar: hangarStateRef.current,
+          fallbackFarm: farmStateRef.current,
+        });
+        setHangarState(res.hangar);
+        hangarStateRef.current = res.hangar;
+        setFarmState(res.farm);
+        farmStateRef.current = res.farm;
+        try {
+          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(res.hangar));
+          window.localStorage.setItem(`pilot_farm_v1_${uid}`, JSON.stringify(res.farm));
+        } catch {
+          // Ignore storage quota errors
+        }
+        if (!res.ok) {
+          addToast('info', res.reason || 'Không thể thu hoạch ô đất này.');
+          return { ok: false, rewardGems: 0, multiplier: 0 };
+        }
+        if (res.rewardGems > 0) {
+          triggerGemFlight({
+            amount: res.rewardGems,
+            lessonCompleted: false,
+            label: `Thu hoạch Hướng dương ${res.levelId || ''} · +${res.rewardGems} Ngọc`,
+          });
+        }
+        addToast(
+          'success',
+          res.multiplier === 2
+            ? `Thu hoạch xuất sắc! Hoa Hướng dương ${res.levelId || ''} nhân đôi mang về +${res.rewardGems.toLocaleString('vi-VN')} Ngọc!`
+            : `Đã thu hoạch hoàn vốn Hoa Hướng dương ${res.levelId || ''} (+${res.rewardGems.toLocaleString('vi-VN')} Ngọc).`,
+          { durationMs: 5500 }
+        );
+        return { ok: true, rewardGems: res.rewardGems, multiplier: res.multiplier };
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          notifyQuotaExceeded();
+        }
+        addToast('error', 'Không thể hoàn tất thu hoạch lúc này. Vui lòng thử lại.');
+        return { ok: false, rewardGems: 0, multiplier: 0 };
+      }
+    },
+    [profile?.uid, firebaseUser?.uid, addToast, triggerGemFlight, notifyQuotaExceeded]
+  );
+
+  const clearWitheredSunflowerPlot = useCallback(
+    async (plotIndex: number): Promise<boolean> => {
+      const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
+      if (!uid) return false;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để dọn ô đất.');
+        return false;
+      }
+      try {
+        const res = await clearWitheredSunflowerPlotTx({
+          uid,
+          plotIndex,
+          fallbackFarm: farmStateRef.current,
+        });
+        setFarmState(res.farm);
+        farmStateRef.current = res.farm;
+        try {
+          window.localStorage.setItem(`pilot_farm_v1_${uid}`, JSON.stringify(res.farm));
+        } catch {
+          // Ignore storage quota errors
+        }
+        if (!res.ok) {
+          addToast('info', res.reason || 'Không thể dọn ô đất này.');
+          return false;
+        }
+        addToast('info', `Đã dọn sạch cây héo tại ô #${plotIndex + 1}. Ô đất đã sẵn sàng gieo hạt mới.`);
+        return true;
+      } catch (err) {
+        if (isFirestoreQuotaError(err)) {
+          notifyQuotaExceeded();
+        }
+        addToast('error', 'Không thể dọn ô đất lúc này. Vui lòng thử lại.');
+        return false;
+      }
+    },
+    [profile?.uid, firebaseUser?.uid, addToast, notifyQuotaExceeded]
+  );
 
   const consumeLuckyWheelTurn = useCallback((): boolean => {
     const uid = profile?.uid || firebaseUser?.uid;
@@ -2984,6 +3211,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         respondProposal,
         organizeWedding,
         divorceCurrentMarriage,
+        farmState,
+        farmHydrated,
+        plantSunflowerSeed,
+        harvestSunflowerPlot,
+        clearWitheredSunflowerPlot,
       }}
     >
       {children}
