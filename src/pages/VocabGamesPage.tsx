@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Gamepad2,
   Grid3x3,
+  Mountain,
   Pickaxe,
   Sprout,
   Target,
@@ -54,9 +55,13 @@ function readScores(storageKey: string): GameHighScores {
 
 interface VocabGamesPageProps {
   onOpenSunflowerFarm?: () => void;
+  onOpenMountainClimb?: () => void;
 }
 
-export function VocabGamesPage({ onOpenSunflowerFarm }: VocabGamesPageProps) {
+export function VocabGamesPage({
+  onOpenSunflowerFarm,
+  onOpenMountainClimb,
+}: VocabGamesPageProps) {
   const { profile, lessons, recordStudyActivity, awardBonusGems } = useApp();
   const [activeGame, setActiveGame] = useState<ActiveVocabGame>('wordalot');
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => isGameSfxMuted());
@@ -263,6 +268,36 @@ export function VocabGamesPage({ onOpenSunflowerFarm }: VocabGamesPageProps) {
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Vào Nông trại 3D</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Featured 3D Mountain Climb (2P Co-op) Banner */}
+      {onOpenMountainClimb && (
+        <div className="rounded-2xl border border-emerald-500/35 bg-gradient-to-r from-emerald-500/12 via-slate-900 to-sky-500/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-emerald-400/15 border border-emerald-400/40 text-emerald-300 flex items-center justify-center shrink-0">
+              <Mountain className="w-6 h-6" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider text-emerald-300">
+                Game Hợp tác 2 Người · Three.js 3D
+              </div>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">
+                Leo Núi Tiếng Anh 3D (15 / 20 / 30 Câu)
+              </h3>
+              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                Rủ 1 bạn đồng hành trên Bảng xếp hạng cùng chinh phục đỉnh núi 3D! Mỗi câu đúng nhận +100 Ngọc và thưởng lớn +500 / +1.000 / +1.500 Ngọc khi chạm đỉnh.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenMountainClimb}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Vào Leo Núi 3D</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

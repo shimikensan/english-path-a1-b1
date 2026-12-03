@@ -121,11 +121,17 @@ import {
   normalizePilotFarmState,
   SUNFLOWER_SEED_BY_LEVEL,
 } from '../data/sunflowerFarm';
+import {
+  claimMountainClimbGemsTx,
+  getEntitledGemsForMountainClimb,
+  subscribeMyMountainClimbs,
+} from '../services/mountainClimbService';
 import type {
   LeaderboardEntryDoc,
   LearnerCEFRLevel,
   LessonDoc,
   LevelDoc,
+  MountainClimbDoc,
   PilotFarmState,
   PilotMarketListingDoc,
   PilotMarriageDoc,
@@ -332,6 +338,8 @@ interface AppContextValue {
     stealth: boolean;
   }>;
   clearFarmTheftHistory: () => Promise<boolean>;
+  myMountainClimbs: MountainClimbDoc[];
+  pendingMountainInvitesCount: number;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -405,7 +413,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [myMarketListings, setMyMarketListings] = useState<PilotMarketListingDoc[]>([]);
   const [myProposals, setMyProposals] = useState<PilotProposalDoc[]>([]);
   const [activeMarriages, setActiveMarriages] = useState<PilotMarriageDoc[]>([]);
+  const [myMountainClimbs, setMyMountainClimbs] = useState<MountainClimbDoc[]>([]);
   const claimingListingIdsRef = useRef<Set<string>>(new Set());
+  const claimingMountainIdsRef = useRef<Set<string>>(new Set());
   const [gemFlightEvent, setGemFlightEvent] = useState<GemFlightEvent | null>(null);
 
   const triggerGemFlight = useCallback((params: Omit<GemFlightEvent, 'key'>) => {
@@ -863,6 +873,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             }
             if (!cancelled) {
               setFarmHydrated(true);
+            }
+          }
+        )
+      );
+      unsubscribers.push(
+        subscribeMyMountainClimbs(
+          firebaseUser.uid,
+          (climbs) => {
+            if (!cancelled) {
+              setMyMountainClimbs(climbs);
+            }
+          },
+          (err) => {
+            if (isFirestoreQuotaError(err)) {
+              notifyQuotaExceeded();
             }
           }
         )
@@ -1825,6 +1850,69 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [firebaseUser, quotaExceeded, isOnline, myMarketListings, triggerGemFlight, addToast]);
+
+  // Automatically settle earned Mountain Climb (Leo Nui) Gems into the player's own pilot_hangar atomically
+  useEffect(() => {
+    if (!firebaseUser?.uid || !firebaseUser.emailVerified || quotaExceeded || !isOnline) {
+      return;
+    }
+    const uid = firebaseUser.uid;
+    const claimable = myMountainClimbs.filter((session) => {
+      if (session.status !== 'active' && session.status !== 'summited') return false;
+      const entitled = getEntitledGemsForMountainClimb(session);
+      const claimed =
+        session.hostUid === uid ? session.hostClaimedGems : session.partnerClaimedGems;
+      return entitled > claimed;
+    });
+    if (claimable.length === 0) return;
+
+    let cancelled = false;
+    claimable.forEach((session) => {
+      if (claimingMountainIdsRef.current.has(session.sessionId)) return;
+      claimingMountainIdsRef.current.add(session.sessionId);
+
+      void claimMountainClimbGemsTx({
+        sessionId: session.sessionId,
+        uid,
+        localHangar: hangarStateRef.current,
+      })
+        .then((res) => {
+          if (cancelled || !res) return;
+          setHangarState(res.hangar);
+          hangarStateRef.current = res.hangar;
+          try {
+            window.localStorage.setItem(
+              `pilot_hangar_v1_${uid}`,
+              JSON.stringify(res.hangar)
+            );
+          } catch {
+            // Ignore storage quota errors
+          }
+          const isSummit = session.status === 'summited';
+          triggerGemFlight({
+            amount: res.creditedGems,
+            lessonCompleted: isSummit,
+            label: isSummit
+              ? `Chạm đỉnh Leo Núi · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc`
+              : `Leo Núi chặng ${session.lastClearedStep} · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc`,
+          });
+          addToast(
+            'success',
+            isSummit
+              ? `Chúc mừng bạn và đồng đội đã chinh phục đỉnh núi! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc.`
+              : `Vượt qua chặng ${session.lastClearedStep}/${session.totalQuestions} Leo Núi! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc.`
+          );
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          claimingMountainIdsRef.current.delete(session.sessionId);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, quotaExceeded, isOnline, myMountainClimbs, triggerGemFlight, addToast]);
 
   const awardBonusGems = useCallback(
     (amount: number, reason?: string) => {
@@ -3009,6 +3097,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ).length;
   }, [myProposals, currentAuthUid]);
 
+  const pendingMountainInvitesCount = useMemo(() => {
+    if (!currentAuthUid) return 0;
+    return myMountainClimbs.filter(
+      (m) => m.status === 'pending' && m.partnerUid === currentAuthUid
+    ).length;
+  }, [myMountainClimbs, currentAuthUid]);
+
   const proposeMarriage = useCallback(
     async (params: {
       recipientUid: string;
@@ -3409,6 +3504,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearWitheredSunflowerPlot,
         stealOtherPlayerSunflowerPlot,
         clearFarmTheftHistory,
+        myMountainClimbs,
+        pendingMountainInvitesCount,
       }}
     >
       {children}

@@ -23,6 +23,7 @@ import {
 import { RpsDuelManager } from './components/RpsDuelManager';
 import { MarriageHubManager } from './components/MarriageHubManager';
 import { DirectMessageManager } from './components/DirectMessageManager';
+import { MountainClimbManager } from './components/mountain/MountainClimbManager';
 import { PilotGenderSelectModal } from './components/pilot3d/PilotGenderSelectModal';
 import { TooltipDictionary } from './components/TooltipDictionary';
 import { AppProvider, useApp } from './context/AppContext';
@@ -50,6 +51,7 @@ import { SavedWordsPage } from './pages/SavedWordsPage';
 import { SpecializedHubPage } from './pages/SpecializedHubPage';
 import { StoriesPage } from './pages/StoriesPage';
 import { SunflowerFarmPage } from './pages/SunflowerFarmPage';
+import { MountainClimbPage } from './pages/MountainClimbPage';
 import { ToeicHubPage } from './pages/ToeicHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
 import { VocabularyHubPage } from './pages/VocabularyHubPage';
@@ -77,6 +79,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   stories: 'Học tiếng Anh qua truyện',
   games: 'Game học từ vựng',
   'sunflower-farm': 'Nông trại vui vẻ 3D',
+  'mountain-climb': 'Leo Núi Tiếng Anh 3D (2 Người)',
   practice: 'Luyện tập tương tác',
   quizzes: 'Kiểm tra trắc nghiệm',
   saved: 'Từ vựng đã lưu',
@@ -186,6 +189,7 @@ function AppShell() {
         nextRoute === 'stories' ||
         nextRoute === 'games' ||
         nextRoute === 'sunflower-farm' ||
+        nextRoute === 'mountain-climb' ||
         nextRoute === 'toeic'
       ) {
         recordStudyActivity();
@@ -227,6 +231,7 @@ function AppShell() {
       'stories',
       'games',
       'sunflower-farm',
+      'mountain-climb',
       'toeic',
     ]);
 
@@ -474,10 +479,14 @@ function AppShell() {
             {route === 'games' && (
               <VocabGamesPage
                 onOpenSunflowerFarm={() => handleNavigate('sunflower-farm')}
+                onOpenMountainClimb={() => handleNavigate('mountain-climb')}
               />
             )}
             {route === 'sunflower-farm' && (
               <SunflowerFarmPage onNavigate={handleNavigate} />
+            )}
+            {route === 'mountain-climb' && (
+              <MountainClimbPage onNavigate={handleNavigate} />
             )}
             {route === 'practice' && <PracticePage />}
             {route === 'quizzes' && (
@@ -557,6 +566,7 @@ function AppShell() {
       <RpsDuelManager />
       <MarriageHubManager onNavigateToPilotHangar={() => handleNavigate('pilot-hangar')} />
       <DirectMessageManager />
+      <MountainClimbManager onOpenMountainRoute={() => handleNavigate('mountain-climb')} />
       <PilotGenderSelectModal />
       <DailyCheckInPromptModal />
       <OfflineIndicator

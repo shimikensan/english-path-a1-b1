@@ -760,6 +760,73 @@ export interface PilotFarmDoc extends PilotFarmState {
   updatedAt?: Timestamp | Date;
 }
 
+export type MountainPeakTier = 15 | 20 | 30;
+
+export type MountainClimbStatus =
+  | 'pending'
+  | 'active'
+  | 'summited'
+  | 'declined'
+  | 'cancelled';
+
+export type MountainStageStatus = 'answering' | 'failed';
+
+export interface MountainClimbQuestion {
+  id: string;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanationVi: string;
+  levelId: string;
+}
+
+export interface MountainPilotSnapshot {
+  gender: PilotGender;
+  helmet: string;
+  goggles: string;
+  suit: string;
+  scarf: string;
+  backpack: string;
+  companion: string;
+}
+
+export interface MountainClimbDoc {
+  sessionId: string;
+  participantUids: [string, string];
+  hostUid: string;
+  hostName: string;
+  hostEquipped: MountainPilotSnapshot;
+  partnerUid: string;
+  partnerName: string;
+  partnerEquipped: MountainPilotSnapshot;
+  totalQuestions: MountainPeakTier;
+  perQuestionGems: number;
+  summitBonusGems: number;
+  status: MountainClimbStatus;
+  stageStatus: MountainStageStatus;
+  currentStepIndex: number;
+  rewardedStepsCount: number;
+  hostAnswerIndex: number;
+  partnerAnswerIndex: number;
+  lastHostAnswerIndex: number;
+  lastPartnerAnswerIndex: number;
+  hostClaimedGems: number;
+  partnerClaimedGems: number;
+  attemptNumber: number;
+  lastClearedStep: number;
+  lastClearedAtMs: number;
+  questions: MountainClimbQuestion[];
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface MountainInviteTarget {
+  partnerUid: string;
+  partnerName: string;
+  partnerEquipped?: Partial<LeaderboardPilotEquipped>;
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'pilot-hangar'
@@ -769,6 +836,7 @@ export type AppRoute =
   | 'ai-tutor'
   | 'english-club'
   | 'sunflower-farm'
+  | 'mountain-climb'
   | 'vocabulary'
   | 'patterns'
   | 'reading'

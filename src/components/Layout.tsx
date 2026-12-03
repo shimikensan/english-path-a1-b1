@@ -26,6 +26,7 @@ import {
   MessageSquarePlus,
   MessageSquareQuote,
   Minimize2,
+  Mountain,
   Phone,
   Plane,
   Radar,
@@ -92,6 +93,7 @@ const MAIN_NAV: NavItem[] = [
   { id: 'stories', label: 'Học qua truyện', icon: Feather },
   { id: 'games', label: 'Game từ vựng', icon: Gamepad2 },
   { id: 'sunflower-farm', label: 'Nông trại vui vẻ', icon: Sprout },
+  { id: 'mountain-climb', label: 'Leo Núi 3D (2P)', icon: Mountain },
   { id: 'practice', label: 'Luyện tập', icon: Dumbbell },
   { id: 'quizzes', label: 'Kiểm tra', icon: ClipboardCheck },
   { id: 'saved', label: 'Từ đã lưu', icon: BookMarked },
@@ -119,6 +121,7 @@ export function Layout({
     hangarState,
     hangarHydrated,
     claimDailyCheckIn,
+    pendingMountainInvitesCount,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -219,6 +222,7 @@ export function Layout({
                   activeLessonLevelId !== 'TOEIC' &&
                   item.id === 'roadmap')));
           const isLeaderboardItem = item.id === 'leaderboard';
+          const isMountainItem = item.id === 'mountain-climb';
           const isImpacted = isLeaderboardItem && Boolean(leaderboardImpact);
           return (
             <motion.button
@@ -272,6 +276,13 @@ export function Layout({
                   className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF6B00] text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shadow-[0_0_10px_rgba(255,107,0,0.45)] shrink-0"
                 >
                   {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                </span>
+              ) : isMountainItem && pendingMountainInvitesCount > 0 ? (
+                <span
+                  title={`Có ${pendingMountainInvitesCount} lời mời Leo Núi 3D đang chờ`}
+                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                >
+                  {pendingMountainInvitesCount > 99 ? '99+' : pendingMountainInvitesCount}
                 </span>
               ) : null}
             </motion.button>

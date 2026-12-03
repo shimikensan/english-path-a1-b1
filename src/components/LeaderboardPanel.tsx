@@ -15,6 +15,7 @@ import {
   LogIn,
   Medal,
   MessageCircle,
+  Mountain,
   Plane,
   RefreshCw,
   Search,
@@ -44,6 +45,10 @@ import {
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
+import {
+  openMountainClimbHub,
+  openMountainInviteComposer,
+} from '../services/mountainClimbService';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
 import {
@@ -284,6 +289,7 @@ export function LeaderboardPanel({
     myActiveEngagement,
     myMarriage,
     pendingIncomingProposalsCount,
+    pendingMountainInvitesCount,
     addToast,
     updateUserAvatar,
   } = useApp();
@@ -782,6 +788,23 @@ export function LeaderboardPanel({
                           <span>Oẳn Tù Tì</span>
                         </button>
                       )}
+                      {profile?.uid && !isMe && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openMountainInviteComposer({
+                              partnerUid: entry.uid,
+                              partnerName: entry.displayName,
+                              partnerEquipped: entry.pilotEquipped,
+                            })
+                          }
+                          title={`Rủ ${entry.displayName} cùng chơi Leo Núi 3D (2 người)`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <Mountain className="w-3 h-3" />
+                          <span>Leo Núi</span>
+                        </button>
+                      )}
                       {renderProposalButton(entry, 'sm')}
                       <button
                         type="button"
@@ -885,6 +908,16 @@ export function LeaderboardPanel({
               currentLevel: entry.currentLevel,
               globalRank: entry.globalRank,
             })
+          }
+          onInviteMountainClimb={
+            profile?.uid
+              ? (entry) =>
+                  openMountainInviteComposer({
+                    partnerUid: entry.uid,
+                    partnerName: entry.displayName,
+                    partnerEquipped: entry.pilotEquipped,
+                  })
+              : undefined
           }
           onMessagePeer={
             profile?.uid
@@ -1063,6 +1096,23 @@ export function LeaderboardPanel({
                             >
                               <Swords className="w-3.5 h-3.5" />
                               <span>Oẳn Tù Tì</span>
+                            </button>
+                          )}
+                          {profile?.uid && !isMe && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openMountainInviteComposer({
+                                  partnerUid: entry.uid,
+                                  partnerName: entry.displayName,
+                                  partnerEquipped: entry.pilotEquipped,
+                                })
+                              }
+                              title={`Rủ ${entry.displayName} cùng chơi Leo Núi 3D (2 người)`}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-extrabold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                            >
+                              <Mountain className="w-3.5 h-3.5" />
+                              <span>Leo Núi</span>
                             </button>
                           )}
                           {renderProposalButton(entry, 'md')}
@@ -1345,6 +1395,28 @@ export function LeaderboardPanel({
                     </span>
                   )}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => openMountainClimbHub()}
+                  title={
+                    pendingMountainInvitesCount > 0
+                      ? `Bạn có ${pendingMountainInvitesCount} lời mời Leo Núi 3D đang chờ`
+                      : 'Mở Hộp Leo Núi 3D (2 người)'
+                  }
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
+                    pendingMountainInvitesCount > 0
+                      ? 'bg-emerald-600 hover:bg-emerald-500 border-emerald-600 text-white shadow-[0_6px_16px_rgba(16,185,129,0.32)]'
+                      : 'bg-emerald-500/12 hover:bg-emerald-600 border-emerald-500/35 text-emerald-700 dark:text-emerald-300 hover:text-white'
+                  }`}
+                >
+                  <Mountain className="w-3.5 h-3.5" />
+                  <span>Hộp Leo Núi</span>
+                  {pendingMountainInvitesCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-white text-emerald-700 text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                      {pendingMountainInvitesCount > 99 ? '99+' : pendingMountainInvitesCount}
+                    </span>
+                  )}
+                </button>
               </>
             )}
             <button
@@ -1561,6 +1633,23 @@ export function LeaderboardPanel({
                                   <span>Oẳn Tù Tì</span>
                                 </button>
                               )}
+                              {profile?.uid && !isMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openMountainInviteComposer({
+                                      partnerUid: entry.uid,
+                                      partnerName: entry.displayName,
+                                      partnerEquipped: entry.pilotEquipped,
+                                    })
+                                  }
+                                  title={`Rủ ${entry.displayName} cùng chơi Leo Núi 3D (2 người)`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-extrabold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  <Mountain className="w-3 h-3" />
+                                  <span>Leo Núi</span>
+                                </button>
+                              )}
                               {renderProposalButton(entry, 'sm')}
                               <button
                                 type="button"
@@ -1716,6 +1805,16 @@ export function LeaderboardPanel({
             currentLevel: entry.currentLevel,
             globalRank: entry.globalRank,
           })
+        }
+        onInviteMountainClimb={
+          profile?.uid
+            ? (entry) =>
+                openMountainInviteComposer({
+                  partnerUid: entry.uid,
+                  partnerName: entry.displayName,
+                  partnerEquipped: entry.pilotEquipped,
+                })
+            : undefined
         }
         onMessagePeer={
           profile?.uid

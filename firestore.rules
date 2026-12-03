@@ -997,6 +997,147 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidMountainPilotSnapshot(eq) {
+      return eq is map
+        && eq.keys().hasAll(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
+        && eq.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
+        && eq.gender is string && eq.gender in ['male', 'female']
+        && isValidId(eq.helmet)
+        && isValidId(eq.goggles)
+        && isValidId(eq.suit)
+        && isValidId(eq.scarf)
+        && isValidId(eq.backpack)
+        && isValidId(eq.companion);
+    }
+
+    function isValidMountainQuestionItem(q) {
+      return q is map
+        && q.keys().hasAll(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
+        && q.keys().hasOnly(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
+        && isValidId(q.id)
+        && q.prompt is string && q.prompt.size() >= 1 && q.prompt.size() <= 320
+        && q.options is list && q.options.size() == 4
+        && q.options[0] is string && q.options[0].size() >= 1 && q.options[0].size() <= 180
+        && q.options[1] is string && q.options[1].size() >= 1 && q.options[1].size() <= 180
+        && q.options[2] is string && q.options[2].size() >= 1 && q.options[2].size() <= 180
+        && q.options[3] is string && q.options[3].size() >= 1 && q.options[3].size() <= 180
+        && q.correctIndex is int && q.correctIndex >= 0 && q.correctIndex <= 3
+        && q.explanationVi is string && q.explanationVi.size() >= 1 && q.explanationVi.size() <= 320
+        && q.levelId is string && q.levelId.size() >= 1 && q.levelId.size() <= 32;
+    }
+
+    function isValidMountainQuestionsSample(questions) {
+      return questions.size() >= 15
+        && isValidMountainQuestionItem(questions[0])
+        && isValidMountainQuestionItem(questions[questions.size() - 1]);
+    }
+
+    function isValidMountainClimb(data) {
+      return data.keys().hasAll([
+          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
+          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
+          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
+          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
+          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
+          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
+          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
+          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
+          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sessionId)
+        && data.participantUids is list && data.participantUids.size() == 2
+        && isValidId(data.participantUids[0])
+        && isValidId(data.participantUids[1])
+        && isValidId(data.hostUid)
+        && isValidId(data.partnerUid)
+        && data.hostUid != data.partnerUid
+        && data.hostUid in data.participantUids
+        && data.partnerUid in data.participantUids
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
+        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
+        && isValidMountainPilotSnapshot(data.hostEquipped)
+        && isValidMountainPilotSnapshot(data.partnerEquipped)
+        && data.totalQuestions is int && data.totalQuestions in [15, 20, 30]
+        && data.perQuestionGems is int && data.perQuestionGems == 100
+        && data.summitBonusGems is int
+        && (
+          (data.totalQuestions == 15 && data.summitBonusGems == 500)
+          || (data.totalQuestions == 20 && data.summitBonusGems == 1000)
+          || (data.totalQuestions == 30 && data.summitBonusGems == 1500)
+        )
+        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled']
+        && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
+        && data.currentStepIndex is int && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
+        && data.rewardedStepsCount is int && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
+        && data.hostAnswerIndex is int && data.hostAnswerIndex >= -1 && data.hostAnswerIndex <= 3
+        && data.partnerAnswerIndex is int && data.partnerAnswerIndex >= -1 && data.partnerAnswerIndex <= 3
+        && data.lastHostAnswerIndex is int && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
+        && data.lastPartnerAnswerIndex is int && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
+        && data.hostClaimedGems is int && data.hostClaimedGems >= 0
+        && data.hostClaimedGems <= (data.rewardedStepsCount * data.perQuestionGems + (data.status == 'summited' ? data.summitBonusGems : 0))
+        && data.partnerClaimedGems is int && data.partnerClaimedGems >= 0
+        && data.partnerClaimedGems <= (data.rewardedStepsCount * data.perQuestionGems + (data.status == 'summited' ? data.summitBonusGems : 0))
+        && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && data.lastClearedStep is int && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
+        && data.lastClearedAtMs is int && data.lastClearedAtMs >= 0
+        && data.questions is list && data.questions.size() == data.totalQuestions
+        && isValidMountainQuestionsSample(data.questions)
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isMountainCoopPassOutcome(inc, ex, hostPick, partnerPick) {
+      return isValidMountainQuestionItem(ex.questions[ex.currentStepIndex])
+        && hostPick == ex.questions[ex.currentStepIndex].correctIndex
+        && partnerPick == ex.questions[ex.currentStepIndex].correctIndex
+        && inc.lastHostAnswerIndex == hostPick
+        && inc.lastPartnerAnswerIndex == partnerPick
+        && inc.stageStatus == 'answering'
+        && inc.hostAnswerIndex == -1
+        && inc.partnerAnswerIndex == -1
+        && inc.lastClearedStep == ex.currentStepIndex + 1
+        && inc.lastClearedAtMs > 0
+        && inc.rewardedStepsCount == (ex.currentStepIndex + 1 > ex.rewardedStepsCount ? ex.currentStepIndex + 1 : ex.rewardedStepsCount)
+        && (
+          (
+            ex.currentStepIndex + 1 == ex.totalQuestions
+            && inc.status == 'summited'
+            && inc.currentStepIndex == ex.currentStepIndex
+          )
+          || (
+            ex.currentStepIndex + 1 < ex.totalQuestions
+            && inc.status == 'active'
+            && inc.currentStepIndex == ex.currentStepIndex + 1
+          )
+        );
+    }
+
+    function isMountainCoopFailOutcome(inc, ex, hostPick, partnerPick) {
+      return isValidMountainQuestionItem(ex.questions[ex.currentStepIndex])
+        && (
+          hostPick != ex.questions[ex.currentStepIndex].correctIndex
+          || partnerPick != ex.questions[ex.currentStepIndex].correctIndex
+        )
+        && inc.lastHostAnswerIndex == hostPick
+        && inc.lastPartnerAnswerIndex == partnerPick
+        && inc.status == 'active'
+        && inc.stageStatus == 'failed'
+        && inc.hostAnswerIndex == hostPick
+        && inc.partnerAnswerIndex == partnerPick
+        && inc.currentStepIndex == ex.currentStepIndex
+        && inc.rewardedStepsCount == ex.rewardedStepsCount
+        && inc.lastClearedStep == ex.lastClearedStep
+        && inc.lastClearedAtMs == ex.lastClearedAtMs;
+    }
+
     // --- Collection: users (PII Isolated to Owner & Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -2183,6 +2324,176 @@ service cloud.firestore {
         allow update: if false;
         allow delete: if isValidId(conversationId) && isValidId(messageId) && isAdmin();
       }
+    }
+
+    // --- Collection: mountain_climbs (2-Player Cooperative 3D Mountain Trivia) ---
+    match /mountain_climbs/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isAdmin()
+        || (
+          isSignedIn() && (
+            resource == null
+            || request.auth.uid in existing().participantUids
+          )
+        )
+      );
+      allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(sessionId)
+        && isValidMountainClimb(incoming())
+        && incoming().sessionId == sessionId
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().stageStatus == 'answering'
+        && incoming().currentStepIndex == 0
+        && incoming().rewardedStepsCount == 0
+        && incoming().hostAnswerIndex == -1
+        && incoming().partnerAnswerIndex == -1
+        && incoming().lastHostAnswerIndex == -1
+        && incoming().lastPartnerAnswerIndex == -1
+        && incoming().hostClaimedGems == 0
+        && incoming().partnerClaimedGems == 0
+        && incoming().attemptNumber == 1
+        && incoming().lastClearedStep == 0
+        && incoming().lastClearedAtMs == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(sessionId)
+        && isValidMountainClimb(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().participantUids == existing().participantUids
+        && incoming().hostUid == existing().hostUid
+        && incoming().hostName == existing().hostName
+        && incoming().hostEquipped == existing().hostEquipped
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().partnerName == existing().partnerName
+        && incoming().partnerEquipped == existing().partnerEquipped
+        && incoming().totalQuestions == existing().totalQuestions
+        && incoming().perQuestionGems == existing().perQuestionGems
+        && incoming().summitBonusGems == existing().summitBonusGems
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Invited partner accepts climb invitation
+          || (
+            existing().status == 'pending'
+            && existing().partnerUid == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 2: Invited partner declines climb invitation
+          || (
+            existing().status == 'pending'
+            && existing().partnerUid == request.auth.uid
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3: Host cancels pending invitation before partner responds
+          || (
+            existing().status == 'pending'
+            && existing().hostUid == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 4: Host submits answer for current stage
+          || (
+            existing().status == 'active'
+            && existing().stageStatus == 'answering'
+            && existing().hostUid == request.auth.uid
+            && existing().hostAnswerIndex == -1
+            && (
+              (
+                existing().partnerAnswerIndex == -1
+                && incoming().hostAnswerIndex in [0, 1, 2, 3]
+                && incoming().diff(existing()).affectedKeys().hasOnly(['hostAnswerIndex', 'updatedAt'])
+              )
+              || (
+                existing().partnerAnswerIndex in [0, 1, 2, 3]
+                && incoming().lastHostAnswerIndex in [0, 1, 2, 3]
+                && (
+                  isMountainCoopPassOutcome(incoming(), existing(), incoming().lastHostAnswerIndex, existing().partnerAnswerIndex)
+                  || isMountainCoopFailOutcome(incoming(), existing(), incoming().lastHostAnswerIndex, existing().partnerAnswerIndex)
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'stageStatus', 'currentStepIndex', 'rewardedStepsCount',
+                  'hostAnswerIndex', 'partnerAnswerIndex', 'lastHostAnswerIndex',
+                  'lastPartnerAnswerIndex', 'lastClearedStep', 'lastClearedAtMs', 'updatedAt'
+                ])
+              )
+            )
+          )
+          // Action 5: Partner submits answer for current stage
+          || (
+            existing().status == 'active'
+            && existing().stageStatus == 'answering'
+            && existing().partnerUid == request.auth.uid
+            && existing().partnerAnswerIndex == -1
+            && (
+              (
+                existing().hostAnswerIndex == -1
+                && incoming().partnerAnswerIndex in [0, 1, 2, 3]
+                && incoming().diff(existing()).affectedKeys().hasOnly(['partnerAnswerIndex', 'updatedAt'])
+              )
+              || (
+                existing().hostAnswerIndex in [0, 1, 2, 3]
+                && incoming().lastPartnerAnswerIndex in [0, 1, 2, 3]
+                && (
+                  isMountainCoopPassOutcome(incoming(), existing(), existing().hostAnswerIndex, incoming().lastPartnerAnswerIndex)
+                  || isMountainCoopFailOutcome(incoming(), existing(), existing().hostAnswerIndex, incoming().lastPartnerAnswerIndex)
+                )
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'status', 'stageStatus', 'currentStepIndex', 'rewardedStepsCount',
+                  'hostAnswerIndex', 'partnerAnswerIndex', 'lastHostAnswerIndex',
+                  'lastPartnerAnswerIndex', 'lastClearedStep', 'lastClearedAtMs', 'updatedAt'
+                ])
+              )
+            )
+          )
+          // Action 6: Either participant restarts climb from Question 1 after a wrong answer
+          || (
+            existing().status == 'active'
+            && existing().stageStatus == 'failed'
+            && request.auth.uid in existing().participantUids
+            && incoming().status == 'active'
+            && incoming().stageStatus == 'answering'
+            && incoming().currentStepIndex == 0
+            && incoming().hostAnswerIndex == -1
+            && incoming().partnerAnswerIndex == -1
+            && incoming().lastHostAnswerIndex == -1
+            && incoming().lastPartnerAnswerIndex == -1
+            && incoming().attemptNumber == existing().attemptNumber + 1
+            && incoming().rewardedStepsCount == existing().rewardedStepsCount
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'stageStatus', 'currentStepIndex', 'hostAnswerIndex', 'partnerAnswerIndex',
+              'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'attemptNumber', 'questions', 'updatedAt'
+            ])
+          )
+          // Action 7: Host atomically claims earned Mountain Climb gems into own pilot_hangar
+          || (
+            existing().status in ['active', 'summited']
+            && existing().hostUid == request.auth.uid
+            && incoming().hostClaimedGems > existing().hostClaimedGems
+            && incoming().hostClaimedGems <= (existing().rewardedStepsCount * existing().perQuestionGems + (existing().status == 'summited' ? existing().summitBonusGems : 0))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostClaimedGems', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Action 8: Partner atomically claims earned Mountain Climb gems into own pilot_hangar
+          || (
+            existing().status in ['active', 'summited']
+            && existing().partnerUid == request.auth.uid
+            && incoming().partnerClaimedGems > existing().partnerClaimedGems
+            && incoming().partnerClaimedGems <= (existing().rewardedStepsCount * existing().perQuestionGems + (existing().status == 'summited' ? existing().summitBonusGems : 0))
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partnerClaimedGems', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(sessionId) && isAdmin();
     }
   }
 }

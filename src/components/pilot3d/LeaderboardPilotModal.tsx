@@ -7,6 +7,7 @@ import {
   Heart,
   HeartHandshake,
   MessageCircle,
+  Mountain,
   Plane,
   Sparkles,
   Sprout,
@@ -50,6 +51,7 @@ interface LeaderboardPilotModalProps {
   proposalAction?: PilotModalProposalAction | null;
   onOpenStall?: (entry: RankedLeaderboardEntry) => void;
   onOpenFarm?: (entry: RankedLeaderboardEntry) => void;
+  onInviteMountainClimb?: (entry: RankedLeaderboardEntry) => void;
   onMessagePeer?: (entry: RankedLeaderboardEntry) => void;
   onClose: () => void;
 }
@@ -73,6 +75,7 @@ export function LeaderboardPilotModal({
   proposalAction = null,
   onOpenStall,
   onOpenFarm,
+  onInviteMountainClimb,
   onMessagePeer,
   onClose,
 }: LeaderboardPilotModalProps) {
@@ -339,6 +342,19 @@ export function LeaderboardPilotModal({
               >
                 <Sprout className="w-3.5 h-3.5" />
                 <span>Nông trại</span>
+              </button>
+            )}
+            {!isCurrentUser && onInviteMountainClimb && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onInviteMountainClimb(entry);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Mountain className="w-3.5 h-3.5" />
+                <span>Rủ Leo Núi</span>
               </button>
             )}
             <button

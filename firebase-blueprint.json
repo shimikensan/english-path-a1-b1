@@ -2028,6 +2028,162 @@
         "totalGemsEarned",
         "updatedAt"
       ]
+    },
+    "MountainClimb": {
+      "title": "MountainClimb",
+      "description": "Real-time 2-player cooperative English trivia mountain climb (Leo Nui) across 15, 20, or 30 question peaks with synchronized 3D pilot avatars and gem rewards.",
+      "type": "object",
+      "properties": {
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participantUids": {
+          "type": "array",
+          "description": "Exactly 2 distinct participant UIDs [hostUid, partnerUid]."
+        },
+        "hostUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "hostName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "hostEquipped": {
+          "type": "object",
+          "description": "Host 3D pilot avatar snapshot (gender, helmet, goggles, suit, scarf, backpack, companion)."
+        },
+        "partnerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "partnerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "partnerEquipped": {
+          "type": "object",
+          "description": "Partner 3D pilot avatar snapshot (gender, helmet, goggles, suit, scarf, backpack, companion)."
+        },
+        "totalQuestions": {
+          "type": "number",
+          "description": "Selected mountain peak height: 15, 20, or 30 questions."
+        },
+        "perQuestionGems": {
+          "type": "number",
+          "description": "Gems earned per newly cleared stage per player (100)."
+        },
+        "summitBonusGems": {
+          "type": "number",
+          "description": "Bonus gems awarded to both players upon reaching the summit (500 for 15, 1000 for 20, 1500 for 30)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "summited", "declined", "cancelled"]
+        },
+        "stageStatus": {
+          "type": "string",
+          "enum": ["answering", "failed"]
+        },
+        "currentStepIndex": {
+          "type": "number",
+          "description": "Current 0-based question stage index."
+        },
+        "rewardedStepsCount": {
+          "type": "number",
+          "description": "Monotonic highest count of stages rewarded so far in this session (0..totalQuestions)."
+        },
+        "hostAnswerIndex": {
+          "type": "number",
+          "description": "Host selected option index (-1 if unanswered, 0..3 otherwise)."
+        },
+        "partnerAnswerIndex": {
+          "type": "number",
+          "description": "Partner selected option index (-1 if unanswered, 0..3 otherwise)."
+        },
+        "lastHostAnswerIndex": {
+          "type": "number",
+          "description": "Host pick on the most recently resolved stage (-1 if none yet, 0..3 otherwise)."
+        },
+        "lastPartnerAnswerIndex": {
+          "type": "number",
+          "description": "Partner pick on the most recently resolved stage (-1 if none yet, 0..3 otherwise)."
+        },
+        "hostClaimedGems": {
+          "type": "number",
+          "description": "Cumulative gems claimed by host from this session."
+        },
+        "partnerClaimedGems": {
+          "type": "number",
+          "description": "Cumulative gems claimed by partner from this session."
+        },
+        "attemptNumber": {
+          "type": "number",
+          "description": "Climb attempt counter starting at 1 and incrementing upon full restart after a wrong answer."
+        },
+        "lastClearedStep": {
+          "type": "number",
+          "description": "1-based index of the most recently cleared stage (0 if none yet)."
+        },
+        "lastClearedAtMs": {
+          "type": "number",
+          "description": "Epoch ms of the most recently cleared stage."
+        },
+        "questions": {
+          "type": "array",
+          "description": "Ordered array of totalQuestions English multiple-choice questions."
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "sessionId",
+        "participantUids",
+        "hostUid",
+        "hostName",
+        "hostEquipped",
+        "partnerUid",
+        "partnerName",
+        "partnerEquipped",
+        "totalQuestions",
+        "perQuestionGems",
+        "summitBonusGems",
+        "status",
+        "stageStatus",
+        "currentStepIndex",
+        "rewardedStepsCount",
+        "hostAnswerIndex",
+        "partnerAnswerIndex",
+        "lastHostAnswerIndex",
+        "lastPartnerAnswerIndex",
+        "hostClaimedGems",
+        "partnerClaimedGems",
+        "attemptNumber",
+        "lastClearedStep",
+        "lastClearedAtMs",
+        "questions",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2138,6 +2294,10 @@
     "/pilot_farms/{userId}": {
       "schema": { "$ref": "#/entities/PilotFarm" },
       "description": "PII-free 3D Sunflower Farm plots, harvest ledger, and bounded visitor theft trace logs readable by signed-in learners from the Leaderboard."
+    },
+    "/mountain_climbs/{sessionId}": {
+      "schema": { "$ref": "#/entities/MountainClimb" },
+      "description": "Real-time 2-player cooperative English trivia mountain climbs (Leo Nui) initiated from the Leaderboard."
     }
   }
 }
