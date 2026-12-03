@@ -1936,8 +1936,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (isFirestoreQuotaError(err)) {
           notifyQuotaExceeded();
+          addToast('error', 'Firestore đang chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+          return false;
         }
-        addToast('error', 'Không thể lưu hạt giống lên hệ thống. Vui lòng thử lại.');
+        const rawMsg = err instanceof Error ? err.message : '';
+        const isPermDenied =
+          rawMsg.includes('Missing or insufficient permissions') ||
+          rawMsg.includes('permission-denied');
+        addToast(
+          'error',
+          isPermDenied
+            ? 'Không thể gieo hạt do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+            : 'Không thể lưu hạt giống lên hệ thống. Vui lòng thử lại.'
+        );
         return false;
       }
     },
@@ -1995,8 +2006,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       } catch (err) {
         if (isFirestoreQuotaError(err)) {
           notifyQuotaExceeded();
+          addToast('error', 'Firestore đang chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+          return { ok: false, rewardGems: 0, multiplier: 0 };
         }
-        addToast('error', 'Không thể hoàn tất thu hoạch lúc này. Vui lòng thử lại.');
+        const rawMsg = err instanceof Error ? err.message : '';
+        const isPermDenied =
+          rawMsg.includes('Missing or insufficient permissions') ||
+          rawMsg.includes('permission-denied');
+        addToast(
+          'error',
+          isPermDenied
+            ? 'Không thể thu hoạch do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
+            : 'Không thể hoàn tất thu hoạch lúc này. Vui lòng thử lại.'
+        );
         return { ok: false, rewardGems: 0, multiplier: 0 };
       }
     },
