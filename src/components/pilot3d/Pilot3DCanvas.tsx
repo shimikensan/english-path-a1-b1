@@ -45,10 +45,10 @@ const CAMERA_PRESETS: CameraPreset[] = [
   {
     id: 'head',
     label: 'Phi công',
-    soloPosition: [0.22, 1.86, 1.88],
-    soloTarget: [0, 1.72, 0],
-    fleetPosition: [-0.85, 1.62, 2.7],
-    fleetTarget: [-0.95, 1.32, 0.68],
+    soloPosition: [0.22, 1.72, 1.95],
+    soloTarget: [0, 1.54, 0],
+    fleetPosition: [-0.85, 1.52, 2.75],
+    fleetTarget: [-0.95, 1.12, 0.68],
   },
   {
     id: 'aircraft',
@@ -505,42 +505,27 @@ export function Pilot3DCanvas({
         pilotShadow.position.x = rig.root.position.x;
         pilotShadow.position.z = rig.root.position.z;
 
-        const beat = elapsed * 3.4;
-        const grooveBounce = Math.abs(Math.sin(beat)) * 0.022;
-        const grooveSway = Math.sin(beat * 0.5) * 0.032;
+        const breath = Math.sin(elapsed * 2.2);
         let bounceY = 0;
         let celebrateWave = 0;
-        let celebrateTilt = 0;
 
         if (celebrateTimerRef.current > 0) {
           celebrateTimerRef.current = Math.max(0, celebrateTimerRef.current - dt);
           const progress = 1 - celebrateTimerRef.current / 1.45;
-          bounceY = Math.abs(Math.sin(progress * Math.PI * 3)) * 0.095;
-          celebrateWave = Math.sin(elapsed * 14) * 0.34;
-          celebrateTilt = Math.sin(progress * Math.PI * 2) * 0.08;
+          bounceY = Math.abs(Math.sin(progress * Math.PI * 2)) * 0.11;
+          celebrateWave = Math.sin(elapsed * 14) * 0.32;
         }
 
-        rig.bodyGroup.position.y = grooveBounce + bounceY;
-        rig.bodyGroup.rotation.z = THREE.MathUtils.damp(
-          rig.bodyGroup.rotation.z,
-          celebrateTimerRef.current > 0 ? celebrateTilt : grooveSway,
-          8,
-          dt
-        );
-        rig.headGroup.rotation.y = Math.sin(elapsed * 1.15) * 0.13;
-        rig.headGroup.rotation.x = Math.sin(beat) * 0.045;
-        rig.headGroup.rotation.z = Math.sin(beat * 0.5) * 0.05;
+        rig.bodyGroup.position.y = breath * 0.014 + bounceY;
+        rig.headGroup.rotation.y = Math.sin(elapsed * 0.9) * 0.11;
+        rig.headGroup.rotation.x = Math.sin(elapsed * 1.4) * 0.035;
 
         if (celebrateTimerRef.current > 0) {
-          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 2.48 + celebrateWave, 11, dt);
-          rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, -0.18, 10, dt);
-          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.44, 9, dt);
-          rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, 0.12, 9, dt);
+          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 2.45 + celebrateWave, 10, dt);
+          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.38, 8, dt);
         } else {
-          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0.16 + Math.sin(beat * 0.5) * 0.06, 7, dt);
-          rig.rightArm.rotation.x = THREE.MathUtils.damp(rig.rightArm.rotation.x, Math.sin(beat) * 0.06, 7, dt);
-          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.16 + Math.sin(beat * 0.5) * 0.06, 7, dt);
-          rig.leftArm.rotation.x = THREE.MathUtils.damp(rig.leftArm.rotation.x, -Math.sin(beat) * 0.06, 7, dt);
+          rig.rightArm.rotation.z = THREE.MathUtils.damp(rig.rightArm.rotation.z, 0.14 + Math.sin(elapsed * 2.0) * 0.04, 6, dt);
+          rig.leftArm.rotation.z = THREE.MathUtils.damp(rig.leftArm.rotation.z, -0.14 - Math.sin(elapsed * 2.0) * 0.04, 6, dt);
         }
 
         if (rig.scarfTail) {
@@ -549,9 +534,9 @@ export function Pilot3DCanvas({
         }
 
         if (rig.ponytail) {
-          const swingBoost = celebrateTimerRef.current > 0 ? 2.1 : 1.0;
-          rig.ponytail.rotation.x = 0.08 + Math.sin(beat * 0.9 * swingBoost) * 0.085 * swingBoost;
-          rig.ponytail.rotation.z = Math.sin(beat * 0.5 * swingBoost) * 0.095 * swingBoost;
+          const swingBoost = celebrateTimerRef.current > 0 ? 2.2 : 1.0;
+          rig.ponytail.rotation.x = 0.08 + Math.sin(elapsed * 3.1 * swingBoost) * 0.09 * swingBoost;
+          rig.ponytail.rotation.z = Math.sin(elapsed * 2.1 * swingBoost) * 0.1 * swingBoost;
         }
 
         if (rig.wingLeft && rig.wingRight) {

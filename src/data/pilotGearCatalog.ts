@@ -75,7 +75,7 @@ export const PILOT_GENDER_META: Record<
     labelVi: 'Phi Công Nam',
     shortLabelVi: 'Nam',
     callsignEn: 'Sky Ace · Male Pilot',
-    taglineVi: 'Phong cách Audition cá tính với tóc layer bồng bềnh, áo khoác street-pilot và giày đế cao.',
+    taglineVi: 'Phong cách mạnh mẽ, năng động với dáng bay tiêu chuẩn.',
     accentHex: '#0EA5E9',
   },
   female: {
@@ -83,7 +83,7 @@ export const PILOT_GENDER_META: Record<
     labelVi: 'Phi Công Nữ',
     shortLabelVi: 'Nữ',
     callsignEn: 'Sky Ace · Female Pilot',
-    taglineVi: 'Phong cách Audition rạng rỡ với mắt anime long lanh, tóc hai bím, chân váy xếp ly và bốt idol.',
+    taglineVi: 'Phong cách thanh lịch, tự tin với tóc đuôi ngựa và đồng phục tinh gọn.',
     accentHex: '#EC4899',
   },
 };

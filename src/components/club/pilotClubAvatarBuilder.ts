@@ -517,32 +517,32 @@ export function createClubPilotAvatar(params: {
 
   // Glowing chest flight-core bar
   const chestNeonBar = new THREE.Mesh(
-    trackGeo(new THREE.CapsuleGeometry(0.02, 0.19, 6, 12)),
+    trackGeo(new THREE.CapsuleGeometry(0.022, 0.22, 6, 12)),
     neonPrimaryMat
   );
   chestNeonBar.rotation.z = Math.PI / 2;
-  chestNeonBar.position.set(0, 1.48, 0.27);
+  chestNeonBar.position.set(0, 0.22, 0.34);
   neonSuitGroup.add(chestNeonBar);
 
   // Glowing left & right neon shoulder trim arcs
-  const shoulderArcGeo = trackGeo(new THREE.TorusGeometry(0.125, 0.016, 8, 20, Math.PI * 0.78));
+  const shoulderArcGeo = trackGeo(new THREE.TorusGeometry(0.16, 0.018, 8, 20, Math.PI * 0.78));
   const leftShoulderArc = new THREE.Mesh(shoulderArcGeo, neonSecondaryMat);
-  leftShoulderArc.position.set(-0.31, 1.68, 0.02);
+  leftShoulderArc.position.set(-0.34, 0.31, 0.02);
   leftShoulderArc.rotation.set(0.15, Math.PI / 2, 0.25);
   neonSuitGroup.add(leftShoulderArc);
 
   const rightShoulderArc = new THREE.Mesh(shoulderArcGeo, neonSecondaryMat);
-  rightShoulderArc.position.set(0.31, 1.68, 0.02);
+  rightShoulderArc.position.set(0.34, 0.31, 0.02);
   rightShoulderArc.rotation.set(0.15, -Math.PI / 2, -0.25);
   neonSuitGroup.add(rightShoulderArc);
 
   // Subtle neon belt trim around waist
   const waistNeonRing = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.255, 0.014, 8, 28)),
+    trackGeo(new THREE.TorusGeometry(0.32, 0.014, 8, 28)),
     neonSecondaryMat
   );
   waistNeonRing.rotation.x = Math.PI / 2;
-  waistNeonRing.position.set(0, 1.07, 0.01);
+  waistNeonRing.position.set(0, -0.14, 0.01);
   neonSuitGroup.add(waistNeonRing);
 
   pilotRig.bodyGroup.add(neonSuitGroup);
@@ -551,7 +551,7 @@ export function createClubPilotAvatar(params: {
   const neonHeadGroup = new THREE.Group();
   neonHeadGroup.visible = false;
   const visorNeonArc = new THREE.Mesh(
-    trackGeo(new THREE.TorusGeometry(0.415, 0.016, 8, 28, Math.PI * 0.62)),
+    trackGeo(new THREE.TorusGeometry(0.45, 0.018, 8, 28, Math.PI * 0.62)),
     neonPrimaryMat
   );
   visorNeonArc.position.set(0, 0.14, 0.06);
@@ -853,17 +853,13 @@ export function createClubPilotAvatar(params: {
       targetRightArmX = -0.38 + Math.cos(t * 1.35) * 0.22;
       targetRightArmZ = baseRightArmZ + 0.18;
     } else {
-      // Audition rhythm-dance relaxed idol groove idle
-      const idleT = elapsed * 3.1;
-      targetBodyY = baseBodyY + Math.abs(Math.sin(idleT)) * 0.022;
-      targetBodyRotZ = Math.sin(idleT * 0.5) * 0.028;
-      targetHeadRotY = Math.sin(elapsed * 0.85) * 0.12;
-      targetHeadRotX = Math.sin(idleT) * 0.04;
-      targetHeadRotZ = Math.sin(idleT * 0.5) * 0.045;
-      targetLeftArmZ = baseLeftArmZ + Math.sin(idleT * 0.5) * 0.045;
-      targetRightArmZ = baseRightArmZ + Math.sin(idleT * 0.5) * 0.045;
-      targetLeftArmX = -Math.sin(idleT) * 0.04;
-      targetRightArmX = Math.sin(idleT) * 0.04;
+      // Relaxed aviator breathing idle
+      const idleT = elapsed * 2.1;
+      targetBodyY = baseBodyY + Math.sin(idleT) * 0.02;
+      targetHeadRotY = Math.sin(elapsed * 0.65) * 0.11;
+      targetHeadRotX = Math.sin(elapsed * 1.05) * 0.03;
+      targetLeftArmZ = baseLeftArmZ + Math.sin(idleT) * 0.03;
+      targetRightArmZ = baseRightArmZ - Math.sin(idleT) * 0.03;
     }
 
     const blend = activeState === 'walk' ? 14 : 10;
