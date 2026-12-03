@@ -262,15 +262,15 @@ export function PlayerStallModal({
         </div>
 
         {/* Main Split Content */}
-        <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
+        <div className="min-h-0 flex-1 flex flex-col lg:grid lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
           {/* Left: Live 3D Try-On Canvas */}
-          <div className="lg:col-span-5 p-4 sm:p-5 bg-slate-950/95 flex flex-col gap-2.5 min-h-0">
+          <div className="lg:col-span-5 p-3.5 sm:p-5 bg-slate-950/95 flex flex-col gap-2.5 shrink-0 lg:shrink lg:min-h-0">
             <Pilot3DCanvas
               equipped={previewEquipped}
               celebrateTrigger={celebrateTrigger}
               requestedPreset={requestedPreset}
               previewBadgeText={previewBannerText}
-              className="h-[290px] sm:h-[340px] lg:h-full lg:min-h-[400px] w-full flex-1"
+              className="h-[310px] min-h-[310px] sm:h-[340px] sm:min-h-[340px] lg:h-full lg:min-h-[400px] w-full shrink-0 lg:shrink lg:flex-1"
             />
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
               <span>
@@ -294,7 +294,7 @@ export function PlayerStallModal({
           </div>
 
           {/* Right: Active Stall Listings */}
-          <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col gap-4 min-h-0 lg:overflow-y-auto">
+          <div className="lg:col-span-7 p-4 sm:p-5 flex flex-col gap-4 shrink-0 lg:shrink lg:min-h-0 lg:overflow-y-auto">
             <div className="flex flex-wrap items-center justify-between gap-2 shrink-0">
               <div>
                 <h4 className="text-sm font-extrabold text-slate-900 dark:text-white tabular-nums">

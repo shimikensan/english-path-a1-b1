@@ -103,7 +103,9 @@ export function Pilot3DCanvas({
   const mountRef = useRef<HTMLDivElement | null>(null);
   const [activePreset, setActivePreset] = useState<HangarCameraPresetId>('full');
   const [autoRotate, setAutoRotate] = useState(true);
-  const [dockExpanded, setDockExpanded] = useState(true);
+  const [dockExpanded, setDockExpanded] = useState(
+    () => (typeof window !== 'undefined' ? window.innerWidth >= 640 : true)
+  );
   const [webglError, setWebglError] = useState<string | null>(null);
 
   const hasAircraft = Boolean(equipped.aircraft && equipped.aircraft !== 'aircraft_none');
@@ -767,15 +769,15 @@ export function Pilot3DCanvas({
 
   return (
     <div
-      className={`relative overflow-hidden rounded-2xl bg-[#07111F] border border-slate-800 select-none ${className}`}
+      className={`relative overflow-hidden rounded-2xl bg-[#07111F] border border-slate-800 select-none min-h-[260px] ${className}`}
     >
       {/* Dedicated isolated WebGL canvas mount */}
-      <div ref={mountRef} className="w-full h-full min-h-[420px]" />
+      <div ref={mountRef} className="w-full h-full" />
 
       {/* Top minimal unboxed preview notice (solid dark surface, zero backdrop-filter) */}
       {previewBadgeText && (
         <div
-          className="absolute top-3.5 left-3.5 right-3.5 sm:right-auto pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#FF6B00]/60 text-xs font-semibold text-amber-200"
+          className="absolute top-3 left-3 right-3 sm:right-auto pointer-events-none flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#FF6B00]/60 text-xs font-semibold text-amber-200"
           style={{ backgroundColor: 'rgba(12, 23, 40, 0.92)' }}
         >
           <Sparkles className="w-3.5 h-3.5 text-[#FF8524] shrink-0" />
@@ -784,21 +786,21 @@ export function Pilot3DCanvas({
       )}
 
       {/* Collapsible Bottom Control Dock (solid dark surface, zero backdrop-filter, zero side cards) */}
-      <div className="absolute bottom-3 left-3 right-3 flex justify-center pointer-events-none">
+      <div className="absolute bottom-2.5 left-2.5 right-2.5 flex justify-center pointer-events-none">
         <div
           className="pointer-events-auto rounded-xl border border-slate-700/90 text-slate-100 shadow-lg max-w-full"
           style={{ backgroundColor: 'rgba(9, 17, 30, 0.92)' }}
         >
-          <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+          <div className="flex items-center justify-between gap-2 px-2.5 sm:px-3 py-1.5">
             <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-300">
-              <Camera className="w-3.5 h-3.5 text-[#FF8524]" />
+              <Camera className="w-3.5 h-3.5 text-[#FF8524] shrink-0" />
               <span>Góc nhìn Hangar 3D</span>
               <span className="hidden sm:inline text-slate-500">· Kéo xoay / Cuộn thu phóng</span>
             </div>
             <button
               type="button"
               onClick={() => setDockExpanded((prev) => !prev)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
               aria-expanded={dockExpanded}
               aria-label={dockExpanded ? 'Thu gọn thanh điều khiển 3D' : 'Mở rộng thanh điều khiển 3D'}
             >
@@ -812,7 +814,7 @@ export function Pilot3DCanvas({
           </div>
 
           {dockExpanded && (
-            <div className="flex flex-wrap items-center justify-center gap-1.5 px-2.5 pb-2.5 pt-1 border-t border-slate-800">
+            <div className="flex flex-wrap items-center justify-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 pb-2 pt-1 border-t border-slate-800">
               {CAMERA_PRESETS.filter((p) => (p.id === 'aircraft' ? hasAircraft : true)).map((preset) => {
                 const isSelected = activePreset === preset.id;
                 return (
@@ -820,7 +822,7 @@ export function Pilot3DCanvas({
                     key={preset.id}
                     type="button"
                     onClick={() => applyCameraPreset(preset.id)}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       isSelected
                         ? 'bg-[#FF6B00] text-white'
                         : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700 hover:text-white'
@@ -837,22 +839,22 @@ export function Pilot3DCanvas({
                 type="button"
                 onClick={() => setAutoRotate((prev) => !prev)}
                 aria-pressed={autoRotate}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                   autoRotate
                     ? 'bg-sky-600/25 text-sky-300 border border-sky-500/40'
                     : 'bg-slate-800/90 text-slate-300 hover:bg-slate-700 hover:text-white'
                 }`}
               >
-                <RotateCw className="w-3.5 h-3.5" />
+                <RotateCw className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span>{autoRotate ? 'Đang xoay' : 'Tự xoay'}</span>
               </button>
 
               <button
                 type="button"
                 onClick={triggerWaveEmote}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-amber-300 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 sm:py-1.5 rounded-lg bg-slate-800/90 hover:bg-slate-700 text-amber-300 text-[11px] sm:text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
-                <Sparkles className="w-3.5 h-3.5" />
+                <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5" />
                 <span>Vẫy chào</span>
               </button>
             </div>

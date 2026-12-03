@@ -167,8 +167,8 @@ export function LeaderboardPilotModal({
     >
       <div className="w-full max-w-5xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2.5rem)] flex flex-col rounded-2xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
         {/* Top Modal Header */}
-        <div className="shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/90 dark:bg-slate-950/70">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="relative shrink-0 px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-slate-50/90 dark:bg-slate-950/70">
+          <div className="flex items-center gap-3 min-w-0 pr-11 lg:pr-0">
             {(() => {
               const safeAvatar = sanitizeAvatarUrl(entry.avatarUrl);
               const initials =
@@ -239,7 +239,7 @@ export function LeaderboardPilotModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-start lg:justify-end gap-2 shrink-0">
             {proposalAction && (
               <button
                 type="button"
@@ -336,7 +336,7 @@ export function LeaderboardPilotModal({
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              className="absolute top-3.5 right-3.5 lg:static p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Đóng cửa sổ Phi công 3D"
             >
               <X className="w-4 h-4" />
@@ -345,15 +345,15 @@ export function LeaderboardPilotModal({
         </div>
 
         {/* Content Grid: 3D Hangar Canvas + Equipped Gear & Stats */}
-        <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
+        <div className="min-h-0 flex-1 flex flex-col lg:grid lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
           {/* Left: Interactive 3D Pilot Canvas */}
-          <div className="lg:col-span-7 p-4 sm:p-5 bg-slate-950/95 flex flex-col gap-2.5 min-h-0">
+          <div className="lg:col-span-7 p-3.5 sm:p-5 bg-slate-950/95 flex flex-col gap-2.5 shrink-0 lg:shrink lg:min-h-0">
             <Pilot3DCanvas
               equipped={resolvedEquipped}
               celebrateTrigger={celebrateTrigger}
               requestedPreset={requestedPreset}
               previewBadgeText={null}
-              className="h-[320px] sm:h-[380px] lg:h-full lg:min-h-[420px] w-full flex-1"
+              className="h-[340px] min-h-[340px] sm:h-[380px] sm:min-h-[380px] lg:h-full lg:min-h-[420px] w-full shrink-0 lg:shrink lg:flex-1"
             />
             <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
               <span>Kéo chuột hoặc vuốt để xoay 360° · Cuộn để phóng to/thu nhỏ</span>
@@ -373,7 +373,7 @@ export function LeaderboardPilotModal({
           </div>
 
           {/* Right: Stats + Equipped Gear Breakdown */}
-          <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col gap-4 min-h-0 lg:overflow-y-auto">
+          <div className="lg:col-span-5 p-4 sm:p-5 flex flex-col gap-4 shrink-0 lg:shrink lg:min-h-0 lg:overflow-y-auto">
             {/* Key Stats Row */}
             <div className="grid grid-cols-3 gap-2.5 tabular-nums shrink-0">
               <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 p-2.5 sm:p-3">

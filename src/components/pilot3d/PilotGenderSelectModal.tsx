@@ -185,9 +185,9 @@ export function PilotGenderSelectModal() {
         </div>
 
         {/* Body: Live 3D Preview + Selection Controls */}
-        <div className="min-h-0 flex-1 grid grid-cols-1 lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
+        <div className="min-h-0 flex-1 flex flex-col lg:grid lg:grid-cols-12 overflow-y-auto lg:overflow-hidden">
           {/* Left: Live 3D Preview Canvas */}
-          <div className="lg:col-span-6 p-3.5 sm:p-5 bg-[#060E1B] flex flex-col gap-2 min-h-0">
+          <div className="lg:col-span-6 p-3.5 sm:p-5 bg-[#060E1B] flex flex-col gap-2 shrink-0 lg:shrink lg:min-h-0">
             <motion.div
               animate={{
                 borderColor: isFemaleSelected
@@ -198,7 +198,7 @@ export function PilotGenderSelectModal() {
                   : '0 0 28px -10px rgba(56, 189, 248, 0.35)',
               }}
               transition={{ duration: 0.35, ease: 'easeOut' }}
-              className="relative flex-1 flex flex-col rounded-xl border overflow-hidden min-h-0"
+              className="relative lg:flex-1 flex flex-col rounded-xl border overflow-hidden lg:min-h-0"
             >
               <AnimatePresence mode="wait">
                 {!prefersReducedMotion && (
@@ -222,7 +222,7 @@ export function PilotGenderSelectModal() {
                 celebrateTrigger={celebrateTrigger}
                 requestedPreset="full"
                 previewBadgeText={`Xem trước 3D · ${activeMeta.labelVi}`}
-                className="h-[220px] sm:h-[280px] lg:h-full lg:min-h-[300px] w-full flex-1"
+                className="h-[270px] min-h-[270px] sm:h-[300px] sm:min-h-[300px] lg:h-full lg:min-h-[320px] w-full shrink-0 lg:shrink lg:flex-1"
               />
             </motion.div>
             <div className="shrink-0 flex items-center justify-between gap-2 text-[11px] text-slate-400">
@@ -240,7 +240,7 @@ export function PilotGenderSelectModal() {
           </div>
 
           {/* Right: Choice Cards (scrollable on small-height desktops) */}
-          <div className="lg:col-span-6 p-4 sm:p-5 lg:overflow-y-auto flex flex-col gap-3.5 min-h-0">
+          <div className="lg:col-span-6 p-4 sm:p-5 shrink-0 lg:shrink lg:overflow-y-auto flex flex-col gap-3.5 lg:min-h-0">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
               Chọn 1 loại phi công (Bắt buộc)
             </div>
