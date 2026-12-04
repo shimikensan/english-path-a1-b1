@@ -84,6 +84,26 @@ function makeHeartShape(scale: number): THREE.Shape {
 }
 
 /**
+ * Builds a clean symmetric teardrop Aviator lens Shape oriented for left (-1) or right (+1) eye.
+ * `side` flares the lower outer teardrop cheekward so inner nose corners stay cleanly separated.
+ */
+function makeAviatorLensShape(side: -1 | 1): THREE.Shape {
+  const s = new THREE.Shape();
+  const topY = 0.044;
+  const botY = -0.056;
+  const outerX = side * 0.064;
+  const innerX = -side * 0.050;
+
+  s.moveTo(0, topY + 0.004);
+  s.quadraticCurveTo(outerX * 0.85, topY + 0.004, outerX, topY * 0.45);
+  s.bezierCurveTo(outerX * 1.04, -0.01, outerX * 0.72, botY, side * 0.012, botY);
+  s.bezierCurveTo(innerX * 0.45, botY + 0.006, innerX * 0.96, -0.012, innerX, topY * 0.35);
+  s.quadraticCurveTo(innerX * 0.86, topY + 0.002, 0, topY + 0.004);
+  s.closePath();
+  return s;
+}
+
+/**
  * Generates an authentic Audition-style glossy cerulean-teal anime eye CanvasTexture
  * matching the clean sclera, curved upper lash, deep navy->aqua iris, and catchlight.
  */
@@ -1382,236 +1402,279 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
     headGroup.add(blush);
   }
 
-  // Delicate gentle Audition natural smile line (subtle soft curve, no overdrawn pink lips)
+  // Delicate gentle Audition natural smile line (subtle soft curve, seated cleanly on chin skin)
   const smileCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(-0.042, -0.148, isFemale ? 0.204 : 0.212),
-    new THREE.Vector3(0, -0.158, isFemale ? 0.21 : 0.218),
-    new THREE.Vector3(0.042, -0.148, isFemale ? 0.204 : 0.212),
+    new THREE.Vector3(-0.04, -0.148, isFemale ? 0.21 : 0.218),
+    new THREE.Vector3(0, -0.158, isFemale ? 0.216 : 0.224),
+    new THREE.Vector3(0.04, -0.148, isFemale ? 0.21 : 0.218),
   ]);
   const mouthLine = makeMesh(
-    trackGeo(new THREE.TubeGeometry(smileCurve, 12, 0.0055, 6, false)),
+    trackGeo(new THREE.TubeGeometry(smileCurve, 12, 0.0052, 6, false)),
     lipMat,
     false,
     false
   );
   headGroup.add(mouthLine);
 
-  // ==================== 6. REFERENCE-MATCHED AUDITION HAIRSTYLES ====================
+  // ==================== 6. REFERENCE-MATCHED AUDITION HAIRSTYLES (NON-OVERLAPPING) ====================
   let ponytail: THREE.Object3D | null = null;
   const isFullShellHelmet = equipped.helmet === 'helmet_jet' || equipped.helmet === 'helmet_astro';
+  const headScaleX = isFemale ? 0.98 : 1.0;
+  const headScaleZ = 0.91;
+
+  if (!isFullShellHelmet) {
+    // Upper crown scalp cap hugging strictly above the forehead hairline (y >= 0.218) so it never clips brows or pokes hats
+    const crownCapProfile = isFemale
+      ? [
+          new THREE.Vector2(0.278, 0.218),
+          new THREE.Vector2(0.262, 0.258),
+          new THREE.Vector2(0.204, 0.304),
+          new THREE.Vector2(0.0, 0.338),
+        ]
+      : [
+          new THREE.Vector2(0.282, 0.22),
+          new THREE.Vector2(0.266, 0.262),
+          new THREE.Vector2(0.208, 0.308),
+          new THREE.Vector2(0.0, 0.344),
+        ];
+    const crownCap = makeMesh(trackGeo(new THREE.LatheGeometry(crownCapProfile, 28)), hairMat);
+    crownCap.scale.set(headScaleX, 1.0, headScaleZ);
+    headGroup.add(crownCap);
+
+    // Back-of-head hair shell strictly spanning phi = [0.96*PI .. 2.04*PI] centered at 1.5*PI (-Z back!)
+    // Never enters the front (+Z) face/eye/cheek hemisphere!
+    const backHairShell = makeMesh(
+      trackGeo(
+        new THREE.SphereGeometry(
+          0.294,
+          24,
+          18,
+          Math.PI * 0.96,
+          Math.PI * 1.08,
+          Math.PI * 0.24,
+          isFemale ? Math.PI * 0.58 : Math.PI * 0.45
+        )
+      ),
+      hairMat
+    );
+    backHairShell.scale.set(headScaleX * 1.01, 1.0, headScaleZ * 1.03);
+    backHairShell.position.set(0, 0.0, -0.018);
+    headGroup.add(backHairShell);
+  } else {
+    // Sleek close-fitting inner nape liner tucked cleanly inside full-shell flight helmets
+    const innerNapeShell = makeMesh(
+      trackGeo(
+        new THREE.SphereGeometry(
+          0.285,
+          20,
+          14,
+          Math.PI * 1.05,
+          Math.PI * 0.9,
+          Math.PI * 0.45,
+          Math.PI * 0.32
+        )
+      ),
+      hairMat
+    );
+    innerNapeShell.scale.set(headScaleX, 1.0, headScaleZ);
+    innerNapeShell.position.set(0, -0.02, -0.018);
+    headGroup.add(innerNapeShell);
+  }
 
   if (isFemale) {
-    // Glossy chestnut brown hair dome hugging the crown & back
-    const hairBackDome = makeMesh(
-      trackGeo(new THREE.SphereGeometry(0.298, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62)),
-      hairMat
-    );
-    hairBackDome.scale.set(1.0, 1.0, 0.94);
-    hairBackDome.position.set(0, 0.02, -0.02);
-    headGroup.add(hairBackDome);
+    if (!isFullShellHelmet) {
+      // Clean Center-Parted Curtain Bangs: single sculpted sweep per side + slim upper highlight layered above
+      for (const side of [-1, 1] as const) {
+        const outerCurtain = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(side * 0.018, 0.244, 0.236),
+                new THREE.Vector3(side * 0.132, 0.204, 0.236),
+                new THREE.Vector3(side * 0.238, 0.118, 0.184),
+                new THREE.Vector3(side * 0.292, -0.008, 0.088),
+              ],
+              0.036,
+              0.42
+            )
+          ),
+          hairMat
+        );
+        headGroup.add(outerCurtain);
 
-    // Full back-of-head bob shell reaching down to nape/chin level
-    const backBobShell = makeMesh(
-      trackGeo(new THREE.SphereGeometry(0.292, 22, 16, Math.PI * 0.68, Math.PI * 0.64, Math.PI * 0.3, Math.PI * 0.54)),
-      hairMat
-    );
-    backBobShell.scale.set(1.02, 1.08, 0.95);
-    backBobShell.position.set(0, -0.03, -0.03);
-    headGroup.add(backBobShell);
+        const templeRibbon = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(side * 0.038, 0.258, 0.222),
+                new THREE.Vector3(side * 0.16, 0.222, 0.208),
+                new THREE.Vector3(side * 0.258, 0.138, 0.142),
+                new THREE.Vector3(side * 0.296, 0.028, 0.056),
+              ],
+              0.024,
+              0.38
+            )
+          ),
+          hairAccentMat
+        );
+        headGroup.add(templeRibbon);
+      }
 
-    // Signature Center-Parted Curtain Bangs sweeping gently around temples (exact match to girl on right!)
-    for (const side of [-1, 1] as const) {
-      const outerCurtain = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(side * 0.015, 0.265, 0.195),
-              new THREE.Vector3(side * 0.145, 0.225, 0.22),
-              new THREE.Vector3(side * 0.245, 0.12, 0.17),
-              new THREE.Vector3(side * 0.272, -0.04, 0.095),
-            ],
-            0.052,
-            0.48
-          )
-        ),
-        hairMat
-      );
-      headGroup.add(outerCurtain);
+      // Chin-Length Wavy Bob Curls neatly spaced along outer jaw & nape (no collision with curtain bangs or ears)
+      const bobCurlsGroup = new THREE.Group();
+      bobCurlsGroup.position.set(0, -0.015, -0.02);
 
-      const innerSweep = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(side * 0.008, 0.258, 0.212),
-              new THREE.Vector3(side * 0.11, 0.22, 0.242),
-              new THREE.Vector3(side * 0.215, 0.14, 0.21),
-              new THREE.Vector3(side * 0.258, 0.01, 0.145),
-            ],
-            0.038,
-            0.35
-          )
-        ),
-        hairAccentMat
-      );
-      headGroup.add(innerSweep);
+      for (const side of [-1, 1] as const) {
+        const bobWaveFront = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(side * 0.282, 0.055, 0.035),
+                new THREE.Vector3(side * 0.302, -0.08, 0.04),
+                new THREE.Vector3(side * 0.308, -0.2, 0.034),
+                new THREE.Vector3(side * 0.334, -0.275, 0.054),
+              ],
+              0.052,
+              0.46
+            )
+          ),
+          hairMat
+        );
+        bobCurlsGroup.add(bobWaveFront);
+
+        const bobWaveMid = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(side * 0.248, 0.05, -0.095),
+                new THREE.Vector3(side * 0.276, -0.1, -0.115),
+                new THREE.Vector3(side * 0.28, -0.22, -0.095),
+                new THREE.Vector3(side * 0.248, -0.29, -0.052),
+              ],
+              0.052,
+              0.4
+            )
+          ),
+          hairAccentMat
+        );
+        bobCurlsGroup.add(bobWaveMid);
+      }
+
+      // Back nape wavy bob curls evenly spaced behind -Z
+      for (let i = -2; i <= 2; i++) {
+        const a = i * 0.34;
+        const rearCurl = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(Math.sin(a) * 0.23, -0.05, -0.23 * Math.cos(a)),
+                new THREE.Vector3(Math.sin(a) * 0.258, -0.175, -0.258 * Math.cos(a)),
+                new THREE.Vector3(Math.sin(a) * 0.268, -0.272, -0.23 * Math.cos(a)),
+              ],
+              0.048,
+              0.44
+            )
+          ),
+          i % 2 === 0 ? hairMat : hairAccentMat
+        );
+        bobCurlsGroup.add(rearCurl);
+      }
+
+      headGroup.add(bobCurlsGroup);
+      ponytail = bobCurlsGroup;
+    } else {
+      // Subtle tucked chin-corner wisps visible cleanly below flight-helmet cheek pads
+      for (const side of [-1, 1] as const) {
+        const cheekWisp = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(side * 0.268, -0.075, 0.068),
+                new THREE.Vector3(side * 0.254, -0.175, 0.078),
+                new THREE.Vector3(side * 0.228, -0.245, 0.092),
+              ],
+              0.026,
+              0.28
+            )
+          ),
+          hairMat
+        );
+        headGroup.add(cheekWisp);
+      }
     }
-
-    // Fluffy Chin-Length Wavy Bob Curls framing both sides of jaw & neck (animated via `ponytail`)
-    const bobCurlsGroup = new THREE.Group();
-    bobCurlsGroup.position.set(0, -0.02, -0.02);
-
-    for (const side of [-1, 1] as const) {
-      // Main wavy cheek-to-chin bob cluster flaring softly outward at tips
-      const bobWave1 = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(side * 0.26, 0.08, 0.05),
-              new THREE.Vector3(side * 0.282, -0.08, 0.055),
-              new THREE.Vector3(side * 0.295, -0.21, 0.045),
-              new THREE.Vector3(side * 0.328, -0.285, 0.07),
-            ],
-            0.068,
-            0.45
-          )
-        ),
-        hairMat
-      );
-      bobCurlsGroup.add(bobWave1);
-
-      const bobWaveBack = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(side * 0.225, 0.05, -0.1),
-              new THREE.Vector3(side * 0.265, -0.11, -0.12),
-              new THREE.Vector3(side * 0.282, -0.23, -0.095),
-              new THREE.Vector3(side * 0.245, -0.305, -0.04),
-            ],
-            0.066,
-            0.38
-          )
-        ),
-        hairMat
-      );
-      bobCurlsGroup.add(bobWaveBack);
-
-      const bobCurlAccent = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(side * 0.24, -0.02, 0.08),
-              new THREE.Vector3(side * 0.27, -0.16, 0.095),
-              new THREE.Vector3(side * 0.298, -0.265, 0.115),
-            ],
-            0.044,
-            0.3
-          )
-        ),
-        hairAccentMat
-      );
-      bobCurlsGroup.add(bobCurlAccent);
-    }
-
-    // Back nape wavy bob fullness
-    for (let i = -2; i <= 2; i++) {
-      const a = i * 0.34;
-      const rearCurl = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(Math.sin(a) * 0.22, -0.04, -0.22 * Math.cos(a)),
-              new THREE.Vector3(Math.sin(a) * 0.25, -0.17, -0.25 * Math.cos(a)),
-              new THREE.Vector3(Math.sin(a) * 0.265, -0.275, -0.22 * Math.cos(a)),
-            ],
-            0.06,
-            0.42
-          )
-        ),
-        i % 2 === 0 ? hairMat : hairAccentMat
-      );
-      bobCurlsGroup.add(rearCurl);
-    }
-
-    headGroup.add(bobCurlsGroup);
-    ponytail = bobCurlsGroup;
   } else {
-    // Male Pilot: Short Neat Textured Chestnut Hair with Open Forehead Micro-Bangs (exact match to boy on left!)
-    const hairBackDome = makeMesh(
-      trackGeo(new THREE.SphereGeometry(0.304, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.58)),
-      hairMat
-    );
-    hairBackDome.scale.set(1.0, 0.98, 0.93);
-    hairBackDome.position.set(0, 0.03, -0.02);
-    headGroup.add(hairBackDome);
+    // Male Pilot: Short Neat Textured Chestnut Hair (spaced locks, zero overlap with brow/beret/eyewear)
+    if (!isFullShellHelmet) {
+      for (let i = -3; i <= 3; i++) {
+        const angle = i * 0.185;
+        const rx = 0.284;
+        const rz = 0.26;
+        const x = Math.sin(angle) * rx;
+        const z = Math.cos(angle) * rz;
+        const drop = 0.05 + ((i * i) % 2) * 0.01;
+        const microBang = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(x * 0.96, 0.232, z * 0.96),
+                new THREE.Vector3(x, 0.206, z + 0.008),
+                new THREE.Vector3(x * 1.02, 0.206 - drop, z + 0.006),
+              ],
+              0.02,
+              0.24,
+              8,
+              6
+            )
+          ),
+          i % 2 === 0 ? hairMat : hairAccentMat
+        );
+        headGroup.add(microBang);
+      }
 
-    // Clean row of short cropped micro-bangs along upper forehead hairline (leaves forehead open!)
-    for (let i = -4; i <= 4; i++) {
-      const x = i * 0.044;
-      const z = 0.24 - Math.abs(i) * 0.018;
-      const drop = 0.055 + ((i * i) % 3) * 0.008;
-      const microBang = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(x, 0.24, z - 0.025),
-              new THREE.Vector3(x * 1.04, 0.215, z),
-              new THREE.Vector3(x * 1.06, 0.215 - drop, z + 0.004),
-            ],
-            0.022,
-            0.22,
-            8,
-            6
-          )
-        ),
-        i % 2 === 0 ? hairMat : hairAccentMat
-      );
-      headGroup.add(microBang);
-    }
+      // Neat short tapered sideburns tucked right in front of ears (inside temple-arm line)
+      for (const side of [-1, 1] as const) {
+        const sideburn = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(side * 0.272, 0.125, 0.052),
+                new THREE.Vector3(side * 0.278, 0.035, 0.048),
+                new THREE.Vector3(side * 0.268, -0.05, 0.035),
+              ],
+              0.02,
+              0.2
+            )
+          ),
+          hairMat
+        );
+        headGroup.add(sideburn);
+      }
 
-    // Neat short tapered sideburns framing ears
-    for (const side of [-1, 1] as const) {
-      const sideburn = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(side * 0.258, 0.14, 0.095),
-              new THREE.Vector3(side * 0.278, 0.04, 0.095),
-              new THREE.Vector3(side * 0.272, -0.06, 0.075),
-            ],
-            0.028,
-            0.18
-          )
-        ),
-        hairMat
-      );
-      headGroup.add(sideburn);
-    }
-
-    // Clean cropped back nape hair
-    for (let i = -2; i <= 2; i++) {
-      const angle = i * 0.34;
-      const nape = makeMesh(
-        trackGeo(
-          buildTaperedHairStrand(
-            [
-              new THREE.Vector3(Math.sin(angle) * 0.24, -0.02, -0.24 * Math.cos(angle)),
-              new THREE.Vector3(Math.sin(angle) * 0.245, -0.14, -0.24 * Math.cos(angle)),
-              new THREE.Vector3(Math.sin(angle) * 0.21, -0.21, -0.21 * Math.cos(angle)),
-            ],
-            0.036,
-            0.28
-          )
-        ),
-        hairMat
-      );
-      headGroup.add(nape);
+      // Clean cropped back nape hair strictly behind -Z
+      for (let i = -2; i <= 2; i++) {
+        const angle = i * 0.34;
+        const nape = makeMesh(
+          trackGeo(
+            buildTaperedHairStrand(
+              [
+                new THREE.Vector3(Math.sin(angle) * 0.24, -0.03, -0.24 * Math.cos(angle)),
+                new THREE.Vector3(Math.sin(angle) * 0.244, -0.135, -0.24 * Math.cos(angle)),
+                new THREE.Vector3(Math.sin(angle) * 0.212, -0.195, -0.212 * Math.cos(angle)),
+              ],
+              0.034,
+              0.28
+            )
+          ),
+          hairMat
+        );
+        headGroup.add(nape);
+      }
     }
   }
 
-  // ==================== 7. INTERCHANGEABLE 3D HELMETS / AUDITION BERET ====================
+  // ==================== 7. INTERCHANGEABLE 3D HELMETS / AUDITION BERET (CLEAR OF HAIR & EYES) ====================
   if (equipped.helmet === 'helmet_cadet') {
-    // Dark Espresso Knitted Audition Beret (matches photo cleanly + subtle brass pilot pin!)
+    // Dark Espresso Knitted Audition Beret sized cleanly outside the crown cap so hair never pokes through
     const beretMat = trackMat(
       new THREE.MeshStandardMaterial({
         color: 0x261d1a,
@@ -1629,42 +1692,40 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
 
     const beretGroup = new THREE.Group();
     if (isFemale) {
-      // Tilted softly to viewer's left (+X / rotation.z = -0.24) over her wavy brown bob
-      beretGroup.position.set(0.025, 0.195, -0.035);
-      beretGroup.rotation.set(-0.14, 0.08, -0.24);
+      beretGroup.position.set(0.022, 0.22, -0.032);
+      beretGroup.rotation.set(-0.12, 0.06, -0.2);
     } else {
-      // Neat back-crown beret above Boy's short cropped fringe
-      beretGroup.position.set(0, 0.215, -0.035);
-      beretGroup.rotation.set(-0.18, 0, 0);
+      beretGroup.position.set(0, 0.23, -0.032);
+      beretGroup.rotation.set(-0.14, 0, 0);
     }
 
-    // Snug ribbed beret band
+    // Snug ribbed beret band clearing crown hair cap cleanly
     const beretBand = makeMesh(
-      trackGeo(new THREE.CylinderGeometry(0.282, 0.275, 0.065, 24)),
+      trackGeo(new THREE.CylinderGeometry(0.296, 0.29, 0.062, 26)),
       beretRibMat
     );
-    beretBand.scale.set(0.98, 1, 0.94);
+    beretBand.scale.set(1.01, 1.0, 0.95);
     beretGroup.add(beretBand);
 
-    // Soft puffy knitted beret crown
+    // Soft puffy knitted beret crown clearing skull top (y = +0.235 local -> > 0.44 world head)
     const beretCrownPoints = [
-      new THREE.Vector2(0.278, 0.02),
-      new THREE.Vector2(0.325, 0.075),
-      new THREE.Vector2(0.312, 0.145),
-      new THREE.Vector2(0.225, 0.205),
-      new THREE.Vector2(0.0, 0.228),
+      new THREE.Vector2(0.292, 0.018),
+      new THREE.Vector2(0.344, 0.078),
+      new THREE.Vector2(0.33, 0.155),
+      new THREE.Vector2(0.238, 0.218),
+      new THREE.Vector2(0.0, 0.242),
     ];
     const beretCrown = makeMesh(
       trackGeo(new THREE.LatheGeometry(beretCrownPoints, 28)),
       beretMat
     );
-    beretCrown.scale.set(1.0, 0.88, 0.96);
+    beretCrown.scale.set(1.01, 0.9, 0.96);
     beretGroup.add(beretCrown);
 
-    // Tiny subtle brass pilot wing emblem pinned on the beret rim
+    // Subtle brass pilot wing emblem seated flush on the front beret rim
     const beretPin = makeMesh(trackGeo(new THREE.BoxGeometry(0.048, 0.016, 0.012)), goldMat, false, false);
-    beretPin.position.set(isFemale ? -0.15 : 0.15, 0.04, 0.255);
-    beretPin.rotation.y = isFemale ? -0.45 : 0.45;
+    beretPin.position.set(isFemale ? -0.155 : 0.155, 0.042, 0.264);
+    beretPin.rotation.y = isFemale ? -0.46 : 0.46;
     beretGroup.add(beretPin);
 
     headGroup.add(beretGroup);
@@ -1676,30 +1737,34 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
       new THREE.MeshPhysicalMaterial({ color: 0x090e18, roughness: 0.1, metalness: 0.15, clearcoat: 1.0 })
     );
 
-    const band = makeMesh(trackGeo(new THREE.CylinderGeometry(0.292, 0.284, 0.1, 24)), capNavyMat);
-    band.position.set(0, 0.245, -0.01);
+    const band = makeMesh(trackGeo(new THREE.CylinderGeometry(0.304, 0.296, 0.1, 26)), capNavyMat);
+    band.scale.set(1.01, 1.0, 0.94);
+    band.position.set(0, 0.258, -0.016);
     headGroup.add(band);
 
-    const crown = makeMesh(trackGeo(new THREE.CylinderGeometry(0.348, 0.292, 0.125, 24)), capNavyMat);
-    crown.position.set(0, 0.34, -0.03);
+    const crown = makeMesh(trackGeo(new THREE.CylinderGeometry(0.358, 0.304, 0.125, 26)), capNavyMat);
+    crown.scale.set(1.01, 1.0, 0.94);
+    crown.position.set(0, 0.354, -0.032);
     headGroup.add(crown);
 
-    const goldStrap = makeMesh(trackGeo(new THREE.TorusGeometry(0.292, 0.015, 8, 28)), goldMat);
+    const goldStrap = makeMesh(trackGeo(new THREE.TorusGeometry(0.304, 0.014, 8, 28)), goldMat);
     goldStrap.rotation.x = Math.PI / 2;
-    goldStrap.position.set(0, 0.21, 0.0);
+    goldStrap.scale.set(1.01, 0.94, 1.0);
+    goldStrap.position.set(0, 0.214, -0.016);
     headGroup.add(goldStrap);
 
+    // Visor peak angled cleanly forward above eyebrows (y = 0.145..0.205, clear of eye-level glasses)
     const brim = makeMesh(
-      trackGeo(new THREE.CylinderGeometry(0.295, 0.295, 0.022, 20, 1, false, -Math.PI * 0.38, Math.PI * 0.76)),
+      trackGeo(new THREE.CylinderGeometry(0.275, 0.275, 0.018, 22, 1, false, -Math.PI * 0.34, Math.PI * 0.68)),
       visorGlossMat
     );
-    brim.position.set(0, 0.2, 0.13);
-    brim.rotation.x = 0.14;
+    brim.position.set(0, 0.206, 0.088);
+    brim.rotation.x = 0.22;
     headGroup.add(brim);
 
-    const crest = makeMesh(trackGeo(new THREE.OctahedronGeometry(0.054, 0)), goldMat);
-    crest.scale.set(1.5, 0.9, 0.4);
-    crest.position.set(0, 0.295, 0.3);
+    const crest = makeMesh(trackGeo(new THREE.OctahedronGeometry(0.052, 0)), goldMat);
+    crest.scale.set(1.5, 0.9, 0.38);
+    crest.position.set(0, 0.292, 0.282);
     headGroup.add(crest);
   } else if (equipped.helmet === 'helmet_jet') {
     const shellMat = trackMat(
@@ -1709,29 +1774,59 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
         metalness: 0.15,
         clearcoat: 1.0,
         clearcoatRoughness: 0.08,
+        side: THREE.DoubleSide,
       })
     );
     const orangeStripeMat = trackMat(
       new THREE.MeshPhysicalMaterial({ color: 0xff6b00, roughness: 0.2, metalness: 0.1, clearcoat: 0.8 })
     );
 
-    const shell = makeMesh(
-      trackGeo(new THREE.SphereGeometry(0.335, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.66)),
+    // Open-face flight helmet: rear/side protective shell + upper brow dome (y >= 0.22 in front, leaves face & goggles 100% open)
+    const rearSideShell = makeMesh(
+      trackGeo(
+        new THREE.SphereGeometry(0.326, 28, 22, Math.PI * 0.85, Math.PI * 1.3, 0, Math.PI * 0.68)
+      ),
       shellMat
     );
-    shell.position.set(0, 0.03, -0.02);
-    headGroup.add(shell);
+    rearSideShell.scale.set(1.0, 1.02, 0.95);
+    rearSideShell.position.set(0, 0.028, -0.022);
+    headGroup.add(rearSideShell);
 
-    const stripe = makeMesh(trackGeo(new THREE.BoxGeometry(0.075, 0.1, 0.6)), orangeStripeMat);
-    stripe.position.set(0, 0.325, -0.025);
+    const frontBrowCap = makeMesh(
+      trackGeo(
+        new THREE.SphereGeometry(0.326, 24, 12, Math.PI * 0.15, Math.PI * 0.7, 0, Math.PI * 0.3)
+      ),
+      shellMat
+    );
+    frontBrowCap.scale.set(1.0, 1.02, 0.95);
+    frontBrowCap.position.set(0, 0.028, -0.022);
+    headGroup.add(frontBrowCap);
+
+    // Padded intercom ear cups
+    for (const side of [-1, 1] as const) {
+      const earPod = makeMesh(trackGeo(new THREE.CylinderGeometry(0.085, 0.085, 0.045, 16)), darkMetalMat);
+      earPod.rotation.z = Math.PI / 2;
+      earPod.position.set(side * 0.314, -0.02, -0.022);
+      headGroup.add(earPod);
+    }
+
+    // Contoured crown racing stripe curving smoothly along top skull
+    const stripeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0.235, 0.228),
+      new THREE.Vector3(0, 0.352, 0.06),
+      new THREE.Vector3(0, 0.332, -0.175),
+      new THREE.Vector3(0, 0.17, -0.315),
+    ]);
+    const stripe = makeMesh(trackGeo(new THREE.TubeGeometry(stripeCurve, 20, 0.028, 8, false)), orangeStripeMat);
+    stripe.scale.set(1.35, 0.55, 1.0);
     headGroup.add(stripe);
 
     const boomCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-0.32, -0.02, 0),
-      new THREE.Vector3(-0.3, -0.1, 0.18),
-      new THREE.Vector3(-0.08, -0.13, 0.31),
+      new THREE.Vector3(-0.315, -0.03, 0.0),
+      new THREE.Vector3(-0.295, -0.105, 0.175),
+      new THREE.Vector3(-0.082, -0.142, 0.278),
     ]);
-    const boom = makeMesh(trackGeo(new THREE.TubeGeometry(boomCurve, 12, 0.012, 6, false)), darkMetalMat);
+    const boom = makeMesh(trackGeo(new THREE.TubeGeometry(boomCurve, 12, 0.011, 6, false)), darkMetalMat);
     headGroup.add(boom);
   } else if (equipped.helmet === 'helmet_astro') {
     const obsidianMat = trackMat(
@@ -1740,6 +1835,7 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
         roughness: 0.15,
         metalness: 0.65,
         clearcoat: 1.0,
+        side: THREE.DoubleSide,
       })
     );
     const haloMat = trackMat(
@@ -1751,79 +1847,150 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
       })
     );
 
-    const shell = makeMesh(
-      trackGeo(new THREE.SphereGeometry(0.345, 28, 22, 0, Math.PI * 2, 0, Math.PI * 0.64)),
+    // Open-face command helmet shell leaving facial zone (y <= 0.22 in front) completely unobstructed
+    const rearSideShell = makeMesh(
+      trackGeo(
+        new THREE.SphereGeometry(0.332, 28, 22, Math.PI * 0.84, Math.PI * 1.32, 0, Math.PI * 0.66)
+      ),
       obsidianMat
     );
-    shell.position.set(0, 0.032, -0.02);
-    headGroup.add(shell);
+    rearSideShell.scale.set(1.0, 1.02, 0.95);
+    rearSideShell.position.set(0, 0.03, -0.022);
+    headGroup.add(rearSideShell);
 
-    for (const side of [-1, 1]) {
-      const fin = makeMesh(trackGeo(new THREE.BoxGeometry(0.03, 0.2, 0.1)), goldMat);
-      fin.position.set(side * 0.335, 0.2, -0.07);
+    const frontBrowCap = makeMesh(
+      trackGeo(
+        new THREE.SphereGeometry(0.332, 24, 12, Math.PI * 0.16, Math.PI * 0.68, 0, Math.PI * 0.29)
+      ),
+      obsidianMat
+    );
+    frontBrowCap.scale.set(1.0, 1.02, 0.95);
+    frontBrowCap.position.set(0, 0.03, -0.022);
+    headGroup.add(frontBrowCap);
+
+    for (const side of [-1, 1] as const) {
+      const earPod = makeMesh(trackGeo(new THREE.CylinderGeometry(0.082, 0.082, 0.044, 16)), darkMetalMat);
+      earPod.rotation.z = Math.PI / 2;
+      earPod.position.set(side * 0.318, -0.02, -0.022);
+      headGroup.add(earPod);
+
+      const fin = makeMesh(trackGeo(new THREE.BoxGeometry(0.028, 0.19, 0.095)), goldMat);
+      fin.position.set(side * 0.33, 0.18, -0.07);
       fin.rotation.x = -0.35;
       headGroup.add(fin);
     }
 
-    const halo = makeMesh(trackGeo(new THREE.TorusGeometry(0.37, 0.015, 10, 36)), haloMat, false, false);
-    halo.rotation.x = Math.PI / 2 - 0.18;
-    halo.position.set(0, 0.38, -0.02);
+    const halo = makeMesh(trackGeo(new THREE.TorusGeometry(0.36, 0.014, 10, 36)), haloMat, false, false);
+    halo.rotation.x = Math.PI / 2 - 0.16;
+    halo.position.set(0, 0.405, -0.02);
     headGroup.add(halo);
   }
 
-  // ==================== 8. INTERCHANGEABLE 3D GOGGLES / VISORS ====================
+  // ==================== 8. INTERCHANGEABLE 3D GOGGLES / VISORS (EYE-LEVEL, ZERO OVERLAP) ====================
   if (equipped.goggles === 'goggles_classic') {
-    // Low-profile compact vintage brass goggles resting cleanly high on the cap band so forehead, hair & eyes match reference!
-    if (equipped.helmet !== 'helmet_cadet') {
-      const lensMat = trackMat(
-        new THREE.MeshPhysicalMaterial({
-          color: 0x38bdf8,
-          roughness: 0.08,
-          metalness: 0.25,
-          clearcoat: 1.0,
-        })
-      );
-      const goggleY = 0.215;
-      for (const side of [-1, 1]) {
-        const rim = makeMesh(trackGeo(new THREE.TorusGeometry(0.072, 0.015, 10, 20)), goldMat);
-        rim.position.set(side * 0.105, goggleY, 0.29);
-        rim.rotation.y = side * 0.2;
-        headGroup.add(rim);
+    // Sleek round antique-brass classic pilot glasses seated cleanly at eye level (translucent cyan glass so Audition eyes stay crisp)
+    const classicLensMat = trackMat(
+      new THREE.MeshPhysicalMaterial({
+        color: 0x7dd3fc,
+        roughness: 0.06,
+        metalness: 0.1,
+        transparent: true,
+        opacity: 0.28,
+        depthWrite: false,
+        clearcoat: 1.0,
+      })
+    );
 
-        const lens = makeMesh(trackGeo(new THREE.CylinderGeometry(0.066, 0.066, 0.016, 18)), lensMat);
-        lens.rotation.x = Math.PI / 2;
-        lens.rotation.z = -side * 0.2;
-        lens.position.set(side * 0.105, goggleY, 0.286);
-        headGroup.add(lens);
-      }
-      const bridge = makeMesh(trackGeo(new THREE.BoxGeometry(0.072, 0.02, 0.024)), darkMetalMat);
-      bridge.position.set(0, goggleY, 0.308);
-      headGroup.add(bridge);
+    for (const side of [-1, 1] as const) {
+      const eyeFrameGroup = new THREE.Group();
+      eyeFrameGroup.position.set(side * 0.108, 0.004, 0.286);
+      eyeFrameGroup.rotation.y = side * 0.2;
+
+      const rim = makeMesh(trackGeo(new THREE.TorusGeometry(0.065, 0.007, 10, 26)), goldMat);
+      eyeFrameGroup.add(rim);
+
+      // Thin glass cylinder strictly thinner than torus tube (0.004 vs 0.014) -> zero Z-fighting
+      const lens = makeMesh(trackGeo(new THREE.CylinderGeometry(0.061, 0.061, 0.004, 24)), classicLensMat, false, false);
+      lens.rotation.x = Math.PI / 2;
+      lens.renderOrder = 3;
+      eyeFrameGroup.add(lens);
+
+      headGroup.add(eyeFrameGroup);
+
+      // Slim brass temple arm resting neatly over ear (outside male sideburns, inside full-shell helmet)
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.17, 0.012, 0.27),
+        new THREE.Vector3(side * 0.278, 0.01, 0.155),
+        new THREE.Vector3(side * 0.284, -0.006, 0.004),
+      ]);
+      headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(armCurve, 12, 0.0048, 6, false)), goldMat));
     }
+
+    // Arched brass nose bridge connecting both rims cleanly ahead of nose
+    const bridgeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.046, 0.008, 0.292),
+      new THREE.Vector3(0, 0.017, 0.299),
+      new THREE.Vector3(0.046, 0.008, 0.292),
+    ]);
+    headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(bridgeCurve, 10, 0.0055, 6, false)), goldMat));
   } else if (equipped.goggles === 'goggles_aviator_gold') {
     const mirrorGoldMat = trackMat(
       new THREE.MeshPhysicalMaterial({
         color: 0xf59e0b,
-        metalness: 0.85,
+        metalness: 0.86,
         roughness: 0.08,
         clearcoat: 1.0,
       })
     );
-    for (const side of [-1, 1]) {
-      const lens = makeMesh(trackGeo(new THREE.CylinderGeometry(0.082, 0.074, 0.02, 20)), mirrorGoldMat);
-      lens.rotation.x = Math.PI / 2;
-      lens.scale.set(1.12, 1, 0.9);
-      lens.position.set(side * 0.112, 0.015, 0.292);
-      headGroup.add(lens);
 
-      const rim = makeMesh(trackGeo(new THREE.TorusGeometry(0.082, 0.01, 8, 20)), goldMat);
-      rim.scale.set(1.12, 0.9, 1);
-      rim.position.set(side * 0.112, 0.015, 0.298);
-      headGroup.add(rim);
+    for (const side of [-1, 1] as const) {
+      const avGroup = new THREE.Group();
+      avGroup.position.set(side * 0.108, -0.002, 0.288);
+      avGroup.rotation.y = side * 0.2;
+
+      const lensShape = makeAviatorLensShape(side);
+      const lensGeo = trackGeo(
+        new THREE.ExtrudeGeometry(lensShape, {
+          depth: 0.003,
+          bevelEnabled: false,
+          curveSegments: 14,
+        })
+      );
+      lensGeo.translate(0, 0, -0.0015);
+      const lens = makeMesh(lensGeo, mirrorGoldMat);
+      avGroup.add(lens);
+
+      // Perimeter gold rim built from exact shape outline -> hugs edge with zero coplanar overlap
+      const perimeterPts = lensShape.getPoints(28).map((p) => new THREE.Vector3(p.x, p.y, 0));
+      const rimCurve = new THREE.CatmullRomCurve3(perimeterPts, true);
+      const rim = makeMesh(trackGeo(new THREE.TubeGeometry(rimCurve, 36, 0.006, 8, true)), goldMat);
+      avGroup.add(rim);
+
+      headGroup.add(avGroup);
+
+      // Slim gold temple arm back to ear
+      const armCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.168, 0.022, 0.27),
+        new THREE.Vector3(side * 0.278, 0.014, 0.155),
+        new THREE.Vector3(side * 0.284, -0.006, 0.004),
+      ]);
+      headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(armCurve, 12, 0.0048, 6, false)), goldMat));
     }
-    const bar = makeMesh(trackGeo(new THREE.BoxGeometry(0.28, 0.015, 0.015)), goldMat);
-    bar.position.set(0, 0.075, 0.302);
-    headGroup.add(bar);
+
+    // Classic double aviator bridge (curved brow bar + lower nose bridge)
+    const browBarCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.092, 0.044, 0.285),
+      new THREE.Vector3(0, 0.052, 0.301),
+      new THREE.Vector3(0.092, 0.044, 0.285),
+    ]);
+    headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(browBarCurve, 12, 0.0052, 6, false)), goldMat));
+
+    const noseBridgeCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(-0.054, 0.014, 0.294),
+      new THREE.Vector3(0, 0.019, 0.3),
+      new THREE.Vector3(0.054, 0.014, 0.294),
+    ]);
+    headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(noseBridgeCurve, 10, 0.0048, 6, false)), goldMat));
   } else if (equipped.goggles === 'goggles_hud_cyan') {
     const hudMat = trackMat(
       new THREE.MeshPhysicalMaterial({
@@ -1838,24 +2005,41 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
         depthWrite: false,
       })
     );
+    const visorArc = Math.PI * 0.68;
     const visor = makeMesh(
-      trackGeo(new THREE.CylinderGeometry(0.318, 0.318, 0.13, 28, 1, true, -Math.PI * 0.38, Math.PI * 0.76)),
+      trackGeo(new THREE.CylinderGeometry(0.308, 0.302, 0.112, 32, 1, true, -visorArc / 2, visorArc)),
       hudMat,
       false,
       false
     );
-    visor.position.set(0, 0.025, 0.008);
+    visor.position.set(0, 0.008, 0.008);
     visor.renderOrder = 4;
     headGroup.add(visor);
 
-    const frame = makeMesh(
-      trackGeo(new THREE.TorusGeometry(0.32, 0.012, 8, 28, Math.PI * 0.78)),
+    // Top & bottom curved chrome rails sitting cleanly on visor edges (not cutting through face/glass)
+    const topRail = makeMesh(
+      trackGeo(new THREE.TorusGeometry(0.309, 0.0075, 8, 32, visorArc)),
       chromeMat
     );
-    frame.rotation.x = Math.PI / 2;
-    frame.rotation.z = -Math.PI * 0.39 + Math.PI / 2;
-    frame.position.set(0, 0.09, 0.008);
-    headGroup.add(frame);
+    topRail.rotation.set(Math.PI / 2, 0, Math.PI / 2 - visorArc / 2);
+    topRail.position.set(0, 0.066, 0.008);
+    headGroup.add(topRail);
+
+    const botRail = makeMesh(
+      trackGeo(new THREE.TorusGeometry(0.303, 0.0055, 8, 32, visorArc)),
+      chromeMat
+    );
+    botRail.rotation.set(Math.PI / 2, 0, Math.PI / 2 - visorArc / 2);
+    botRail.position.set(0, -0.05, 0.008);
+    headGroup.add(botRail);
+
+    for (const side of [-1, 1] as const) {
+      const hingeArm = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.27, 0.02, 0.155),
+        new THREE.Vector3(side * 0.284, 0.004, 0.0),
+      ]);
+      headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(hingeArm, 8, 0.0065, 6, false)), chromeMat));
+    }
   } else if (equipped.goggles === 'goggles_solar_visor') {
     const solarMat = trackMat(
       new THREE.MeshPhysicalMaterial({
@@ -1865,22 +2049,34 @@ export function buildPilotAvatar(equipped: EquippedPilotGear, isSoftwareGl: bool
         roughness: 0.06,
         metalness: 0.75,
         clearcoat: 1.0,
+        side: THREE.DoubleSide,
       })
     );
+    const visorArc = Math.PI * 0.72;
     const visor = makeMesh(
-      trackGeo(new THREE.CylinderGeometry(0.324, 0.314, 0.15, 28, 1, true, -Math.PI * 0.42, Math.PI * 0.84)),
+      trackGeo(new THREE.CylinderGeometry(0.312, 0.304, 0.118, 32, 1, true, -visorArc / 2, visorArc)),
       solarMat
     );
-    visor.position.set(0, 0.02, 0.008);
+    visor.position.set(0, 0.008, 0.008);
     headGroup.add(visor);
 
-    const brow = makeMesh(trackGeo(new THREE.BoxGeometry(0.4, 0.03, 0.12)), goldMat);
-    brow.position.set(0, 0.1, 0.256);
-    headGroup.add(brow);
-  }
+    // Contoured curved gold brow frame matching cylinder arc (zero protruding flat box corners)
+    const browRail = makeMesh(
+      trackGeo(new THREE.TorusGeometry(0.314, 0.01, 10, 32, visorArc)),
+      goldMat
+    );
+    browRail.rotation.set(Math.PI / 2, 0, Math.PI / 2 - visorArc / 2);
+    browRail.position.set(0, 0.07, 0.008);
+    headGroup.add(browRail);
 
-  // Unused fullShell variable guard for future extension
-  void isFullShellHelmet;
+    for (const side of [-1, 1] as const) {
+      const hingeArm = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(side * 0.282, 0.022, 0.138),
+        new THREE.Vector3(side * 0.288, 0.004, 0.0),
+      ]);
+      headGroup.add(makeMesh(trackGeo(new THREE.TubeGeometry(hingeArm, 8, 0.007, 6, false)), goldMat));
+    }
+  }
 
   // ==================== 9. INTERCHANGEABLE BACKPACK / JETPACK / WINGS ====================
   let wingLeft: THREE.Object3D | null = null;
