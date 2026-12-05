@@ -15,6 +15,7 @@ import { getMountainPeakConfig, MOUNTAIN_PEAKS } from '../../data/mountainClimb'
 import {
   cancelMountainClimbInvite,
   createMountainClimbInvite,
+  formatMountainClimbError,
   openActiveMountainSession,
   respondMountainClimbInvite,
   subscribeMountainComposerOpen,
@@ -39,7 +40,7 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
     addToast,
   } = useApp();
 
-  const uid = profile?.uid || firebaseUser?.uid || '';
+  const uid = firebaseUser?.uid || profile?.uid || '';
   const myName =
     profile?.fullName?.trim() ||
     firebaseUser?.displayName?.trim() ||
@@ -132,11 +133,11 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
         `Đã gửi lời mời Leo Núi ${selectedTier} câu tới ${composerTarget.partnerName}! Chờ đồng đội đồng ý để bắt đầu leo.`
       );
     } catch (err) {
-      const msg =
-        err instanceof Error && !err.message.trim().startsWith('{')
-          ? err.message
-          : 'Không thể gửi lời mời Leo Núi lúc này. Vui lòng thử lại.';
-      addToast('error', msg);
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể gửi lời mời Leo Núi lúc này. Vui lòng thử lại.'
+      );
+      addToast('error', message);
     } finally {
       setSendingInvite(false);
     }
@@ -163,11 +164,11 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
         addToast('info', `Đã từ chối lời mời Leo Núi từ ${session.hostName}.`);
       }
     } catch (err) {
-      const msg =
-        err instanceof Error && !err.message.trim().startsWith('{')
-          ? err.message
-          : 'Không thể phản hồi lời mời Leo Núi.';
-      addToast('error', msg);
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể phản hồi lời mời Leo Núi.'
+      );
+      addToast('error', message);
     } finally {
       setBusySessionId(null);
     }
@@ -179,8 +180,12 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
     try {
       await cancelMountainClimbInvite({ sessionId: session.sessionId, hostUid: uid });
       addToast('info', `Đã hủy lời mời Leo Núi gửi tới ${session.partnerName}.`);
-    } catch {
-      addToast('error', 'Không thể hủy lời mời Leo Núi lúc này.');
+    } catch (err) {
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể hủy lời mời Leo Núi lúc này.'
+      );
+      addToast('error', message);
     } finally {
       setBusySessionId(null);
     }

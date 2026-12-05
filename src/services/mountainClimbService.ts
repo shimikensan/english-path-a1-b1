@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDocFromServer,
   onSnapshot,
   query,
   runTransaction,
@@ -35,6 +36,7 @@ import type {
 } from '../types';
 import {
   buildCleanPilotHangarPayload,
+  ensureUserProfile,
   normalizeHangarState,
   preserveExistingHangarMonotonicFields,
 } from './firestoreService';
@@ -136,6 +138,124 @@ async function refreshAuthTokenIfPossible(): Promise<void> {
   }
 }
 
+export function formatMountainClimbError(
+  err: unknown,
+  fallback: string
+): { message: string; isQuota: boolean } {
+  if (isFirestoreQuotaError(err)) {
+    return {
+      message:
+        'Hệ thống lưu trữ đã chạm giới hạn miễn phí hôm nay (Quota exceeded). Vui lòng thử lại sau hoặc liên hệ quản trị viên.',
+      isQuota: true,
+    };
+  }
+
+  let rawMessage = err instanceof Error ? err.message : String(err ?? '');
+  let parsedCode = '';
+  let emailVerifiedFromErr: boolean | null | undefined;
+  let userIdFromErr: string | null | undefined;
+
+  const trimmed = rawMessage.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        error?: string;
+        code?: string;
+        authInfo?: { emailVerified?: boolean | null; userId?: string | null };
+      };
+      if (typeof parsed.error === 'string' && parsed.error.trim()) {
+        rawMessage = parsed.error;
+      }
+      if (typeof parsed.code === 'string' && parsed.code.trim()) {
+        parsedCode = parsed.code.trim();
+      }
+      emailVerifiedFromErr = parsed.authInfo?.emailVerified;
+      userIdFromErr = parsed.authInfo?.userId;
+    } catch {
+      // Keep rawMessage
+    }
+  }
+
+  const code = parsedCode || (err as { code?: string } | null)?.code || '';
+
+  if (code === 'resource-exhausted' || isFirestoreQuotaError(rawMessage)) {
+    return {
+      message:
+        'Hệ thống lưu trữ đã chạm giới hạn miễn phí hôm nay (Quota exceeded). Vui lòng thử lại sau hoặc liên hệ quản trị viên.',
+      isQuota: true,
+    };
+  }
+
+  const lower = rawMessage.toLowerCase();
+
+  if (code === 'unauthenticated' || lower.includes('unauthenticated') || userIdFromErr === null) {
+    return {
+      message: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi gửi lời mời Leo Núi.',
+      isQuota: false,
+    };
+  }
+
+  if (emailVerifiedFromErr === false) {
+    return {
+      message: 'Tài khoản của bạn chưa xác minh email nên chưa thể gửi lời mời Leo Núi.',
+      isQuota: false,
+    };
+  }
+
+  if (
+    code === 'permission-denied' ||
+    lower.includes('permission-denied') ||
+    lower.includes('missing or insufficient permissions')
+  ) {
+    return {
+      message:
+        'Không đủ quyền tạo phòng Leo Núi (hồ sơ chưa đồng bộ hoặc phiên xác thực cũ). Hãy tải lại trang (F5) rồi thử lại.',
+      isQuota: false,
+    };
+  }
+
+  if (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'aborted' ||
+    lower.includes('unavailable') ||
+    lower.includes('deadline') ||
+    lower.includes('client is offline') ||
+    lower.includes('failed to get document because the client is offline') ||
+    lower.includes('could not reach cloud firestore')
+  ) {
+    return {
+      message: 'Mất kết nối hoặc quá thời gian phản hồi từ máy chủ Firestore. Vui lòng kiểm tra mạng và thử lại.',
+      isQuota: false,
+    };
+  }
+
+  if (
+    code === 'invalid-argument' ||
+    code === 'failed-precondition' ||
+    lower.includes('invalid data') ||
+    lower.includes('unsupported field value')
+  ) {
+    return {
+      message: 'Dữ liệu câu hỏi hoặc hồ sơ bạn đồng hành chưa hợp lệ. Vui lòng tải lại trang và thử lại.',
+      isQuota: false,
+    };
+  }
+
+  if (err instanceof Error && !trimmed.startsWith('{') && trimmed.length > 0) {
+    return { message: err.message, isQuota: false };
+  }
+
+  const detail = [code, rawMessage.replace(/\s+/g, ' ').trim()]
+    .filter(Boolean)
+    .join(': ')
+    .slice(0, 140);
+  return {
+    message: detail ? `${fallback} (${detail})` : fallback,
+    isQuota: false,
+  };
+}
+
 export function subscribeMyMountainClimbs(
   uid: string,
   onUpdate: (sessions: MountainClimbDoc[]) => void,
@@ -186,8 +306,27 @@ export async function createMountainClimbInvite(params: {
     lessons,
   } = params;
 
-  if (!hostUid || !partnerUid || hostUid === partnerUid) {
-    throw new Error('Bạn phải chọn một bạn đồng hành khác trên Bảng xếp hạng để rủ Leo Núi.');
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Vui lòng đăng nhập tài khoản Google để rủ bạn đồng hành Leo Núi.');
+  }
+  if (!currentUser.emailVerified) {
+    await currentUser.reload().catch(() => undefined);
+    if (!currentUser.emailVerified) {
+      throw new Error('Tài khoản của bạn chưa xác minh email nên chưa thể tạo phòng Leo Núi.');
+    }
+  }
+
+  const resolvedHostUid = currentUser.uid || hostUid;
+  const cleanPartnerUid = partnerUid.trim();
+  if (
+    !resolvedHostUid ||
+    !cleanPartnerUid ||
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(resolvedHostUid) ||
+    !/^[a-zA-Z0-9_-]{1,128}$/.test(cleanPartnerUid) ||
+    resolvedHostUid === cleanPartnerUid
+  ) {
+    throw new Error('Bạn phải chọn một bạn đồng hành khác hợp lệ trên Bảng xếp hạng để rủ Leo Núi.');
   }
 
   const peak = getMountainPeakConfig(tier);
@@ -202,13 +341,13 @@ export async function createMountainClimbInvite(params: {
 
   const payload = {
     sessionId,
-    participantUids: [hostUid, partnerUid] as [string, string],
-    hostUid,
+    participantUids: [resolvedHostUid, cleanPartnerUid] as [string, string],
+    hostUid: resolvedHostUid,
     hostName: hostName.trim().slice(0, 100) || 'Phi công',
     hostEquipped: serializePilotSnapshot(
       normalizeMountainPilotSnapshot(hostEquipped, hostGender)
     ),
-    partnerUid,
+    partnerUid: cleanPartnerUid,
     partnerName: partnerName.trim().slice(0, 100) || 'Bạn đồng hành',
     partnerEquipped: serializePilotSnapshot(
       normalizeMountainPilotSnapshot(partnerEquipped, 'male')
@@ -243,6 +382,48 @@ export async function createMountainClimbInvite(params: {
       updatedAt: new Date(nowMs),
     };
   } catch (err) {
+    if (!isFirestoreQuotaError(err)) {
+      const code = (err as { code?: string } | null)?.code || '';
+      const msgLower = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+      if (
+        code === 'permission-denied' ||
+        code === 'unauthenticated' ||
+        msgLower.includes('permission') ||
+        isRecoverableTxError(err)
+      ) {
+        await refreshAuthTokenIfPossible();
+        try {
+          const serverUserSnap = await getDocFromServer(doc(db, 'users', resolvedHostUid));
+          if (!serverUserSnap.exists()) {
+            await setDoc(doc(db, 'users', resolvedHostUid), {
+              uid: resolvedHostUid,
+              fullName: hostName.trim().slice(0, 100) || 'Phi công',
+              email: (currentUser.email || '').trim().slice(0, 200),
+              currentLevel: 'A1',
+              streakDays: 1,
+              lastStudyDate: '',
+              dailyGoalMinutes: 20,
+              reminderEnabled: true,
+              totalAccessSeconds: 0,
+              createdAt: serverTimestamp(),
+              lastLogin: serverTimestamp(),
+            });
+          }
+        } catch {
+          await ensureUserProfile(currentUser, hostName).catch(() => undefined);
+        }
+        try {
+          await setDoc(ref, payload);
+          return {
+            ...payload,
+            createdAt: new Date(nowMs),
+            updatedAt: new Date(nowMs),
+          };
+        } catch (retryErr) {
+          handleFirestoreError(retryErr, OperationType.CREATE, `${COLLECTION}/${sessionId}`);
+        }
+      }
+    }
     handleFirestoreError(err, OperationType.CREATE, `${COLLECTION}/${sessionId}`);
   }
 }

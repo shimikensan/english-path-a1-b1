@@ -103,14 +103,16 @@ export function normalizeMountainPilotSnapshot(
   };
 }
 
-function clampText(text: string, maxLen: number): string {
-  const clean = text.replace(/\s+/g, ' ').trim();
+function clampText(text: unknown, maxLen: number): string {
+  const raw = typeof text === 'string' ? text : text == null ? '' : String(text);
+  const clean = raw.replace(/\s+/g, ' ').trim();
   if (clean.length <= maxLen) return clean;
   return `${clean.slice(0, maxLen - 1).trim()}…`;
 }
 
-function sanitizeQuestionId(raw: string, fallbackIdx: number): string {
-  const cleaned = raw.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
+function sanitizeQuestionId(raw: unknown, fallbackIdx: number): string {
+  const text = typeof raw === 'string' ? raw : raw == null ? '' : String(raw);
+  const cleaned = text.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 64);
   return cleaned || `mq_${fallbackIdx}_${Date.now().toString(36)}`;
 }
 
@@ -284,6 +286,86 @@ const FALLBACK_MOUNTAIN_QUESTIONS: MountainClimbQuestion[] = [
     explanationVi: '"Milestone" nghĩa là cột mốc đánh dấu một thành tựu hoặc giai đoạn quan trọng.',
     levelId: 'B2',
   },
+  {
+    id: 'fb_q21',
+    prompt: 'Choose the correct form: "They are keen ___ learning aviation English."',
+    options: ['on', 'at', 'with', 'for'],
+    correctIndex: 0,
+    explanationVi: 'Cụm tính từ cố định "be keen on + V-ing/Noun" nghĩa là yêu thích, hào hứng.',
+    levelId: 'B1',
+  },
+  {
+    id: 'fb_q22',
+    prompt: 'What is the English word for "la bàn"?',
+    options: ['Compass', 'Helmet', 'Runway', 'Anchor'],
+    correctIndex: 0,
+    explanationVi: '"Compass" là chiếc la bàn dùng để xác định phương hướng.',
+    levelId: 'A2',
+  },
+  {
+    id: 'fb_q23',
+    prompt: 'Hardly ___ reached the ridge when the clouds cleared.',
+    options: ['they had', 'had they', 'did they', 'they have'],
+    correctIndex: 1,
+    explanationVi: 'Đảo ngữ với "Hardly + had + S + V3/ed + when..." diễn tả việc vừa mới xảy ra.',
+    levelId: 'C1',
+  },
+  {
+    id: 'fb_q24',
+    prompt: 'Choose the closest meaning to "resilient":',
+    options: ['Kiên cường, phục hồi nhanh', 'Dễ nản lòng', 'Thiếu kinh nghiệm', 'Nóng vội'],
+    correctIndex: 0,
+    explanationVi: '"Resilient" miêu tả sự kiên cường, bền bỉ trước thử thách.',
+    levelId: 'B2',
+  },
+  {
+    id: 'fb_q25',
+    prompt: 'The captain advised us ___ calm during turbulence.',
+    options: ['stay', 'staying', 'to stay', 'stayed'],
+    correctIndex: 2,
+    explanationVi: 'Cấu trúc "advise + someone + to V" (khuyên ai làm gì).',
+    levelId: 'A2',
+  },
+  {
+    id: 'fb_q26',
+    prompt: 'Which word means "tầm nhìn xa"?',
+    options: ['Visibility', 'Velocity', 'Gravity', 'Humidity'],
+    correctIndex: 0,
+    explanationVi: '"Visibility" (n) trong hàng không và leo núi chỉ tầm nhìn xa.',
+    levelId: 'B2',
+  },
+  {
+    id: 'fb_q27',
+    prompt: 'Not only the pilot ___ the co-pilot checked the instruments.',
+    options: ['and also', 'but also', 'or else', 'as well'],
+    correctIndex: 1,
+    explanationVi: 'Cấu trúc song hành "Not only ... but also ..." (không những ... mà còn ...).',
+    levelId: 'B1',
+  },
+  {
+    id: 'fb_q28',
+    prompt: 'What does "itinerary" mean?',
+    options: ['Lịch trình chuyến đi', 'Vé khứ hồi', 'Hộ chiếu', 'Thẻ lên máy bay'],
+    correctIndex: 0,
+    explanationVi: '"Itinerary" (n) là kế hoạch / lịch trình chi tiết cho chuyến đi.',
+    levelId: 'B1',
+  },
+  {
+    id: 'fb_q29',
+    prompt: 'We must ___ safety checks before starting the ascent.',
+    options: ['carry out', 'give up', 'put off', 'turn down'],
+    correctIndex: 0,
+    explanationVi: '"Carry out" (phrasal verb) nghĩa là tiến hành, thực hiện.',
+    levelId: 'B1',
+  },
+  {
+    id: 'fb_q30',
+    prompt: 'Choose the right word: "Success requires both skill and ___."',
+    options: ['dedication', 'hesitation', 'confusion', 'negligence'],
+    correctIndex: 0,
+    explanationVi: '"Dedication" (n) là sự tận tâm, cống hiến.',
+    levelId: 'B2',
+  },
 ];
 
 export function buildMountainQuestionDeck(
@@ -291,7 +373,7 @@ export function buildMountainQuestionDeck(
   count: MountainPeakTier
 ): MountainClimbQuestion[] {
   const lessonsPool = sourceLessons.length > 0 ? sourceLessons : ALL_DEFAULT_LESSONS;
-  const activeLessons = lessonsPool.filter((l) => l.isPublished !== false);
+  const activeLessons = lessonsPool.filter((l) => l && l.isPublished !== false);
   const candidates: MountainClimbQuestion[] = [];
   const seenPrompts = new Set<string>();
 
@@ -299,14 +381,20 @@ export function buildMountainQuestionDeck(
   for (const lesson of activeLessons) {
     const levelId = clampText(lesson.levelId || 'A1', 32) || 'A1';
     for (const q of lesson.quiz || []) {
-      if (q.passage || !Array.isArray(q.options) || q.options.length !== 4) continue;
-      if (q.correctIndex < 0 || q.correctIndex > 3) continue;
-      const prompt = clampText(q.question || '', 300);
+      if (!q || q.passage || !Array.isArray(q.options) || q.options.length !== 4) continue;
+      const numericCorrect =
+        typeof q.correctIndex === 'number'
+          ? q.correctIndex
+          : typeof q.correctIndex === 'string'
+            ? Number(q.correctIndex)
+            : Number.NaN;
+      if (!Number.isInteger(numericCorrect) || numericCorrect < 0 || numericCorrect > 3) continue;
+      const prompt = clampText(q.question, 300);
       if (prompt.length < 4) continue;
       const key = prompt.toLowerCase();
       if (seenPrompts.has(key)) continue;
 
-      const cleanOptions = q.options.map((o) => clampText(o || '', 170));
+      const cleanOptions = q.options.map((o) => clampText(o, 170));
       if (cleanOptions.some((o) => !o) || new Set(cleanOptions).size < 4) continue;
 
       seenPrompts.add(key);
@@ -314,7 +402,7 @@ export function buildMountainQuestionDeck(
         id: sanitizeQuestionId(q.id || `${lesson.lessonId}_${candidates.length}`, candidates.length),
         prompt,
         options: [cleanOptions[0], cleanOptions[1], cleanOptions[2], cleanOptions[3]],
-        correctIndex: q.correctIndex,
+        correctIndex: numericCorrect,
         explanationVi:
           clampText(q.explanationVi || 'Hãy ghi nhớ cấu trúc và nghĩa từ vựng trong câu này.', 300) ||
           'Đáp án chính xác theo ngữ pháp và từ vựng chuẩn.',

@@ -20,6 +20,7 @@ import { useApp } from '../context/AppContext';
 import { getMountainPeakConfig, MOUNTAIN_PEAKS } from '../data/mountainClimb';
 import {
   cancelMountainClimbInvite,
+  formatMountainClimbError,
   getEntitledGemsForMountainClimb,
   openMountainInviteComposer,
   respondMountainClimbInvite,
@@ -88,7 +89,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
     addToast,
   } = useApp();
 
-  const uid = profile?.uid || firebaseUser?.uid || '';
+  const uid = firebaseUser?.uid || profile?.uid || '';
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [partnerSearch, setPartnerSearch] = useState('');
   const [submittingOption, setSubmittingOption] = useState<number | null>(null);
@@ -189,11 +190,11 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
         addToast('info', `Đã từ chối lời mời của ${session.hostName}.`);
       }
     } catch (err) {
-      const msg =
-        err instanceof Error && !err.message.trim().startsWith('{')
-          ? err.message
-          : 'Không thể xử lý lời mời Leo Núi.';
-      addToast('error', msg);
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể xử lý lời mời Leo Núi.'
+      );
+      addToast('error', message);
     } finally {
       setRespondingId(null);
     }
@@ -208,8 +209,12 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
         setSelectedSessionId(null);
       }
       addToast('info', 'Đã hủy lời mời Leo Núi.');
-    } catch {
-      addToast('error', 'Không thể hủy lời mời lúc này.');
+    } catch (err) {
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể hủy lời mời lúc này.'
+      );
+      addToast('error', message);
     } finally {
       setRespondingId(null);
     }
@@ -232,11 +237,11 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
         optionIndex: optionIdx,
       });
     } catch (err) {
-      const msg =
-        err instanceof Error && !err.message.trim().startsWith('{')
-          ? err.message
-          : 'Không thể gửi đáp án lúc này. Vui lòng thử lại.';
-      addToast('error', msg);
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể gửi đáp án lúc này. Vui lòng thử lại.'
+      );
+      addToast('error', message);
     } finally {
       setSubmittingOption(null);
     }
@@ -253,11 +258,11 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
       });
       addToast('info', 'Cả hai đã quay lại chân núi — bắt đầu lại từ Câu 1 với bộ câu hỏi mới!');
     } catch (err) {
-      const msg =
-        err instanceof Error && !err.message.trim().startsWith('{')
-          ? err.message
-          : 'Không thể khởi động lại chuyến Leo Núi.';
-      addToast('error', msg);
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể khởi động lại chuyến Leo Núi.'
+      );
+      addToast('error', message);
     } finally {
       setRetrying(false);
     }
