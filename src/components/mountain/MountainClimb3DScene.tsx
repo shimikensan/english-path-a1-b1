@@ -61,37 +61,38 @@ function createPilotTagTexture(
     ctx.clearRect(0, 0, canvas.width, canvas.height);
 
     // Outer rounded dark badge
-    ctx.fillStyle = 'rgba(10, 16, 30, 0.92)';
+    ctx.fillStyle = 'rgba(10, 16, 30, 0.94)';
     ctx.beginPath();
-    ctx.roundRect(16, 12, 480, 120, 28);
+    ctx.roundRect(10, 8, 492, 132, 30);
     ctx.fill();
 
-    ctx.lineWidth = 5;
+    ctx.lineWidth = 6;
     ctx.strokeStyle = accentHex;
     ctx.beginPath();
-    ctx.roundRect(16, 12, 480, 120, 28);
+    ctx.roundRect(10, 8, 492, 132, 30);
     ctx.stroke();
 
     // Name line
     ctx.fillStyle = '#f8fafc';
-    ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+    ctx.font = 'bold 38px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const shortName = name.length > 18 ? `${name.slice(0, 17)}…` : name;
-    ctx.fillText(shortName, 256, 49);
+    const shortName = name.length > 17 ? `${name.slice(0, 16)}…` : name;
+    ctx.fillText(shortName, 256, 48, 456);
 
     // Status pill inside canvas
     ctx.fillStyle = badgeBgHex;
     ctx.beginPath();
-    ctx.roundRect(96, 76, 320, 40, 16);
+    ctx.roundRect(76, 80, 360, 44, 18);
     ctx.fill();
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 24px system-ui, -apple-system, sans-serif';
-    ctx.fillText(badgeText, 256, 97);
+    ctx.font = 'bold 26px system-ui, -apple-system, sans-serif';
+    ctx.fillText(badgeText, 256, 103, 336);
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.minFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
   return tex;
 }
@@ -569,8 +570,16 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         depthWrite: false,
       });
       const badgeSprite = new THREE.Sprite(badgeSpriteMat);
-      badgeSprite.position.set(wp.x, wp.y + (isSummit ? 3.55 : 0.42), wp.z);
-      badgeSprite.scale.set(isSummit ? 1.55 : 0.88, isSummit ? 0.78 : 0.44, 1);
+      if (isSummit) {
+        badgeSprite.position.set(wp.x, wp.y + 3.55, wp.z);
+        badgeSprite.scale.set(1.55, 0.78, 1);
+      } else {
+        const wpLen = Math.hypot(wp.x, wp.z) || 1;
+        const rimOutX = (wp.x / wpLen) * 1.06;
+        const rimOutZ = (wp.z / wpLen) * 1.06;
+        badgeSprite.position.set(wp.x + rimOutX, wp.y + 0.16, wp.z + rimOutZ);
+        badgeSprite.scale.set(0.86, 0.43, 1);
+      }
       scene.add(badgeSprite);
 
       checkpoints.push({
@@ -620,13 +629,13 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       isSoftwareGl
     );
 
-    const PILOT_SCALE = 0.82;
+    const PILOT_SCALE = 0.76;
     hostRig.root.scale.setScalar(PILOT_SCALE);
     partnerRig.root.scale.setScalar(PILOT_SCALE);
     scene.add(hostRig.root);
     scene.add(partnerRig.root);
 
-    // Floating Nameplates above both pilots
+    // Floating Nameplates positioned cleanly above both pilots' heads with zero overlap
     const hostTagTex = createPilotTagTexture(
       session.hostName,
       'Đang leo',
@@ -651,8 +660,10 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
     });
     const hostTagSprite = new THREE.Sprite(hostTagMat);
     const partnerTagSprite = new THREE.Sprite(partnerTagMat);
-    hostTagSprite.scale.set(2.25, 0.65, 1);
-    partnerTagSprite.scale.set(2.25, 0.65, 1);
+    hostTagSprite.scale.set(1.56, 0.46, 1);
+    partnerTagSprite.scale.set(1.56, 0.46, 1);
+    hostTagSprite.renderOrder = 10;
+    partnerTagSprite.renderOrder = 10;
     scene.add(hostTagSprite, partnerTagSprite);
 
     let lastNameplateSig = '';
@@ -664,46 +675,54 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       const hostBadge =
         s.status === 'summited'
           ? 'Đã lên đỉnh!'
-          : s.stageStatus === 'failed'
-            ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
-              ? '✓ Chọn đúng'
-              : '✗ Chọn sai'
-            : s.hostAnswerIndex >= 0
-              ? '✓ Đã chọn'
-              : 'Đang suy nghĩ...';
+          : s.status === 'cancelled'
+            ? 'Đã hủy chuyến'
+            : s.stageStatus === 'failed'
+              ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
+                ? '✓ Chọn đúng'
+                : '✗ Chọn sai'
+              : s.hostAnswerIndex >= 0
+                ? '✓ Đã chọn'
+                : 'Đang suy nghĩ...';
 
       const hostBg =
         s.status === 'summited'
           ? '#d97706'
-          : s.stageStatus === 'failed'
-            ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
-              ? '#059669'
-              : '#dc2626'
-            : s.hostAnswerIndex >= 0
-              ? '#059669'
-              : '#0369a1';
+          : s.status === 'cancelled'
+            ? '#e11d48'
+            : s.stageStatus === 'failed'
+              ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
+                ? '#059669'
+                : '#dc2626'
+              : s.hostAnswerIndex >= 0
+                ? '#059669'
+                : '#0369a1';
 
       const partnerBadge =
         s.status === 'summited'
           ? 'Đã lên đỉnh!'
-          : s.stageStatus === 'failed'
-            ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
-              ? '✓ Chọn đúng'
-              : '✗ Chọn sai'
-            : s.partnerAnswerIndex >= 0
-              ? '✓ Đã chọn'
-              : 'Đang suy nghĩ...';
+          : s.status === 'cancelled'
+            ? 'Đã hủy chuyến'
+            : s.stageStatus === 'failed'
+              ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
+                ? '✓ Chọn đúng'
+                : '✗ Chọn sai'
+              : s.partnerAnswerIndex >= 0
+                ? '✓ Đã chọn'
+                : 'Đang suy nghĩ...';
 
       const partnerBg =
         s.status === 'summited'
           ? '#d97706'
-          : s.stageStatus === 'failed'
-            ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
-              ? '#059669'
-              : '#dc2626'
-            : s.partnerAnswerIndex >= 0
-              ? '#059669'
-              : '#0f766e';
+          : s.status === 'cancelled'
+            ? '#e11d48'
+            : s.stageStatus === 'failed'
+              ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
+                ? '#059669'
+                : '#dc2626'
+              : s.partnerAnswerIndex >= 0
+                ? '#059669'
+                : '#0f766e';
 
       const nextHostTex = createPilotTagTexture(s.hostName, hostBadge, '#fb923c', hostBg);
       const oldHostTex = hostTagMat.map;
@@ -786,17 +805,17 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       } else {
         const u = Math.max(0, Math.min(1, visualStepFloat / session.totalQuestions));
         trailCurve.getPointAt(u, centerPt);
-        desiredTarget.set(centerPt.x, centerPt.y + 0.95, centerPt.z);
+        desiredTarget.set(centerPt.x, centerPt.y + 1.18, centerPt.z);
         const horizLen = Math.hypot(centerPt.x, centerPt.z);
         if (horizLen > 0.25) {
           outwardVec.set(centerPt.x / horizLen, 0, centerPt.z / horizLen);
         } else {
           outwardVec.set(0.35, 0, 0.94);
         }
-        const camDist = 5.9;
+        const camDist = 6.35;
         desiredCamPos.set(
           centerPt.x + outwardVec.x * camDist,
-          centerPt.y + 2.35,
+          centerPt.y + 2.45,
           centerPt.z + outwardVec.z * camDist
         );
       }
@@ -919,14 +938,15 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       }
 
       alongHorizVec.set(tangentVec.x, 0, tangentVec.z);
-      if (alongHorizVec.lengthSq() > 1e-4) {
-        alongHorizVec.normalize();
+      if (horizRadius <= 0.65 || alongHorizVec.lengthSq() <= 1e-4) {
+        // Near the summit plateau, stand cleanly side-by-side perpendicular to camera view
+        alongHorizVec.set(-outwardVec.z, 0, outwardVec.x).normalize();
       } else {
-        alongHorizVec.set(1, 0, 0);
+        alongHorizVec.normalize();
       }
 
-      const sideSep = 0.56;
-      const outwardOffset = horizRadius > 0.25 ? 0.32 : 0;
+      const sideSep = 0.72;
+      const outwardOffset = horizRadius > 0.35 ? 0.34 : 0;
       hostPos
         .copy(centerPt)
         .addScaledVector(outwardVec, outwardOffset)
@@ -945,8 +965,18 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       hostRig.root.rotation.y = faceAngle - 0.14;
       partnerRig.root.rotation.y = faceAngle + 0.14;
 
-      hostTagSprite.position.set(hostPos.x, hostPos.y + 1.98, hostPos.z);
-      partnerTagSprite.position.set(partnerPos.x, partnerPos.y + 1.98, partnerPos.z);
+      const tagHeightOffset = 2.54;
+      const tagSpreadExtra = 0.18;
+      hostTagSprite.position.set(
+        hostPos.x - alongHorizVec.x * tagSpreadExtra,
+        hostPos.y + tagHeightOffset,
+        hostPos.z - alongHorizVec.z * tagSpreadExtra
+      );
+      partnerTagSprite.position.set(
+        partnerPos.x + alongHorizVec.x * tagSpreadExtra,
+        partnerPos.y + tagHeightOffset,
+        partnerPos.z + alongHorizVec.z * tagSpreadExtra
+      );
 
       const isSummited = currentSession.status === 'summited' && !isMoving;
       const isFailed = currentSession.stageStatus === 'failed' && !isMoving;
@@ -971,12 +1001,12 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       if (cameraFollowCooldown > 0) {
         cameraFollowCooldown -= dt;
       } else if (cameraPresetRef.current === 'follow') {
-        desiredTarget.set(centerPt.x, centerPt.y + 0.95, centerPt.z);
+        desiredTarget.set(centerPt.x, centerPt.y + 1.18, centerPt.z);
         controls.target.lerp(desiredTarget, Math.min(1, dt * 3.5));
         desiredCamPos.set(
-          centerPt.x + outwardVec.x * 5.9,
-          centerPt.y + 2.35,
-          centerPt.z + outwardVec.z * 5.9
+          centerPt.x + outwardVec.x * 6.35,
+          centerPt.y + 2.45,
+          centerPt.z + outwardVec.z * 6.35
         );
         camera.position.lerp(desiredCamPos, Math.min(1, dt * 2.0));
       } else if (cameraPresetRef.current === 'summit') {
