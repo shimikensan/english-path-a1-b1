@@ -1081,9 +1081,15 @@ service cloud.firestore {
         && data.lastHostAnswerIndex is int && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
         && data.lastPartnerAnswerIndex is int && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
         && data.hostClaimedGems is int && data.hostClaimedGems >= 0
-        && data.hostClaimedGems <= (data.rewardedStepsCount * data.perQuestionGems + (data.status == 'summited' ? data.summitBonusGems : 0))
+        && (
+          (data.status == 'summited' && data.hostClaimedGems <= data.rewardedStepsCount * data.perQuestionGems + data.summitBonusGems)
+          || (data.status != 'summited' && data.hostClaimedGems <= data.rewardedStepsCount * data.perQuestionGems)
+        )
         && data.partnerClaimedGems is int && data.partnerClaimedGems >= 0
-        && data.partnerClaimedGems <= (data.rewardedStepsCount * data.perQuestionGems + (data.status == 'summited' ? data.summitBonusGems : 0))
+        && (
+          (data.status == 'summited' && data.partnerClaimedGems <= data.rewardedStepsCount * data.perQuestionGems + data.summitBonusGems)
+          || (data.status != 'summited' && data.partnerClaimedGems <= data.rewardedStepsCount * data.perQuestionGems)
+        )
         && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500
         && data.lastClearedStep is int && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
         && data.lastClearedAtMs is int && data.lastClearedAtMs >= 0
@@ -1105,7 +1111,10 @@ service cloud.firestore {
         && inc.partnerAnswerIndex == -1
         && inc.lastClearedStep == ex.currentStepIndex + 1
         && inc.lastClearedAtMs > 0
-        && inc.rewardedStepsCount == (ex.currentStepIndex + 1 > ex.rewardedStepsCount ? ex.currentStepIndex + 1 : ex.rewardedStepsCount)
+        && (
+          (ex.currentStepIndex + 1 > ex.rewardedStepsCount && inc.rewardedStepsCount == ex.currentStepIndex + 1)
+          || (ex.currentStepIndex + 1 <= ex.rewardedStepsCount && inc.rewardedStepsCount == ex.rewardedStepsCount)
+        )
         && (
           (
             ex.currentStepIndex + 1 == ex.totalQuestions
@@ -2358,8 +2367,7 @@ service cloud.firestore {
         && incoming().lastClearedStep == 0
         && incoming().lastClearedAtMs == 0
         && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time
-        && (exists(/databases/$(database)/documents/users/$(request.auth.uid)) || isAdmin());
+        && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(sessionId)

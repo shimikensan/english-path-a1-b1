@@ -207,9 +207,11 @@ export function formatMountainClimbError(
     lower.includes('permission-denied') ||
     lower.includes('missing or insufficient permissions')
   ) {
+    const diag = [code, rawMessage.replace(/\s+/g, ' ').trim().slice(0, 90)]
+      .filter(Boolean)
+      .join(': ');
     return {
-      message:
-        'Không đủ quyền tạo phòng Leo Núi (hồ sơ chưa đồng bộ hoặc phiên xác thực cũ). Hãy tải lại trang (F5) rồi thử lại.',
+      message: `Không đủ quyền tạo phòng Leo Núi (${diag || 'permission-denied'}). Hãy đăng xuất rồi đăng nhập lại hoặc tải lại trang (F5).`,
       isQuota: false,
     };
   }
@@ -314,6 +316,23 @@ export async function createMountainClimbInvite(params: {
     await currentUser.reload().catch(() => undefined);
     if (!currentUser.emailVerified) {
       throw new Error('Tài khoản của bạn chưa xác minh email nên chưa thể tạo phòng Leo Núi.');
+    }
+  }
+  try {
+    let tokenRes = await currentUser.getIdTokenResult();
+    if (tokenRes.claims?.email_verified !== true) {
+      await currentUser.reload().catch(() => undefined);
+      await currentUser.getIdToken(true);
+      tokenRes = await currentUser.getIdTokenResult();
+      if (tokenRes.claims?.email_verified !== true) {
+        throw new Error(
+          'Phiên xác thực email chưa được cập nhật. Vui lòng đăng xuất rồi đăng nhập lại để Leo Núi.'
+        );
+      }
+    }
+  } catch (tokenErr) {
+    if (tokenErr instanceof Error && tokenErr.message.includes('Phiên xác thực email')) {
+      throw tokenErr;
     }
   }
 
