@@ -1014,7 +1014,7 @@ service cloud.firestore {
       return q is map
         && q.keys().hasAll(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
         && q.keys().hasOnly(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
-        && isValidId(q.id)
+        && q.id is string && q.id.size() >= 1 && q.id.size() <= 128
         && q.prompt is string && q.prompt.size() >= 1 && q.prompt.size() <= 320
         && q.options is list && q.options.size() == 4
         && q.options[0] is string && q.options[0].size() >= 1 && q.options[0].size() <= 180
@@ -1092,10 +1092,10 @@ service cloud.firestore {
         )
         && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500
         && data.lastClearedStep is int && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
-        && data.lastClearedAtMs is int && data.lastClearedAtMs >= 0
+        && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
         && data.questions is list && data.questions.size() == data.totalQuestions
         && isValidMountainQuestionsSample(data.questions)
-        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAtMs is number && data.createdAtMs >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }

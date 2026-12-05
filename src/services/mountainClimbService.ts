@@ -202,6 +202,13 @@ export function formatMountainClimbError(
     };
   }
 
+  if (rawMessage.startsWith('Không đủ quyền tạo phòng Leo Núi [')) {
+    return {
+      message: rawMessage,
+      isQuota: false,
+    };
+  }
+
   if (
     code === 'permission-denied' ||
     lower.includes('permission-denied') ||
@@ -393,6 +400,47 @@ export async function createMountainClimbInvite(params: {
     updatedAt: serverTimestamp(),
   };
 
+  const invalidReasons: string[] = [];
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(payload.sessionId)) invalidReasons.push('sessionId');
+  if (!payload.hostName || payload.hostName.length > 100) invalidReasons.push('hostName');
+  if (!payload.partnerName || payload.partnerName.length > 100) invalidReasons.push('partnerName');
+  const qFirst = payload.questions[0];
+  const qLast = payload.questions[payload.questions.length - 1];
+  (
+    [
+      ['q0', qFirst],
+      ['qLast', qLast],
+    ] as const
+  ).forEach(([tag, item]) => {
+    if (!item || !item.id || !item.prompt || !item.explanationVi || !item.levelId) {
+      invalidReasons.push(`${tag}:missing`);
+    } else if (item.options.length !== 4 || item.options.some((o) => !o || o.length > 180)) {
+      invalidReasons.push(`${tag}:options`);
+    } else if (!Number.isInteger(item.correctIndex) || item.correctIndex < 0 || item.correctIndex > 3) {
+      invalidReasons.push(`${tag}:correctIndex`);
+    }
+  });
+  const gearSlots = ['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'] as const;
+  (
+    [
+      ['hostEquipped', payload.hostEquipped],
+      ['partnerEquipped', payload.partnerEquipped],
+    ] as const
+  ).forEach(([label, eq]) => {
+    if (eq.gender !== 'male' && eq.gender !== 'female') {
+      invalidReasons.push(`${label}:gender`);
+    }
+    for (const slot of gearSlots) {
+      const val = eq[slot];
+      if (typeof val !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(val)) {
+        invalidReasons.push(`${label}:${slot}`);
+      }
+    }
+  });
+  if (invalidReasons.length > 0) {
+    throw new Error(`Dữ liệu phòng Leo Núi chưa hợp lệ (${invalidReasons.join(', ')}).`);
+  }
+
   try {
     await setDoc(ref, payload);
     return {
@@ -411,8 +459,27 @@ export async function createMountainClimbInvite(params: {
         isRecoverableTxError(err)
       ) {
         await refreshAuthTokenIfPossible();
+        let diagEmailVerified = String(currentUser.emailVerified);
+        let diagProvider = 'unknown';
+        let diagRevoked = 'unknown';
+        let diagUserDoc = 'unknown';
+        try {
+          const freshToken = await currentUser.getIdTokenResult();
+          diagEmailVerified = String(freshToken.claims?.email_verified);
+          const fbClaim = freshToken.claims?.firebase as { sign_in_provider?: string } | undefined;
+          diagProvider = fbClaim?.sign_in_provider || 'unknown';
+        } catch {
+          // ignore
+        }
+        try {
+          const revSnap = await getDocFromServer(doc(db, 'revoked_users', resolvedHostUid));
+          diagRevoked = String(revSnap.exists());
+        } catch (revErr) {
+          diagRevoked = `err:${(revErr as { code?: string })?.code || 'unknown'}`;
+        }
         try {
           const serverUserSnap = await getDocFromServer(doc(db, 'users', resolvedHostUid));
+          diagUserDoc = String(serverUserSnap.exists());
           if (!serverUserSnap.exists()) {
             await setDoc(doc(db, 'users', resolvedHostUid), {
               uid: resolvedHostUid,
@@ -427,8 +494,10 @@ export async function createMountainClimbInvite(params: {
               createdAt: serverTimestamp(),
               lastLogin: serverTimestamp(),
             });
+            diagUserDoc = 'created';
           }
-        } catch {
+        } catch (uErr) {
+          diagUserDoc = `err:${(uErr as { code?: string })?.code || 'unknown'}`;
           await ensureUserProfile(currentUser, hostName).catch(() => undefined);
         }
         try {
@@ -439,7 +508,13 @@ export async function createMountainClimbInvite(params: {
             updatedAt: new Date(nowMs),
           };
         } catch (retryErr) {
-          handleFirestoreError(retryErr, OperationType.CREATE, `${COLLECTION}/${sessionId}`);
+          const rCode = (retryErr as { code?: string } | null)?.code || 'unknown';
+          const rMsg = retryErr instanceof Error ? retryErr.message : String(retryErr ?? '');
+          const diagNote = `${rCode} | uid=${resolvedHostUid.slice(0, 8)} verified=${diagEmailVerified} prov=${diagProvider} rev=${diagRevoked} user=${diagUserDoc} | ${rMsg}`;
+          console.error('MountainClimb invite retry failed:', diagNote);
+          throw new Error(
+            `Không đủ quyền tạo phòng Leo Núi [${diagNote}].`
+          );
         }
       }
     }
