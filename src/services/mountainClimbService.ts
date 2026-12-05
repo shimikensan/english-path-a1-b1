@@ -414,7 +414,14 @@ export async function createMountainClimbInvite(params: {
   ).forEach(([tag, item]) => {
     if (!item || !item.id || !item.prompt || !item.explanationVi || !item.levelId) {
       invalidReasons.push(`${tag}:missing`);
-    } else if (item.options.length !== 4 || item.options.some((o) => !o || o.length > 180)) {
+    } else if (
+      item.id.length > 128 ||
+      item.prompt.length > 600 ||
+      item.explanationVi.length > 600 ||
+      item.levelId.length > 32
+    ) {
+      invalidReasons.push(`${tag}:length`);
+    } else if (item.options.length !== 4 || item.options.some((o) => !o || o.length > 240)) {
       invalidReasons.push(`${tag}:options`);
     } else if (!Number.isInteger(item.correctIndex) || item.correctIndex < 0 || item.correctIndex > 3) {
       invalidReasons.push(`${tag}:correctIndex`);
@@ -510,7 +517,7 @@ export async function createMountainClimbInvite(params: {
         } catch (retryErr) {
           const rCode = (retryErr as { code?: string } | null)?.code || 'unknown';
           const rMsg = retryErr instanceof Error ? retryErr.message : String(retryErr ?? '');
-          const diagNote = `${rCode} | uid=${resolvedHostUid.slice(0, 8)} verified=${diagEmailVerified} prov=${diagProvider} rev=${diagRevoked} user=${diagUserDoc} | ${rMsg}`;
+          const diagNote = `${rCode} | uid=${resolvedHostUid.slice(0, 8)} p=${cleanPartnerUid.slice(0, 8)} verified=${diagEmailVerified} prov=${diagProvider} rev=${diagRevoked} user=${diagUserDoc} t=${payload.totalQuestions} q=${payload.questions.length} | ${rMsg}`;
           console.error('MountainClimb invite retry failed:', diagNote);
           throw new Error(
             `Không đủ quyền tạo phòng Leo Núi [${diagNote}].`

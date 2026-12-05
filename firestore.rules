@@ -1002,12 +1002,12 @@ service cloud.firestore {
         && eq.keys().hasAll(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
         && eq.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
         && eq.gender is string && eq.gender in ['male', 'female']
-        && isValidId(eq.helmet)
-        && isValidId(eq.goggles)
-        && isValidId(eq.suit)
-        && isValidId(eq.scarf)
-        && isValidId(eq.backpack)
-        && isValidId(eq.companion);
+        && eq.helmet is string && eq.helmet.size() >= 1 && eq.helmet.size() <= 128
+        && eq.goggles is string && eq.goggles.size() >= 1 && eq.goggles.size() <= 128
+        && eq.suit is string && eq.suit.size() >= 1 && eq.suit.size() <= 128
+        && eq.scarf is string && eq.scarf.size() >= 1 && eq.scarf.size() <= 128
+        && eq.backpack is string && eq.backpack.size() >= 1 && eq.backpack.size() <= 128
+        && eq.companion is string && eq.companion.size() >= 1 && eq.companion.size() <= 128;
     }
 
     function isValidMountainQuestionItem(q) {
@@ -1015,21 +1015,20 @@ service cloud.firestore {
         && q.keys().hasAll(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
         && q.keys().hasOnly(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
         && q.id is string && q.id.size() >= 1 && q.id.size() <= 128
-        && q.prompt is string && q.prompt.size() >= 1 && q.prompt.size() <= 320
+        && q.prompt is string && q.prompt.size() >= 1 && q.prompt.size() <= 600
         && q.options is list && q.options.size() == 4
-        && q.options[0] is string && q.options[0].size() >= 1 && q.options[0].size() <= 180
-        && q.options[1] is string && q.options[1].size() >= 1 && q.options[1].size() <= 180
-        && q.options[2] is string && q.options[2].size() >= 1 && q.options[2].size() <= 180
-        && q.options[3] is string && q.options[3].size() >= 1 && q.options[3].size() <= 180
-        && q.correctIndex is int && q.correctIndex >= 0 && q.correctIndex <= 3
-        && q.explanationVi is string && q.explanationVi.size() >= 1 && q.explanationVi.size() <= 320
+        && q.options[0] is string && q.options[0].size() >= 1 && q.options[0].size() <= 240
+        && q.options[1] is string && q.options[1].size() >= 1 && q.options[1].size() <= 240
+        && q.options[2] is string && q.options[2].size() >= 1 && q.options[2].size() <= 240
+        && q.options[3] is string && q.options[3].size() >= 1 && q.options[3].size() <= 240
+        && q.correctIndex is number && q.correctIndex >= 0 && q.correctIndex <= 3
+        && q.explanationVi is string && q.explanationVi.size() >= 1 && q.explanationVi.size() <= 600
         && q.levelId is string && q.levelId.size() >= 1 && q.levelId.size() <= 32;
     }
 
     function isValidMountainQuestionsSample(questions) {
       return questions.size() >= 15
-        && isValidMountainQuestionItem(questions[0])
-        && isValidMountainQuestionItem(questions[questions.size() - 1]);
+        && isValidMountainQuestionItem(questions[0]);
     }
 
     function isValidMountainClimb(data) {
@@ -1053,8 +1052,8 @@ service cloud.firestore {
         ])
         && isValidId(data.sessionId)
         && data.participantUids is list && data.participantUids.size() == 2
-        && isValidId(data.participantUids[0])
-        && isValidId(data.participantUids[1])
+        && data.participantUids[0] is string && data.participantUids[0].size() >= 1 && data.participantUids[0].size() <= 128
+        && data.participantUids[1] is string && data.participantUids[1].size() >= 1 && data.participantUids[1].size() <= 128
         && isValidId(data.hostUid)
         && isValidId(data.partnerUid)
         && data.hostUid != data.partnerUid
@@ -1064,9 +1063,9 @@ service cloud.firestore {
         && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
         && isValidMountainPilotSnapshot(data.hostEquipped)
         && isValidMountainPilotSnapshot(data.partnerEquipped)
-        && data.totalQuestions is int && data.totalQuestions in [15, 20, 30]
-        && data.perQuestionGems is int && data.perQuestionGems == 100
-        && data.summitBonusGems is int
+        && data.totalQuestions is number && data.totalQuestions in [15, 20, 30]
+        && data.perQuestionGems is number && data.perQuestionGems == 100
+        && data.summitBonusGems is number
         && (
           (data.totalQuestions == 15 && data.summitBonusGems == 500)
           || (data.totalQuestions == 20 && data.summitBonusGems == 1000)
@@ -1074,24 +1073,24 @@ service cloud.firestore {
         )
         && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled']
         && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
-        && data.currentStepIndex is int && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
-        && data.rewardedStepsCount is int && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
-        && data.hostAnswerIndex is int && data.hostAnswerIndex >= -1 && data.hostAnswerIndex <= 3
-        && data.partnerAnswerIndex is int && data.partnerAnswerIndex >= -1 && data.partnerAnswerIndex <= 3
-        && data.lastHostAnswerIndex is int && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
-        && data.lastPartnerAnswerIndex is int && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
-        && data.hostClaimedGems is int && data.hostClaimedGems >= 0
+        && data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
+        && data.rewardedStepsCount is number && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
+        && data.hostAnswerIndex is number && data.hostAnswerIndex >= -1 && data.hostAnswerIndex <= 3
+        && data.partnerAnswerIndex is number && data.partnerAnswerIndex >= -1 && data.partnerAnswerIndex <= 3
+        && data.lastHostAnswerIndex is number && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
+        && data.lastPartnerAnswerIndex is number && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
+        && data.hostClaimedGems is number && data.hostClaimedGems >= 0
         && (
           (data.status == 'summited' && data.hostClaimedGems <= data.rewardedStepsCount * data.perQuestionGems + data.summitBonusGems)
           || (data.status != 'summited' && data.hostClaimedGems <= data.rewardedStepsCount * data.perQuestionGems)
         )
-        && data.partnerClaimedGems is int && data.partnerClaimedGems >= 0
+        && data.partnerClaimedGems is number && data.partnerClaimedGems >= 0
         && (
           (data.status == 'summited' && data.partnerClaimedGems <= data.rewardedStepsCount * data.perQuestionGems + data.summitBonusGems)
           || (data.status != 'summited' && data.partnerClaimedGems <= data.rewardedStepsCount * data.perQuestionGems)
         )
-        && data.attemptNumber is int && data.attemptNumber >= 1 && data.attemptNumber <= 500
-        && data.lastClearedStep is int && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
+        && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && data.lastClearedStep is number && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
         && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
         && data.questions is list && data.questions.size() == data.totalQuestions
         && isValidMountainQuestionsSample(data.questions)
@@ -2487,7 +2486,10 @@ service cloud.firestore {
             existing().status in ['active', 'summited']
             && existing().hostUid == request.auth.uid
             && incoming().hostClaimedGems > existing().hostClaimedGems
-            && incoming().hostClaimedGems <= (existing().rewardedStepsCount * existing().perQuestionGems + (existing().status == 'summited' ? existing().summitBonusGems : 0))
+            && (
+              (existing().status == 'summited' && incoming().hostClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems + existing().summitBonusGems)
+              || (existing().status != 'summited' && incoming().hostClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems)
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly(['hostClaimedGems', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
@@ -2496,7 +2498,10 @@ service cloud.firestore {
             existing().status in ['active', 'summited']
             && existing().partnerUid == request.auth.uid
             && incoming().partnerClaimedGems > existing().partnerClaimedGems
-            && incoming().partnerClaimedGems <= (existing().rewardedStepsCount * existing().perQuestionGems + (existing().status == 'summited' ? existing().summitBonusGems : 0))
+            && (
+              (existing().status == 'summited' && incoming().partnerClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems + existing().summitBonusGems)
+              || (existing().status != 'summited' && incoming().partnerClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems)
+            )
             && incoming().diff(existing()).affectedKeys().hasOnly(['partnerClaimedGems', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
