@@ -262,7 +262,7 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
   const targetStepFloat =
     session.status === 'summited'
       ? session.totalQuestions
-      : Math.max(0, Math.min(session.totalQuestions - 1, session.currentStepIndex));
+      : Math.max(0, Math.min(session.totalQuestions, session.currentStepIndex));
 
   const targetStepRef = useRef<number>(targetStepFloat);
   targetStepRef.current = targetStepFloat;
