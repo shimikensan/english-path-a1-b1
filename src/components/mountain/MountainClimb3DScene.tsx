@@ -133,17 +133,23 @@ interface MountainGeometryData {
 
 function computeMountainProfile(totalQuestions: number): MountainGeometryData {
   const peakHeight = totalQuestions === 15 ? 11.5 : totalQuestions === 20 ? 14.0 : 16.8;
-  const baseRadius = 13.0;
+  const baseRadius = 11.2;
+  const topRadius = 1.45;
   const turns = totalQuestions === 15 ? 2.0 : totalQuestions === 20 ? 2.45 : 3.0;
   const totalWaypoints = totalQuestions + 1; // 0 (base camp) .. totalQuestions (summit)
   const waypoints: THREE.Vector3[] = [];
 
   for (let i = 0; i < totalWaypoints; i++) {
     const t = i / totalQuestions;
-    // Spiral from outer base camp (r=9.6) up onto the summit pad (r=0.0)
+    // Spiral from outer base camp up onto the summit plateau, always outside the mountain slope
     const angle = -Math.PI * 0.35 + t * Math.PI * 2 * turns;
-    const radius = i === totalQuestions ? 0 : 9.4 * Math.pow(1 - t * 0.92, 0.88);
-    const y = i === totalQuestions ? peakHeight + 0.15 : 0.45 + Math.pow(t, 0.96) * (peakHeight - 0.55);
+    const y =
+      i === totalQuestions
+        ? peakHeight + 0.2
+        : 0.6 + Math.pow(t, 0.95) * (peakHeight - 0.85);
+    const hRatio = Math.max(0, Math.min(1, y / peakHeight));
+    const coneR = baseRadius * (1 - hRatio) + topRadius * hRatio;
+    const radius = i === totalQuestions ? 0 : coneR + (1.85 - 0.65 * t);
     waypoints.push(new THREE.Vector3(Math.cos(angle) * radius, y, Math.sin(angle) * radius));
   }
 
@@ -158,7 +164,7 @@ function buildMountainMeshGeometry(
 ): THREE.BufferGeometry {
   const radialSegs = 88;
   const heightSegs = 46;
-  const geom = new THREE.CylinderGeometry(0.75, baseRadius, peakHeight, radialSegs, heightSegs, false);
+  const geom = new THREE.CylinderGeometry(1.45, baseRadius, peakHeight, radialSegs, heightSegs, false);
   geom.translate(0, peakHeight / 2, 0);
 
   const pos = geom.attributes.position as THREE.BufferAttribute;
@@ -188,21 +194,22 @@ function buildMountainMeshGeometry(
       ridgeMask;
 
     if (r > 0.15 && hRatio > 0.02 && hRatio < 0.98) {
-      const radialScale = 1 + ridge * 0.14;
+      const radialScale = 1 + ridge * 0.11;
       vx *= radialScale;
       vz *= radialScale;
-      vy += ridge * 0.25;
+      vy += ridge * 0.22;
     }
 
-    // Pull mountain surface gently up right under trail waypoints so ledges sit firmly grounded
-    for (let w = 0; w < waypoints.length; w++) {
+    // Pull mountain surface gently up right under trail waypoints to form rocky ledges,
+    // while keeping ridges clear of the outer trail side so pilots are never occluded.
+    for (let w = 0; w < waypoints.length - 1; w++) {
       const wp = waypoints[w];
       const dx = vx - wp.x;
       const dz = vz - wp.z;
       const d2 = dx * dx + dz * dz;
-      if (d2 < 3.4) {
-        const weight = Math.exp(-d2 / 1.5);
-        const targetY = wp.y - 0.18;
+      if (d2 < 3.6 && Math.abs(vy - wp.y) < 1.8) {
+        const weight = Math.exp(-d2 / 1.6);
+        const targetY = wp.y - 0.22;
         if (vy < targetY) {
           vy = vy * (1 - weight * 0.72) + targetY * (weight * 0.72);
         }
@@ -258,6 +265,9 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
 
   const targetStepRef = useRef<number>(targetStepFloat);
   targetStepRef.current = targetStepFloat;
+
+  const hostEquipKey = JSON.stringify(toEquippedGear(session.hostEquipped));
+  const partnerEquipKey = JSON.stringify(toEquippedGear(session.partnerEquipped));
 
   const sceneHooksRef = useRef<{
     updateCheckpoints: (s: MountainClimbDoc) => void;
@@ -415,14 +425,14 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
     scene.add(mountainMesh);
 
     // Winding Trail Ribbon
-    const trailGeo = new THREE.TubeGeometry(trailCurve, session.totalQuestions * 10, 0.26, 8, false);
+    const trailGeo = new THREE.TubeGeometry(trailCurve, session.totalQuestions * 10, 0.34, 8, false);
     const trailMat = new THREE.MeshStandardMaterial({
       color: '#d9a76a',
       roughness: 0.88,
       metalness: 0.05,
     });
     const trailMesh = new THREE.Mesh(trailGeo, trailMat);
-    trailMesh.position.y = -0.14;
+    trailMesh.position.y = -0.32;
     trailMesh.receiveShadow = !isSoftwareGl;
     scene.add(trailMesh);
 
@@ -505,8 +515,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
     summitGroup.add(crystalMesh);
 
     // Checkpoint Rock Platforms + Stage Number Sprites
-    const padGeo = new THREE.CylinderGeometry(0.98, 1.18, 0.32, 16);
-    const ringGlowGeo = new THREE.TorusGeometry(0.95, 0.06, 8, 28);
+    const padGeo = new THREE.CylinderGeometry(1.32, 1.52, 0.34, 18);
+    const ringGlowGeo = new THREE.TorusGeometry(1.26, 0.065, 8, 28);
     ringGlowGeo.rotateX(Math.PI / 2);
 
     interface CheckpointVisual {
@@ -528,7 +538,7 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         metalness: 0.1,
       });
       const padMesh = new THREE.Mesh(padGeo, padMat);
-      padMesh.position.set(wp.x, wp.y - 0.16, wp.z);
+      padMesh.position.set(wp.x, wp.y - 0.17, wp.z);
       if (isSummit) {
         padMesh.scale.set(1.25, 1.15, 1.25);
       }
@@ -542,7 +552,7 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         roughness: 0.35,
       });
       const ring = new THREE.Mesh(ringGlowGeo, ringMat);
-      ring.position.set(wp.x, wp.y + 0.02, wp.z);
+      ring.position.set(wp.x, wp.y + 0.015, wp.z);
       if (isSummit) ring.scale.setScalar(1.25);
       scene.add(ring);
 
@@ -559,8 +569,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         depthWrite: false,
       });
       const badgeSprite = new THREE.Sprite(badgeSpriteMat);
-      badgeSprite.position.set(wp.x, wp.y + (isSummit ? 3.55 : 0.78), wp.z);
-      badgeSprite.scale.set(isSummit ? 1.55 : 0.95, isSummit ? 0.78 : 0.48, 1);
+      badgeSprite.position.set(wp.x, wp.y + (isSummit ? 3.55 : 0.42), wp.z);
+      badgeSprite.scale.set(isSummit ? 1.55 : 0.88, isSummit ? 0.78 : 0.44, 1);
       scene.add(badgeSprite);
 
       checkpoints.push({
@@ -610,7 +620,7 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       isSoftwareGl
     );
 
-    const PILOT_SCALE = 0.48;
+    const PILOT_SCALE = 0.82;
     hostRig.root.scale.setScalar(PILOT_SCALE);
     partnerRig.root.scale.setScalar(PILOT_SCALE);
     scene.add(hostRig.root);
@@ -641,8 +651,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
     });
     const hostTagSprite = new THREE.Sprite(hostTagMat);
     const partnerTagSprite = new THREE.Sprite(partnerTagMat);
-    hostTagSprite.scale.set(2.15, 0.62, 1);
-    partnerTagSprite.scale.set(2.15, 0.62, 1);
+    hostTagSprite.scale.set(2.25, 0.65, 1);
+    partnerTagSprite.scale.set(2.25, 0.65, 1);
     scene.add(hostTagSprite, partnerTagSprite);
 
     let lastNameplateSig = '';
@@ -759,8 +769,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
     let visualStepFloat = targetStepRef.current;
     const centerPt = new THREE.Vector3();
     const tangentVec = new THREE.Vector3();
-    const rightVec = new THREE.Vector3();
-    const upVec = new THREE.Vector3(0, 1, 0);
+    const alongHorizVec = new THREE.Vector3();
+    const outwardVec = new THREE.Vector3();
     const hostPos = new THREE.Vector3();
     const partnerPos = new THREE.Vector3();
     const desiredCamPos = new THREE.Vector3();
@@ -769,20 +779,25 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
     const snapCamera = (preset: MountainCameraPreset, immediate = false) => {
       if (preset === 'mountain') {
         desiredTarget.set(0, peakHeight * 0.46, 0);
-        desiredCamPos.set(baseRadius * 1.45, peakHeight * 0.85, baseRadius * 1.45);
+        desiredCamPos.set(baseRadius * 1.55, peakHeight * 0.85, baseRadius * 1.55);
       } else if (preset === 'summit') {
-        desiredTarget.set(summitPos.x, summitPos.y + 0.9, summitPos.z);
-        desiredCamPos.set(summitPos.x + 6.2, summitPos.y + 3.4, summitPos.z + 6.8);
+        desiredTarget.set(summitPos.x, summitPos.y + 1.0, summitPos.z);
+        desiredCamPos.set(summitPos.x + 5.8, summitPos.y + 3.2, summitPos.z + 6.4);
       } else {
         const u = Math.max(0, Math.min(1, visualStepFloat / session.totalQuestions));
         trailCurve.getPointAt(u, centerPt);
-        desiredTarget.set(centerPt.x, centerPt.y + 0.75, centerPt.z);
-        const outAngle = Math.atan2(centerPt.z, centerPt.x);
-        const camDist = 6.2;
+        desiredTarget.set(centerPt.x, centerPt.y + 0.95, centerPt.z);
+        const horizLen = Math.hypot(centerPt.x, centerPt.z);
+        if (horizLen > 0.25) {
+          outwardVec.set(centerPt.x / horizLen, 0, centerPt.z / horizLen);
+        } else {
+          outwardVec.set(0.35, 0, 0.94);
+        }
+        const camDist = 5.9;
         desiredCamPos.set(
-          centerPt.x + Math.cos(outAngle) * camDist,
-          centerPt.y + 3.0,
-          centerPt.z + Math.sin(outAngle) * camDist
+          centerPt.x + outwardVec.x * camDist,
+          centerPt.y + 2.35,
+          centerPt.z + outwardVec.z * camDist
         );
       }
       if (immediate) {
@@ -895,23 +910,43 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       const u = Math.max(0, Math.min(1, visualStepFloat / currentSession.totalQuestions));
       trailCurve.getPointAt(u, centerPt);
       trailCurve.getTangentAt(u, tangentVec);
-      rightVec.crossVectors(tangentVec, upVec).normalize();
 
-      const separation = 0.52;
-      hostPos.copy(centerPt).addScaledVector(rightVec, -separation);
-      partnerPos.copy(centerPt).addScaledVector(rightVec, separation);
+      const horizRadius = Math.hypot(centerPt.x, centerPt.z);
+      if (horizRadius > 0.25) {
+        outwardVec.set(centerPt.x / horizRadius, 0, centerPt.z / horizRadius);
+      } else {
+        outwardVec.set(0.35, 0, 0.94);
+      }
+
+      alongHorizVec.set(tangentVec.x, 0, tangentVec.z);
+      if (alongHorizVec.lengthSq() > 1e-4) {
+        alongHorizVec.normalize();
+      } else {
+        alongHorizVec.set(1, 0, 0);
+      }
+
+      const sideSep = 0.56;
+      const outwardOffset = horizRadius > 0.25 ? 0.32 : 0;
+      hostPos
+        .copy(centerPt)
+        .addScaledVector(outwardVec, outwardOffset)
+        .addScaledVector(alongHorizVec, -sideSep);
+      partnerPos
+        .copy(centerPt)
+        .addScaledVector(outwardVec, outwardOffset)
+        .addScaledVector(alongHorizVec, sideSep);
 
       hostRig.root.position.copy(hostPos);
       partnerRig.root.position.copy(partnerPos);
 
       const faceAngle = isMoving
-        ? Math.atan2(tangentVec.x, tangentVec.z)
-        : Math.atan2(centerPt.x, centerPt.z);
-      hostRig.root.rotation.y = faceAngle - 0.18;
-      partnerRig.root.rotation.y = faceAngle + 0.18;
+        ? Math.atan2(alongHorizVec.x, alongHorizVec.z)
+        : Math.atan2(outwardVec.x, outwardVec.z);
+      hostRig.root.rotation.y = faceAngle - 0.14;
+      partnerRig.root.rotation.y = faceAngle + 0.14;
 
-      hostTagSprite.position.set(hostPos.x, hostPos.y + 1.56, hostPos.z);
-      partnerTagSprite.position.set(partnerPos.x, partnerPos.y + 1.56, partnerPos.z);
+      hostTagSprite.position.set(hostPos.x, hostPos.y + 1.98, hostPos.z);
+      partnerTagSprite.position.set(partnerPos.x, partnerPos.y + 1.98, partnerPos.z);
 
       const isSummited = currentSession.status === 'summited' && !isMoving;
       const isFailed = currentSession.stageStatus === 'failed' && !isMoving;
@@ -936,17 +971,16 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       if (cameraFollowCooldown > 0) {
         cameraFollowCooldown -= dt;
       } else if (cameraPresetRef.current === 'follow') {
-        desiredTarget.set(centerPt.x, centerPt.y + 0.78, centerPt.z);
+        desiredTarget.set(centerPt.x, centerPt.y + 0.95, centerPt.z);
         controls.target.lerp(desiredTarget, Math.min(1, dt * 3.5));
-        const outAngle = Math.atan2(centerPt.z, centerPt.x);
         desiredCamPos.set(
-          centerPt.x + Math.cos(outAngle) * 6.4,
-          centerPt.y + 3.0,
-          centerPt.z + Math.sin(outAngle) * 6.4
+          centerPt.x + outwardVec.x * 5.9,
+          centerPt.y + 2.35,
+          centerPt.z + outwardVec.z * 5.9
         );
         camera.position.lerp(desiredCamPos, Math.min(1, dt * 2.0));
       } else if (cameraPresetRef.current === 'summit') {
-        desiredTarget.set(summitPos.x, summitPos.y + 0.9, summitPos.z);
+        desiredTarget.set(summitPos.x, summitPos.y + 1.0, summitPos.z);
         controls.target.lerp(desiredTarget, Math.min(1, dt * 3.0));
       }
 
@@ -1021,8 +1055,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
   }, [
     session.sessionId,
     session.totalQuestions,
-    session.hostEquipped,
-    session.partnerEquipped,
+    hostEquipKey,
+    partnerEquipKey,
     session.hostName,
     session.partnerName,
   ]);
