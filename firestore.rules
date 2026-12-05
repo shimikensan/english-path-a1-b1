@@ -2485,6 +2485,13 @@ service cloud.firestore {
             && incoming().status == 'cancelled'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
           )
+          // Action 3b: Either participant gives up / cancels an active 2-player climb
+          || (
+            existing().status == 'active'
+            && request.auth.uid in existing().participantUids
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
           // Action 4: Host submits answer for current stage
           || (
             existing().status == 'active'
@@ -2560,7 +2567,7 @@ service cloud.firestore {
           )
           // Action 7: Host atomically claims earned Mountain Climb gems into own pilot_hangar
           || (
-            existing().status in ['active', 'summited']
+            existing().status in ['active', 'summited', 'cancelled']
             && existing().hostUid == request.auth.uid
             && incoming().hostClaimedGems > existing().hostClaimedGems
             && (
@@ -2572,7 +2579,7 @@ service cloud.firestore {
           )
           // Action 8: Partner atomically claims earned Mountain Climb gems into own pilot_hangar
           || (
-            existing().status in ['active', 'summited']
+            existing().status in ['active', 'summited', 'cancelled']
             && existing().partnerUid == request.auth.uid
             && incoming().partnerClaimedGems > existing().partnerClaimedGems
             && (

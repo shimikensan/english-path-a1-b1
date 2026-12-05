@@ -638,6 +638,64 @@ export async function cancelMountainClimbInvite(params: {
   }
 }
 
+export async function cancelActiveMountainClimbTx(params: {
+  sessionId: string;
+  uid: string;
+}): Promise<MountainClimbDoc> {
+  const { sessionId, uid } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+  const runGiveUp = (): Promise<MountainClimbDoc> =>
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Không tìm thấy chuyến Leo Núi này.');
+      }
+      const existing = snap.data() as MountainClimbDoc;
+      if (!existing.participantUids.includes(uid)) {
+        throw new Error('Bạn không phải thành viên của chuyến Leo Núi này.');
+      }
+      if (existing.status === 'cancelled') {
+        return existing;
+      }
+      if (existing.status !== 'active') {
+        throw new Error('Chuyến Leo Núi này không còn ở trạng thái đang leo.');
+      }
+      tx.update(ref, {
+        status: 'cancelled',
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ...existing,
+        status: 'cancelled',
+      };
+    });
+
+  try {
+    return await runGiveUp();
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code || '';
+    if (code === 'permission-denied' || code === 'unauthenticated' || isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        return await runGiveUp();
+      } catch (retryErr) {
+        if (
+          retryErr instanceof Error &&
+          !retryErr.message.trim().startsWith('{') &&
+          !(retryErr as { code?: string })?.code
+        ) {
+          throw retryErr;
+        }
+        handleFirestoreError(retryErr, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+      }
+    }
+    if (err instanceof Error && !err.message.trim().startsWith('{')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+  }
+}
+
 export interface SubmitMountainAnswerResult {
   session: MountainClimbDoc;
   resolved: boolean;
@@ -908,7 +966,11 @@ export async function claimMountainClimbGemsTx(params: {
       const sessionSnap = await tx.get(sessionRef);
       if (!sessionSnap.exists()) return null;
       const existing = sessionSnap.data() as MountainClimbDoc;
-      if (existing.status !== 'active' && existing.status !== 'summited') {
+      if (
+        existing.status !== 'active' &&
+        existing.status !== 'summited' &&
+        existing.status !== 'cancelled'
+      ) {
         return null;
       }
 

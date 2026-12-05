@@ -19,6 +19,7 @@ import { MountainClimb3DScene } from '../components/mountain/MountainClimb3DScen
 import { useApp } from '../context/AppContext';
 import { getMountainPeakConfig, MOUNTAIN_PEAKS } from '../data/mountainClimb';
 import {
+  cancelActiveMountainClimbTx,
   cancelMountainClimbInvite,
   consumePendingMountainSessionTarget,
   formatMountainClimbError,
@@ -103,6 +104,8 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   const [submittingOption, setSubmittingOption] = useState<number | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [respondingId, setRespondingId] = useState<string | null>(null);
+  const [confirmGiveUpOpen, setConfirmGiveUpOpen] = useState(false);
+  const [givingUp, setGivingUp] = useState(false);
 
   const prevStageSigRef = useRef<string>('');
   const hasAutoSelectedRef = useRef<boolean>(
@@ -112,6 +115,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   const returnToLobby = () => {
     hasAutoSelectedRef.current = true;
     setSuppressMountainAutoOpen(true);
+    setConfirmGiveUpOpen(false);
     setSelectedSessionId(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -119,6 +123,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   const selectSession = (sessionId: string) => {
     hasAutoSelectedRef.current = true;
     setSuppressMountainAutoOpen(false);
+    setConfirmGiveUpOpen(false);
     setSelectedSessionId(sessionId);
   };
 
@@ -156,6 +161,12 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
     if (!selectedSessionId) return null;
     return myMountainClimbs.find((m) => m.sessionId === selectedSessionId) || null;
   }, [myMountainClimbs, selectedSessionId]);
+
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'active') {
+      setConfirmGiveUpOpen(false);
+    }
+  }, [activeSession]);
 
   // Play co-op resolution sound effects whenever state transitions smoothly
   useEffect(() => {
@@ -301,6 +312,35 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
     }
   };
 
+  const handleConfirmGiveUp = async () => {
+    if (!activeSession || !uid || givingUp) return;
+    if (activeSession.status !== 'active') {
+      setConfirmGiveUpOpen(false);
+      returnToLobby();
+      return;
+    }
+    const companionName =
+      activeSession.hostUid === uid ? activeSession.partnerName : activeSession.hostName;
+    setGivingUp(true);
+    try {
+      await cancelActiveMountainClimbTx({
+        sessionId: activeSession.sessionId,
+        uid,
+      });
+      setConfirmGiveUpOpen(false);
+      addToast('info', `Đã bỏ cuộc và hủy chuyến Leo Núi cùng ${companionName}.`);
+      returnToLobby();
+    } catch (err) {
+      const { message } = formatMountainClimbError(
+        err,
+        'Không thể bỏ cuộc và hủy chuyến Leo Núi lúc này.'
+      );
+      addToast('error', message);
+    } finally {
+      setGivingUp(false);
+    }
+  };
+
   // --- ACTIVE / PENDING / SUMMITED SESSION WORKSPACE ---
   if (activeSession) {
     const peak = getMountainPeakConfig(activeSession.totalQuestions);
@@ -369,6 +409,17 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                   : `${activeSession.currentStepIndex + 1}/${activeSession.totalQuestions}`}
               </span>
             </div>
+            {activeSession.status === 'active' && (
+              <button
+                type="button"
+                disabled={givingUp}
+                onClick={() => setConfirmGiveUpOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-700 transition hover:bg-rose-100 disabled:opacity-60 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300 dark:hover:bg-rose-500/25"
+              >
+                <XCircle className="h-4 w-4" />
+                Bỏ cuộc
+              </button>
+            )}
           </div>
         </div>
 
@@ -451,6 +502,33 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
               >
                 <Users className="h-4 w-4" />
                 Rủ bạn đồng hành chinh phục núi mới
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Cancelled / Forfeited Card (visible if partner or self cancelled) */}
+        {(activeSession.status === 'cancelled' || activeSession.status === 'declined') && (
+          <div className="rounded-3xl border border-rose-300/60 bg-rose-50 p-6 text-center shadow-sm dark:border-rose-500/30 dark:bg-rose-500/10">
+            <XCircle className="mx-auto h-11 w-11 text-rose-500" />
+            <h3 className="mt-2 text-xl font-black text-slate-900 dark:text-white">
+              {activeSession.status === 'declined'
+                ? `${companionName} đã từ chối lời mời Leo Núi`
+                : 'Chuyến Leo Núi 2 người đã bị hủy'}
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600 dark:text-slate-300">
+              {activeSession.status === 'declined'
+                ? 'Bạn có thể quay lại Sảnh Leo Núi để mời một phi công khác.'
+                : 'Chuyến leo núi cùng đồng đội đã kết thúc do bỏ cuộc. Toàn bộ Ngọc đã nhận ở các chặng trước vẫn được giữ nguyên.'}
+            </p>
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                onClick={returnToLobby}
+                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại Sảnh Leo Núi
               </button>
             </div>
           </div>
@@ -637,6 +715,49 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* In-app Confirmation Modal for Giving Up 2-Player Climb */}
+        {confirmGiveUpOpen && activeSession.status === 'active' && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+            <div className="w-full max-w-md rounded-3xl border border-rose-400/40 bg-white p-6 shadow-2xl dark:bg-slate-900">
+              <div className="flex items-start gap-3">
+                <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-rose-500/15 text-rose-500">
+                  <AlertTriangle className="h-6 w-6" />
+                </div>
+                <div>
+                  <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                    Xác nhận bỏ cuộc Leo Núi?
+                  </h3>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    Bỏ cuộc sẽ hủy chuyến Leo Núi 2 người hiện tại của cả bạn và{' '}
+                    <strong className="text-slate-900 dark:text-white">{companionName}</strong>.
+                    Toàn bộ Ngọc đã nhận từ các chặng vượt qua trước đó vẫn được giữ nguyên.
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  disabled={givingUp}
+                  onClick={() => setConfirmGiveUpOpen(false)}
+                  className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  Tiếp tục leo
+                </button>
+                <button
+                  type="button"
+                  disabled={givingUp}
+                  onClick={handleConfirmGiveUp}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-4 py-2 text-xs font-extrabold text-white shadow hover:bg-rose-500 disabled:opacity-60"
+                >
+                  <XCircle className="h-4 w-4" />
+                  {givingUp ? 'Đang hủy chuyến leo...' : 'Xác nhận bỏ cuộc'}
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

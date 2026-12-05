@@ -1858,7 +1858,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
     const uid = firebaseUser.uid;
     const claimable = myMountainClimbs.filter((session) => {
-      if (session.status !== 'active' && session.status !== 'summited') return false;
+      if (
+        session.status !== 'active' &&
+        session.status !== 'summited' &&
+        session.status !== 'cancelled'
+      ) {
+        return false;
+      }
       const entitled = getEntitledGemsForMountainClimb(session);
       const claimed =
         session.hostUid === uid ? session.hostClaimedGems : session.partnerClaimedGems;
