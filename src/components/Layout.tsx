@@ -55,6 +55,9 @@ import {
   subscribeDirectMessageUnreadCount,
 } from '../services/directMessageService';
 import {
+  openMountainClimbLobby,
+} from '../services/mountainClimbService';
+import {
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
@@ -174,6 +177,9 @@ export function Layout({
   }, []);
 
   const handleSelectRoute = (route: AppRoute) => {
+    if (route === 'mountain-climb' && currentRoute === 'mountain-climb') {
+      openMountainClimbLobby();
+    }
     onNavigate(route);
     setMobileMenuOpen(false);
   };

@@ -17,6 +17,7 @@ import {
   createMountainClimbInvite,
   formatMountainClimbError,
   openActiveMountainSession,
+  openMountainClimbLobby,
   respondMountainClimbInvite,
   subscribeMountainComposerOpen,
   subscribeMountainHubOpen,
@@ -529,6 +530,7 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
                 type="button"
                 onClick={() => {
                   setHubOpen(false);
+                  openMountainClimbLobby();
                   onOpenMountainRoute();
                 }}
                 className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-500 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-400"

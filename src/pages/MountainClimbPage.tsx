@@ -20,11 +20,14 @@ import { useApp } from '../context/AppContext';
 import { getMountainPeakConfig, MOUNTAIN_PEAKS } from '../data/mountainClimb';
 import {
   cancelMountainClimbInvite,
+  consumePendingMountainSessionTarget,
   formatMountainClimbError,
   getEntitledGemsForMountainClimb,
   openMountainInviteComposer,
   respondMountainClimbInvite,
   retryMountainClimbTx,
+  setSuppressMountainAutoOpen,
+  shouldSuppressMountainAutoOpen,
   submitMountainAnswerTx,
   subscribeActiveMountainOpen,
 } from '../services/mountainClimbService';
@@ -90,20 +93,45 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   } = useApp();
 
   const uid = firebaseUser?.uid || profile?.uid || '';
-  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
+  const initialPendingTargetRef = useRef<string | null | undefined>(
+    consumePendingMountainSessionTarget()
+  );
+  const [selectedSessionId, setSelectedSessionId] = useState<string | null>(() =>
+    typeof initialPendingTargetRef.current === 'string' ? initialPendingTargetRef.current : null
+  );
   const [partnerSearch, setPartnerSearch] = useState('');
   const [submittingOption, setSubmittingOption] = useState<number | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [respondingId, setRespondingId] = useState<string | null>(null);
 
   const prevStageSigRef = useRef<string>('');
-  const hasAutoSelectedRef = useRef<boolean>(false);
+  const hasAutoSelectedRef = useRef<boolean>(
+    initialPendingTargetRef.current !== undefined || shouldSuppressMountainAutoOpen()
+  );
 
-  // Open specific session when triggered from invite / hub modal
+  const returnToLobby = () => {
+    hasAutoSelectedRef.current = true;
+    setSuppressMountainAutoOpen(true);
+    setSelectedSessionId(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const selectSession = (sessionId: string) => {
+    hasAutoSelectedRef.current = true;
+    setSuppressMountainAutoOpen(false);
+    setSelectedSessionId(sessionId);
+  };
+
+  // Open specific session (or explicitly return to lobby) when triggered from invite / hub / sidebar
   useEffect(() => {
     const unsub = subscribeActiveMountainOpen((sessionId) => {
+      consumePendingMountainSessionTarget();
       hasAutoSelectedRef.current = true;
+      setSuppressMountainAutoOpen(sessionId === null);
       setSelectedSessionId(sessionId);
+      if (sessionId === null) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     });
     return () => unsub();
   }, []);
@@ -116,7 +144,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
       setSelectedSessionId(null);
       return;
     }
-    if (hasAutoSelectedRef.current) return;
+    if (hasAutoSelectedRef.current || shouldSuppressMountainAutoOpen()) return;
     const autoActive = myMountainClimbs.find((m) => m.status === 'active');
     if (autoActive) {
       hasAutoSelectedRef.current = true;
@@ -189,7 +217,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
         decision,
       });
       if (decision === 'active') {
-        setSelectedSessionId(session.sessionId);
+        selectSession(session.sessionId);
         addToast('success', `Bắt đầu Leo Núi cùng ${session.hostName}!`);
       } else {
         addToast('info', `Đã từ chối lời mời của ${session.hostName}.`);
@@ -305,10 +333,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => {
-                hasAutoSelectedRef.current = true;
-                setSelectedSessionId(null);
-              }}
+              onClick={returnToLobby}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <ArrowLeft className="h-4 w-4" />
@@ -421,7 +446,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
             <div className="mt-5 flex flex-wrap justify-center gap-3">
               <button
                 type="button"
-                onClick={() => setSelectedSessionId(null)}
+                onClick={returnToLobby}
                 className="inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-400"
               >
                 <Users className="h-4 w-4" />
@@ -752,7 +777,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => setSelectedSessionId(inv.sessionId)}
+                        onClick={() => selectSession(inv.sessionId)}
                         className="rounded-xl bg-sky-500 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-400"
                       >
                         Xem phòng chờ
@@ -803,7 +828,7 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                       </div>
                       <button
                         type="button"
-                        onClick={() => setSelectedSessionId(climb.sessionId)}
+                        onClick={() => selectSession(climb.sessionId)}
                         className={`rounded-xl px-3.5 py-1.5 text-xs font-bold text-white ${
                           summited
                             ? 'bg-amber-500 hover:bg-amber-400'

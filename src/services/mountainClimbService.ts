@@ -45,7 +45,9 @@ const COLLECTION = 'mountain_climbs';
 
 const mountainComposerListeners = new Set<(target: MountainInviteTarget) => void>();
 const mountainHubListeners = new Set<() => void>();
-const activeMountainListeners = new Set<(sessionId: string) => void>();
+const activeMountainListeners = new Set<(sessionId: string | null) => void>();
+let pendingMountainSessionTarget: string | null | undefined = undefined;
+let suppressAutoSelectActiveMountain = false;
 
 export function openMountainInviteComposer(target: MountainInviteTarget): void {
   mountainComposerListeners.forEach((cb) => cb(target));
@@ -71,12 +73,32 @@ export function subscribeMountainHubOpen(callback: () => void): () => void {
   };
 }
 
-export function openActiveMountainSession(sessionId: string): void {
+export function openActiveMountainSession(sessionId: string | null): void {
+  suppressAutoSelectActiveMountain = sessionId === null;
+  pendingMountainSessionTarget = sessionId;
   activeMountainListeners.forEach((cb) => cb(sessionId));
 }
 
+export function openMountainClimbLobby(): void {
+  openActiveMountainSession(null);
+}
+
+export function consumePendingMountainSessionTarget(): string | null | undefined {
+  const target = pendingMountainSessionTarget;
+  pendingMountainSessionTarget = undefined;
+  return target;
+}
+
+export function shouldSuppressMountainAutoOpen(): boolean {
+  return suppressAutoSelectActiveMountain;
+}
+
+export function setSuppressMountainAutoOpen(suppress: boolean): void {
+  suppressAutoSelectActiveMountain = suppress;
+}
+
 export function subscribeActiveMountainOpen(
-  callback: (sessionId: string) => void
+  callback: (sessionId: string | null) => void
 ): () => void {
   activeMountainListeners.add(callback);
   return () => {
