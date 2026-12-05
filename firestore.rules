@@ -1099,6 +1099,58 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMountainClimbCreate(data) {
+      return data.keys().hasAll([
+          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
+          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
+          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
+          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
+          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
+          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
+          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
+          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
+          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128
+        && data.participantUids is list && data.participantUids.size() == 2
+        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
+        && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
+        && data.hostUid != data.partnerUid
+        && data.hostUid in data.participantUids
+        && data.partnerUid in data.participantUids
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
+        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
+        && data.hostEquipped is map && data.hostEquipped.size() == 7
+        && data.partnerEquipped is map && data.partnerEquipped.size() == 7
+        && data.totalQuestions is number && data.totalQuestions in [15, 20, 30]
+        && data.perQuestionGems == 100
+        && data.summitBonusGems in [500, 1000, 1500]
+        && data.status == 'pending'
+        && data.stageStatus == 'answering'
+        && data.currentStepIndex == 0
+        && data.rewardedStepsCount == 0
+        && data.hostAnswerIndex == -1
+        && data.partnerAnswerIndex == -1
+        && data.lastHostAnswerIndex == -1
+        && data.lastPartnerAnswerIndex == -1
+        && data.hostClaimedGems == 0
+        && data.partnerClaimedGems == 0
+        && data.attemptNumber == 1
+        && data.lastClearedStep == 0
+        && data.lastClearedAtMs == 0
+        && data.questions is list && data.questions.size() == data.totalQuestions
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isMountainCoopPassOutcome(inc, ex, hostPick, partnerPick) {
       return isValidMountainQuestionItem(ex.questions[ex.currentStepIndex])
         && hostPick == ex.questions[ex.currentStepIndex].correctIndex
@@ -2349,22 +2401,9 @@ service cloud.firestore {
       allow create: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(sessionId)
-        && isValidMountainClimb(incoming())
+        && isValidMountainClimbCreate(incoming())
         && incoming().sessionId == sessionId
         && incoming().hostUid == request.auth.uid
-        && incoming().status == 'pending'
-        && incoming().stageStatus == 'answering'
-        && incoming().currentStepIndex == 0
-        && incoming().rewardedStepsCount == 0
-        && incoming().hostAnswerIndex == -1
-        && incoming().partnerAnswerIndex == -1
-        && incoming().lastHostAnswerIndex == -1
-        && incoming().lastPartnerAnswerIndex == -1
-        && incoming().hostClaimedGems == 0
-        && incoming().partnerClaimedGems == 0
-        && incoming().attemptNumber == 1
-        && incoming().lastClearedStep == 0
-        && incoming().lastClearedAtMs == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isVerifiedUser()
