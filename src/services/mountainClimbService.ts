@@ -218,7 +218,7 @@ export function formatMountainClimbError(
       .filter(Boolean)
       .join(': ');
     return {
-      message: `Không đủ quyền tạo phòng Leo Núi (${diag || 'permission-denied'}). Hãy đăng xuất rồi đăng nhập lại hoặc tải lại trang (F5).`,
+      message: `${fallback} (${diag || 'permission-denied'}). Hãy tải lại trang (F5) hoặc đăng nhập lại rồi thử lại.`,
       isQuota: false,
     };
   }
@@ -536,8 +536,8 @@ export async function respondMountainClimbInvite(params: {
 }): Promise<MountainClimbDoc> {
   const { sessionId, partnerUid, decision } = params;
   const ref = doc(db, COLLECTION, sessionId);
-  try {
-    return await runTransaction(db, async (tx) => {
+  const runRespond = (): Promise<MountainClimbDoc> =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) {
         throw new Error('Không tìm thấy lời mời Leo Núi này.');
@@ -558,8 +558,23 @@ export async function respondMountainClimbInvite(params: {
         status: decision,
       };
     });
+
+  try {
+    return await runRespond();
   } catch (err) {
     if (err instanceof Error && !err.message.trim().startsWith('{')) {
+      const code = (err as { code?: string } | null)?.code || '';
+      if (code === 'permission-denied' || code === 'unauthenticated' || isRecoverableTxError(err)) {
+        await refreshAuthTokenIfPossible();
+        try {
+          return await runRespond();
+        } catch (retryErr) {
+          if (retryErr instanceof Error && !retryErr.message.trim().startsWith('{') && !(retryErr as { code?: string })?.code) {
+            throw retryErr;
+          }
+          handleFirestoreError(retryErr, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+        }
+      }
       throw err;
     }
     handleFirestoreError(err, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
@@ -572,8 +587,8 @@ export async function cancelMountainClimbInvite(params: {
 }): Promise<void> {
   const { sessionId, hostUid } = params;
   const ref = doc(db, COLLECTION, sessionId);
-  try {
-    await runTransaction(db, async (tx) => {
+  const runCancel = () =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) return;
       const existing = snap.data() as MountainClimbDoc;
@@ -583,7 +598,20 @@ export async function cancelMountainClimbInvite(params: {
         updatedAt: serverTimestamp(),
       });
     });
+
+  try {
+    await runCancel();
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code || '';
+    if (code === 'permission-denied' || code === 'unauthenticated' || isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        await runCancel();
+        return;
+      } catch (retryErr) {
+        handleFirestoreError(retryErr, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+      }
+    }
     handleFirestoreError(err, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
   }
 }
@@ -608,8 +636,8 @@ export async function submitMountainAnswerTx(params: {
   }
 
   const ref = doc(db, COLLECTION, sessionId);
-  try {
-    return await runTransaction(db, async (tx) => {
+  const runSubmit = (): Promise<SubmitMountainAnswerResult> =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) {
         throw new Error('Chuyến Leo Núi không tồn tại hoặc đã bị xóa.');
@@ -743,7 +771,22 @@ export async function submitMountainAnswerTx(params: {
         passed: false,
       };
     });
+
+  try {
+    return await runSubmit();
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code || '';
+    if (code === 'permission-denied' || code === 'unauthenticated' || isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        return await runSubmit();
+      } catch (retryErr) {
+        if (retryErr instanceof Error && !retryErr.message.trim().startsWith('{') && !(retryErr as { code?: string })?.code) {
+          throw retryErr;
+        }
+        handleFirestoreError(retryErr, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+      }
+    }
     if (err instanceof Error && !err.message.trim().startsWith('{')) {
       throw err;
     }
@@ -758,8 +801,8 @@ export async function retryMountainClimbTx(params: {
 }): Promise<MountainClimbDoc> {
   const { sessionId, uid, lessons } = params;
   const ref = doc(db, COLLECTION, sessionId);
-  try {
-    return await runTransaction(db, async (tx) => {
+  const runRestart = (): Promise<MountainClimbDoc> =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) {
         throw new Error('Không tìm thấy chuyến Leo Núi này.');
@@ -802,7 +845,22 @@ export async function retryMountainClimbTx(params: {
         questions: freshQuestions,
       };
     });
+
+  try {
+    return await runRestart();
   } catch (err) {
+    const code = (err as { code?: string } | null)?.code || '';
+    if (code === 'permission-denied' || code === 'unauthenticated' || isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        return await runRestart();
+      } catch (retryErr) {
+        if (retryErr instanceof Error && !retryErr.message.trim().startsWith('{') && !(retryErr as { code?: string })?.code) {
+          throw retryErr;
+        }
+        handleFirestoreError(retryErr, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+      }
+    }
     if (err instanceof Error && !err.message.trim().startsWith('{')) {
       throw err;
     }

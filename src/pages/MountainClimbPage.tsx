@@ -97,24 +97,29 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   const [respondingId, setRespondingId] = useState<string | null>(null);
 
   const prevStageSigRef = useRef<string>('');
+  const hasAutoSelectedRef = useRef<boolean>(false);
 
   // Open specific session when triggered from invite / hub modal
   useEffect(() => {
     const unsub = subscribeActiveMountainOpen((sessionId) => {
+      hasAutoSelectedRef.current = true;
       setSelectedSessionId(sessionId);
     });
     return () => unsub();
   }, []);
 
-  // Auto-select latest active climb if user has one and none selected yet
+  // Auto-select latest active climb once on initial load if user hasn't picked/exited to lobby
   useEffect(() => {
     if (selectedSessionId) {
       const stillExists = myMountainClimbs.some((m) => m.sessionId === selectedSessionId);
       if (stillExists) return;
       setSelectedSessionId(null);
+      return;
     }
+    if (hasAutoSelectedRef.current) return;
     const autoActive = myMountainClimbs.find((m) => m.status === 'active');
     if (autoActive) {
+      hasAutoSelectedRef.current = true;
       setSelectedSessionId(autoActive.sessionId);
     }
   }, [myMountainClimbs, selectedSessionId]);
@@ -300,7 +305,10 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
           <div className="flex items-center gap-3">
             <button
               type="button"
-              onClick={() => setSelectedSessionId(null)}
+              onClick={() => {
+                hasAutoSelectedRef.current = true;
+                setSelectedSessionId(null);
+              }}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <ArrowLeft className="h-4 w-4" />

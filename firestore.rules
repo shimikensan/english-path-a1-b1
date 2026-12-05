@@ -1151,8 +1151,45 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidMountainClimbUpdate(data) {
+      return data.keys().hasAll([
+          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
+          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
+          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
+          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
+          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
+          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
+          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
+          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
+          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled']
+        && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
+        && data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
+        && data.rewardedStepsCount is number && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
+        && data.hostAnswerIndex is number && data.hostAnswerIndex >= -1 && data.hostAnswerIndex <= 3
+        && data.partnerAnswerIndex is number && data.partnerAnswerIndex >= -1 && data.partnerAnswerIndex <= 3
+        && data.lastHostAnswerIndex is number && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
+        && data.lastPartnerAnswerIndex is number && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
+        && data.hostClaimedGems is number && data.hostClaimedGems >= 0
+        && data.partnerClaimedGems is number && data.partnerClaimedGems >= 0
+        && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && data.lastClearedStep is number && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
+        && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
+        && data.questions is list && data.questions.size() == data.totalQuestions
+        && data.updatedAt is timestamp;
+    }
+
     function isMountainCoopPassOutcome(inc, ex, hostPick, partnerPick) {
-      return isValidMountainQuestionItem(ex.questions[ex.currentStepIndex])
+      return ex.questions[ex.currentStepIndex] is map
+        && ex.questions[ex.currentStepIndex].correctIndex is number
         && hostPick == ex.questions[ex.currentStepIndex].correctIndex
         && partnerPick == ex.questions[ex.currentStepIndex].correctIndex
         && inc.lastHostAnswerIndex == hostPick
@@ -1181,7 +1218,8 @@ service cloud.firestore {
     }
 
     function isMountainCoopFailOutcome(inc, ex, hostPick, partnerPick) {
-      return isValidMountainQuestionItem(ex.questions[ex.currentStepIndex])
+      return ex.questions[ex.currentStepIndex] is map
+        && ex.questions[ex.currentStepIndex].correctIndex is number
         && (
           hostPick != ex.questions[ex.currentStepIndex].correctIndex
           || partnerPick != ex.questions[ex.currentStepIndex].correctIndex
@@ -2409,7 +2447,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(sessionId)
-        && isValidMountainClimb(incoming())
+        && isValidMountainClimbUpdate(incoming())
         && incoming().sessionId == existing().sessionId
         && incoming().participantUids == existing().participantUids
         && incoming().hostUid == existing().hostUid
