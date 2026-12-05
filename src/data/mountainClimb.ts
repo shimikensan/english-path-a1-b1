@@ -19,6 +19,8 @@ export interface MountainPeakConfig {
   summitBonusGems: number;
   maxTotalGems: number;
   difficultyVi: string;
+  timeLimitMinutes: number;
+  timeLimitMs: number;
   accentHex: string;
   badgeClass: string;
 }
@@ -36,6 +38,8 @@ export const MOUNTAIN_PEAKS: MountainPeakConfig[] = [
     summitBonusGems: 500,
     maxTotalGems: 15 * 100 + 500,
     difficultyVi: 'Vừa phải',
+    timeLimitMinutes: 60,
+    timeLimitMs: 60 * 60 * 1000,
     accentHex: '#10b981',
     badgeClass: 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300',
   },
@@ -49,6 +53,8 @@ export const MOUNTAIN_PEAKS: MountainPeakConfig[] = [
     summitBonusGems: 1000,
     maxTotalGems: 20 * 100 + 1000,
     difficultyVi: 'Thử thách',
+    timeLimitMinutes: 120,
+    timeLimitMs: 120 * 60 * 1000,
     accentHex: '#f59e0b',
     badgeClass: 'border-amber-400/35 bg-amber-500/15 text-amber-300',
   },
@@ -62,6 +68,8 @@ export const MOUNTAIN_PEAKS: MountainPeakConfig[] = [
     summitBonusGems: 1500,
     maxTotalGems: 30 * 100 + 1500,
     difficultyVi: 'Huyền thoại',
+    timeLimitMinutes: 180,
+    timeLimitMs: 180 * 60 * 1000,
     accentHex: '#8b5cf6',
     badgeClass: 'border-violet-400/35 bg-violet-500/15 text-violet-300',
   },
