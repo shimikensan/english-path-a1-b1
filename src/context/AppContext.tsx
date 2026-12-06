@@ -124,8 +124,10 @@ import {
 import {
   claimMountainClimbGemsTx,
   getEntitledGemsForMountainClimb,
+  settleMountainTimeoutPenaltyTx,
   subscribeMyMountainClimbs,
 } from '../services/mountainClimbService';
+import { getMountainPeakConfig } from '../data/mountainClimb';
 import type {
   LeaderboardEntryDoc,
   LearnerCEFRLevel,
@@ -416,6 +418,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [myMountainClimbs, setMyMountainClimbs] = useState<MountainClimbDoc[]>([]);
   const claimingListingIdsRef = useRef<Set<string>>(new Set());
   const claimingMountainIdsRef = useRef<Set<string>>(new Set());
+  const settlingMountainTimeoutIdsRef = useRef<Set<string>>(new Set());
   const [gemFlightEvent, setGemFlightEvent] = useState<GemFlightEvent | null>(null);
 
   const triggerGemFlight = useCallback((params: Omit<GemFlightEvent, 'key'>) => {
@@ -1919,6 +1922,79 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       cancelled = true;
     };
   }, [firebaseUser, quotaExceeded, isOnline, myMountainClimbs, triggerGemFlight, addToast]);
+
+  // Automatically settle 50% earned-Gems penalty when a Mountain Climb session times out
+  useEffect(() => {
+    if (!firebaseUser?.uid || !firebaseUser.emailVerified || quotaExceeded || !isOnline) {
+      return;
+    }
+    const uid = firebaseUser.uid;
+    const pendingTimeoutSessions = myMountainClimbs.filter((session) => {
+      if (session.status !== 'timed_out') return false;
+      const isHost = session.hostUid === uid;
+      const isPartner = session.partnerUid === uid;
+      if (!isHost && !isPartner) return false;
+      const settled = isHost
+        ? Boolean(session.hostTimeoutSettled)
+        : Boolean(session.partnerTimeoutSettled);
+      return !settled;
+    });
+    if (pendingTimeoutSessions.length === 0) return;
+
+    let cancelled = false;
+    pendingTimeoutSessions.forEach((session) => {
+      if (settlingMountainTimeoutIdsRef.current.has(session.sessionId)) return;
+      settlingMountainTimeoutIdsRef.current.add(session.sessionId);
+
+      void settleMountainTimeoutPenaltyTx({
+        sessionId: session.sessionId,
+        uid,
+        localHangar: hangarStateRef.current,
+        availableGems: gemBreakdown.availableGems,
+      })
+        .then((res) => {
+          if (cancelled || !res) return;
+          setHangarState(res.hangar);
+          hangarStateRef.current = res.hangar;
+          try {
+            window.localStorage.setItem(
+              `pilot_hangar_v1_${uid}`,
+              JSON.stringify(res.hangar)
+            );
+          } catch {
+            // Ignore storage quota errors
+          }
+          const peak = getMountainPeakConfig(session.totalQuestions);
+          if (res.deductedGems > 0) {
+            addToast(
+              'error',
+              `Hết giờ, bạn đã thất bại chuyến Leo Núi ${peak.shortNameVi}! Đã trừ -${res.deductedGems.toLocaleString('vi-VN')} Ngọc (50% số Ngọc kiếm được).`,
+              { durationMs: 6500 }
+            );
+          } else if (res.creditedGems > 0) {
+            addToast(
+              'error',
+              `Hết giờ, bạn đã thất bại chuyến Leo Núi ${peak.shortNameVi}! Chỉ nhận ${res.creditedGems.toLocaleString('vi-VN')} Ngọc sau khi trừ 50% phạt hết giờ.`,
+              { durationMs: 6500 }
+            );
+          } else {
+            addToast(
+              'error',
+              `Hết giờ, bạn đã thất bại chuyến Leo Núi ${peak.shortNameVi}!`,
+              { durationMs: 5500 }
+            );
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          settlingMountainTimeoutIdsRef.current.delete(session.sessionId);
+        });
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [firebaseUser, quotaExceeded, isOnline, myMountainClimbs, gemBreakdown.availableGems, addToast]);
 
   const awardBonusGems = useCallback(
     (amount: number, reason?: string) => {

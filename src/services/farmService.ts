@@ -6,7 +6,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
-  updateDoc,
+  writeBatch,
   type DocumentReference,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -1042,15 +1042,8 @@ export async function stealRipeSunflowerPlotTx(params: {
       };
     }
 
-    // Update target owner's farm FIRST so thief cannot gain Gems if farm write fails
+    // Commit owner farm + thief hangar in one atomic batch so existsAfter() holds cleanly
     lastFailedPath = ownerFarmPath;
-    await updateDoc(ownerFarmRef, {
-      plots: plan.nextRawPlots,
-      recentThefts: plan.nextRawThefts,
-      updatedAt: serverTimestamp(),
-    });
-
-    lastFailedPath = thiefHangarPath;
     const latestHangar = await readServerDocSafe<PilotHangarDoc>(thiefHangarRef);
     const authoritativeBaseHangar = latestHangar.raw
       ? normalizeHangarState(latestHangar.raw)
@@ -1064,7 +1057,15 @@ export async function stealRipeSunflowerPlotTx(params: {
         bonusGems: Math.min(100000000, authoritativeBaseHangar.bonusGems + plan.gainedGems),
       }
     );
-    await setDocWithAuthRetry(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, authoritativeNextHangar));
+
+    const batch = writeBatch(db);
+    batch.update(ownerFarmRef, {
+      plots: plan.nextRawPlots,
+      recentThefts: plan.nextRawThefts,
+      updatedAt: serverTimestamp(),
+    });
+    batch.set(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, authoritativeNextHangar));
+    await batch.commit();
 
     return {
       ok: true,

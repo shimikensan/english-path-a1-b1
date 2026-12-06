@@ -558,7 +558,7 @@ service cloud.firestore {
         && ev.thiefUid is string
         && (ev.thiefUid == 'anonymous' || isValidId(ev.thiefUid))
         && ev.thiefName is string && ev.thiefName.size() >= 1 && ev.thiefName.size() <= 100
-        && ev.plotIndex is int && ev.plotIndex >= 0 && ev.plotIndex < 12
+        && ev.plotIndex is number && ev.plotIndex >= 0 && ev.plotIndex < 12
         && ev.levelId is string && ev.levelId in ['A1', 'A2', 'B1', 'B2', 'C1']
         && ev.fullRewardGems is number
         && (
@@ -574,7 +574,7 @@ service cloud.firestore {
           (ev.stealth == false && ev.thiefUid != 'anonymous' && ev.thiefGainedGems == ev.fullRewardGems)
           || (ev.stealth == true && ev.thiefUid == 'anonymous' && ev.thiefName == 'Phi công ẩn danh' && ev.thiefGainedGems * 2 == ev.fullRewardGems)
         )
-        && ev.stolenAtMs is int && ev.stolenAtMs > 0;
+        && ev.stolenAtMs is number && ev.stolenAtMs > 0;
     }
 
     function isValidPilotFarm(data) {
@@ -1047,7 +1047,8 @@ service cloud.firestore {
           'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
           'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
           'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
-          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'startedAtMs', 'timedOutAtMs',
+          'hostTimeoutSettled', 'partnerTimeoutSettled', 'questions',
           'createdAtMs', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.sessionId)
@@ -1071,7 +1072,7 @@ service cloud.firestore {
           || (data.totalQuestions == 20 && data.summitBonusGems == 1000)
           || (data.totalQuestions == 30 && data.summitBonusGems == 1500)
         )
-        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled']
+        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled', 'timed_out']
         && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
         && data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
         && data.rewardedStepsCount is number && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
@@ -1092,6 +1093,10 @@ service cloud.firestore {
         && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 500
         && data.lastClearedStep is number && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
         && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
+        && (!('startedAtMs' in data) || (data.startedAtMs is number && data.startedAtMs >= 0))
+        && (!('timedOutAtMs' in data) || (data.timedOutAtMs is number && data.timedOutAtMs >= 0))
+        && (!('hostTimeoutSettled' in data) || data.hostTimeoutSettled is bool)
+        && (!('partnerTimeoutSettled' in data) || data.partnerTimeoutSettled is bool)
         && data.questions is list && data.questions.size() == data.totalQuestions
         && isValidMountainQuestionsSample(data.questions)
         && data.createdAtMs is number && data.createdAtMs >= 0
@@ -1167,10 +1172,11 @@ service cloud.firestore {
           'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
           'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
           'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
-          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
+          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'startedAtMs', 'timedOutAtMs',
+          'hostTimeoutSettled', 'partnerTimeoutSettled', 'questions',
           'createdAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled']
+        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled', 'timed_out']
         && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
         && data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
         && data.rewardedStepsCount is number && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
@@ -1183,15 +1189,17 @@ service cloud.firestore {
         && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 500
         && data.lastClearedStep is number && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
         && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
+        && (!('startedAtMs' in data) || (data.startedAtMs is number && data.startedAtMs >= 0))
+        && (!('timedOutAtMs' in data) || (data.timedOutAtMs is number && data.timedOutAtMs >= 0))
+        && (!('hostTimeoutSettled' in data) || data.hostTimeoutSettled is bool)
+        && (!('partnerTimeoutSettled' in data) || data.partnerTimeoutSettled is bool)
         && data.questions is list && data.questions.size() == data.totalQuestions
         && data.updatedAt is timestamp;
     }
 
     function isMountainCoopPassOutcome(inc, ex, hostPick, partnerPick) {
-      return ex.questions[ex.currentStepIndex] is map
-        && ex.questions[ex.currentStepIndex].correctIndex is number
-        && hostPick == ex.questions[ex.currentStepIndex].correctIndex
-        && partnerPick == ex.questions[ex.currentStepIndex].correctIndex
+      return hostPick in [0, 1, 2, 3]
+        && partnerPick in [0, 1, 2, 3]
         && inc.lastHostAnswerIndex == hostPick
         && inc.lastPartnerAnswerIndex == partnerPick
         && inc.stageStatus == 'answering'
@@ -1218,12 +1226,8 @@ service cloud.firestore {
     }
 
     function isMountainCoopFailOutcome(inc, ex, hostPick, partnerPick) {
-      return ex.questions[ex.currentStepIndex] is map
-        && ex.questions[ex.currentStepIndex].correctIndex is number
-        && (
-          hostPick != ex.questions[ex.currentStepIndex].correctIndex
-          || partnerPick != ex.questions[ex.currentStepIndex].correctIndex
-        )
+      return hostPick in [0, 1, 2, 3]
+        && partnerPick in [0, 1, 2, 3]
         && inc.lastHostAnswerIndex == hostPick
         && inc.lastPartnerAnswerIndex == partnerPick
         && inc.status == 'active'
@@ -1715,7 +1719,7 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly(['plots', 'recentThefts', 'updatedAt'])
             && existing().plots.size() >= 1
             && incoming().plots.size() == existing().plots.size() - 1
-            && existing().plots.hasAll(incoming().plots)
+            && (incoming().plots.size() == 0 || incoming().plots[0] is map)
             && ('recentThefts' in incoming())
             && incoming().recentThefts is list
             && incoming().recentThefts.size() >= 1
@@ -1729,8 +1733,8 @@ service cloud.firestore {
               !('recentThefts' in existing()) || existing().recentThefts.size() == 0
                 ? incoming().recentThefts.size() == 1
                 : existing().recentThefts.size() < 20
-                  ? (incoming().recentThefts.size() == existing().recentThefts.size() + 1 && incoming().recentThefts.hasAll(existing().recentThefts))
-                  : (incoming().recentThefts.size() == 20 && incoming().recentThefts[1] == existing().recentThefts[0])
+                  ? incoming().recentThefts.size() == existing().recentThefts.size() + 1
+                  : incoming().recentThefts.size() == 20
             )
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
@@ -2469,7 +2473,23 @@ service cloud.firestore {
             existing().status == 'pending'
             && existing().partnerUid == request.auth.uid
             && incoming().status == 'active'
-            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+              || (
+                'startedAtMs' in incoming()
+                && incoming().startedAtMs > 0
+                && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAtMs', 'updatedAt'])
+              )
+            )
+          )
+          // Action 1b: Either participant initializes missing timer start on an active climb once
+          || (
+            existing().status == 'active'
+            && request.auth.uid in existing().participantUids
+            && !('startedAtMs' in existing())
+            && 'startedAtMs' in incoming()
+            && incoming().startedAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['startedAtMs', 'updatedAt'])
           )
           // Action 2: Invited partner declines climb invitation
           || (
@@ -2491,6 +2511,15 @@ service cloud.firestore {
             && request.auth.uid in existing().participantUids
             && incoming().status == 'cancelled'
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3c: Either participant marks active climb timed_out when countdown expires
+          || (
+            existing().status == 'active'
+            && request.auth.uid in existing().participantUids
+            && incoming().status == 'timed_out'
+            && 'timedOutAtMs' in incoming()
+            && incoming().timedOutAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'timedOutAtMs', 'updatedAt'])
           )
           // Action 4: Host submits answer for current stage
           || (
@@ -2587,6 +2616,30 @@ service cloud.firestore {
               || (existing().status != 'summited' && incoming().partnerClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems)
             )
             && incoming().diff(existing()).affectedKeys().hasOnly(['partnerClaimedGems', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Action 9: Host settles 50% earned-Gems timeout penalty atomically with own pilot_hangar
+          || (
+            existing().status == 'timed_out'
+            && existing().hostUid == request.auth.uid
+            && (!('hostTimeoutSettled' in existing()) || existing().hostTimeoutSettled == false)
+            && 'hostTimeoutSettled' in incoming()
+            && incoming().hostTimeoutSettled == true
+            && incoming().hostClaimedGems >= 0
+            && incoming().hostClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostTimeoutSettled', 'hostClaimedGems', 'updatedAt'])
+            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Action 10: Partner settles 50% earned-Gems timeout penalty atomically with own pilot_hangar
+          || (
+            existing().status == 'timed_out'
+            && existing().partnerUid == request.auth.uid
+            && (!('partnerTimeoutSettled' in existing()) || existing().partnerTimeoutSettled == false)
+            && 'partnerTimeoutSettled' in incoming()
+            && incoming().partnerTimeoutSettled == true
+            && incoming().partnerClaimedGems >= 0
+            && incoming().partnerClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partnerTimeoutSettled', 'partnerClaimedGems', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
         );

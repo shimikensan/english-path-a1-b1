@@ -2088,7 +2088,7 @@
         },
         "status": {
           "type": "string",
-          "enum": ["pending", "active", "summited", "declined", "cancelled"]
+          "enum": ["pending", "active", "summited", "declined", "cancelled", "timed_out"]
         },
         "stageStatus": {
           "type": "string",
@@ -2137,6 +2137,22 @@
         "lastClearedAtMs": {
           "type": "number",
           "description": "Epoch ms of the most recently cleared stage."
+        },
+        "startedAtMs": {
+          "type": "number",
+          "description": "Epoch ms when the climb expedition began (partner accepted invite)."
+        },
+        "timedOutAtMs": {
+          "type": "number",
+          "description": "Epoch ms when the climb time limit expired (60m/120m/180m)."
+        },
+        "hostTimeoutSettled": {
+          "type": "boolean",
+          "description": "Whether the 50% earned-Gems timeout penalty has been settled for the host."
+        },
+        "partnerTimeoutSettled": {
+          "type": "boolean",
+          "description": "Whether the 50% earned-Gems timeout penalty has been settled for the partner."
         },
         "questions": {
           "type": "array",

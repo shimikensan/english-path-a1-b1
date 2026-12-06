@@ -81,6 +81,18 @@ export function getMountainPeakConfig(tier: number): MountainPeakConfig {
   );
 }
 
+export function formatMountainCountdown(ms: number): string {
+  const safeSeconds = Math.max(0, Math.floor(ms / 1000));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hours > 0) {
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
+  }
+  return `${pad(minutes)}:${pad(seconds)}`;
+}
+
 function sanitizeGearId(val: unknown, fallback: string): string {
   if (typeof val !== 'string') return fallback;
   const trimmed = val.trim();

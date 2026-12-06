@@ -675,20 +675,22 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       const hostBadge =
         s.status === 'summited'
           ? 'Đã lên đỉnh!'
-          : s.status === 'cancelled'
-            ? 'Đã hủy chuyến'
-            : s.stageStatus === 'failed'
-              ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
-                ? '✓ Chọn đúng'
-                : '✗ Chọn sai'
-              : s.hostAnswerIndex >= 0
-                ? '✓ Đã chọn'
-                : 'Đang suy nghĩ...';
+          : s.status === 'timed_out'
+            ? 'Hết giờ · Thất bại'
+            : s.status === 'cancelled'
+              ? 'Đã hủy chuyến'
+              : s.stageStatus === 'failed'
+                ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
+                  ? '✓ Chọn đúng'
+                  : '✗ Chọn sai'
+                : s.hostAnswerIndex >= 0
+                  ? '✓ Đã chọn'
+                  : 'Đang suy nghĩ...';
 
       const hostBg =
         s.status === 'summited'
           ? '#d97706'
-          : s.status === 'cancelled'
+          : s.status === 'timed_out' || s.status === 'cancelled'
             ? '#e11d48'
             : s.stageStatus === 'failed'
               ? s.hostAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
@@ -701,20 +703,22 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       const partnerBadge =
         s.status === 'summited'
           ? 'Đã lên đỉnh!'
-          : s.status === 'cancelled'
-            ? 'Đã hủy chuyến'
-            : s.stageStatus === 'failed'
-              ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
-                ? '✓ Chọn đúng'
-                : '✗ Chọn sai'
-              : s.partnerAnswerIndex >= 0
-                ? '✓ Đã chọn'
-                : 'Đang suy nghĩ...';
+          : s.status === 'timed_out'
+            ? 'Hết giờ · Thất bại'
+            : s.status === 'cancelled'
+              ? 'Đã hủy chuyến'
+              : s.stageStatus === 'failed'
+                ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
+                  ? '✓ Chọn đúng'
+                  : '✗ Chọn sai'
+                : s.partnerAnswerIndex >= 0
+                  ? '✓ Đã chọn'
+                  : 'Đang suy nghĩ...';
 
       const partnerBg =
         s.status === 'summited'
           ? '#d97706'
-          : s.status === 'cancelled'
+          : s.status === 'timed_out' || s.status === 'cancelled'
             ? '#e11d48'
             : s.stageStatus === 'failed'
               ? s.partnerAnswerIndex === s.questions[s.currentStepIndex]?.correctIndex
@@ -979,7 +983,9 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       );
 
       const isSummited = currentSession.status === 'summited' && !isMoving;
-      const isFailed = currentSession.stageStatus === 'failed' && !isMoving;
+      const isFailed =
+        (currentSession.stageStatus === 'failed' || currentSession.status === 'timed_out') &&
+        !isMoving;
       animatePilotRig(hostRig, elapsed * 3.1, isMoving, isSummited, isFailed);
       animatePilotRig(partnerRig, elapsed * 3.1 + 1.2, isMoving, isSummited, isFailed);
 

@@ -232,6 +232,10 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
               {getMountainPeakConfig(floatingInvite.totalQuestions).nameVi}
             </span>
             <span className="mx-1.5 text-slate-500">·</span>
+            <span className="text-amber-300">
+              {getMountainPeakConfig(floatingInvite.totalQuestions).timeLimitMinutes} phút
+            </span>
+            <span className="mx-1.5 text-slate-500">·</span>
             <span className="text-sky-300">
               +{floatingInvite.perQuestionGems} Ngọc/câu +{' '}
               {floatingInvite.summitBonusGems.toLocaleString('vi-VN')} Ngọc đỉnh
@@ -295,7 +299,9 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
               công cùng trả lời câu hỏi trắc nghiệm tiếng Anh tại mỗi độ cao.{' '}
               <strong>Cả 2 trả lời đúng</strong> mới được leo tiếp (+100 Ngọc/câu). Nếu{' '}
               <strong>1 trong 2 trả lời sai</strong>, cả đội phải{' '}
-              <strong>chơi lại từ Câu 1</strong>!
+              <strong>chơi lại từ Câu 1</strong>! Mỗi ngọn núi có giới hạn{' '}
+              <strong>60 / 120 / 180 phút</strong> — hết giờ sẽ thất bại và bị trừ{' '}
+              <strong>50% số Ngọc kiếm được</strong>.
             </div>
 
             <p className="mt-4 text-xs font-bold uppercase tracking-wider text-slate-400">
@@ -326,15 +332,19 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
                       </span>
                     </div>
                     <p className="mt-1 text-xs text-slate-300">{peak.subtitleVi}</p>
-                    <div className="mt-2 flex flex-wrap items-center gap-3 text-xs font-semibold">
+                    <div className="mt-2 flex flex-wrap items-center gap-2.5 text-xs font-semibold">
+                      <span className="inline-flex items-center gap-1 text-indigo-300">
+                        <Clock className="h-3.5 w-3.5" />
+                        {peak.timeLimitMinutes} phút
+                      </span>
+                      <span className="text-slate-500">·</span>
                       <span className="inline-flex items-center gap-1 text-sky-300">
                         <Gem className="h-3.5 w-3.5" />+100 Ngọc/câu
                       </span>
                       <span className="text-slate-500">·</span>
                       <span className="inline-flex items-center gap-1 text-amber-300">
                         <Sparkles className="h-3.5 w-3.5" />
-                        Câu {peak.tier} thưởng thêm +
-                        {peak.summitBonusGems.toLocaleString('vi-VN')} Ngọc
+                        Câu {peak.tier} +{peak.summitBonusGems.toLocaleString('vi-VN')} Ngọc
                       </span>
                       <span className="text-slate-500">·</span>
                       <span className="text-emerald-300">
@@ -412,6 +422,7 @@ export const MountainClimbManager: React.FC<MountainClimbManagerProps> = ({
                             {inv.hostName} · {getMountainPeakConfig(inv.totalQuestions).shortNameVi}
                           </p>
                           <p className="text-xs text-emerald-200">
+                            Giới hạn {getMountainPeakConfig(inv.totalQuestions).timeLimitMinutes} phút ·
                             Thưởng đỉnh +{inv.summitBonusGems.toLocaleString('vi-VN')} Ngọc
                           </p>
                         </div>

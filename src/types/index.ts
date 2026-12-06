@@ -767,7 +767,8 @@ export type MountainClimbStatus =
   | 'active'
   | 'summited'
   | 'declined'
-  | 'cancelled';
+  | 'cancelled'
+  | 'timed_out';
 
 export type MountainStageStatus = 'answering' | 'failed';
 
@@ -815,6 +816,10 @@ export interface MountainClimbDoc {
   attemptNumber: number;
   lastClearedStep: number;
   lastClearedAtMs: number;
+  startedAtMs?: number;
+  timedOutAtMs?: number;
+  hostTimeoutSettled?: boolean;
+  partnerTimeoutSettled?: boolean;
   questions: MountainClimbQuestion[];
   createdAtMs: number;
   createdAt?: Timestamp | Date;

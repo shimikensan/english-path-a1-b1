@@ -17,11 +17,16 @@ import {
 } from 'lucide-react';
 import { MountainClimb3DScene } from '../components/mountain/MountainClimb3DScene';
 import { useApp } from '../context/AppContext';
-import { getMountainPeakConfig, MOUNTAIN_PEAKS } from '../data/mountainClimb';
+import {
+  formatMountainCountdown,
+  getMountainPeakConfig,
+  MOUNTAIN_PEAKS,
+} from '../data/mountainClimb';
 import {
   cancelActiveMountainClimbTx,
   cancelMountainClimbInvite,
   consumePendingMountainSessionTarget,
+  ensureMountainClimbStartedAtTx,
   formatMountainClimbError,
   getEntitledGemsForMountainClimb,
   openMountainInviteComposer,
@@ -31,6 +36,7 @@ import {
   shouldSuppressMountainAutoOpen,
   submitMountainAnswerTx,
   subscribeActiveMountainOpen,
+  timeoutMountainClimbTx,
 } from '../services/mountainClimbService';
 import type { AppRoute, MountainClimbDoc } from '../types';
 
@@ -106,8 +112,11 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   const [respondingId, setRespondingId] = useState<string | null>(null);
   const [confirmGiveUpOpen, setConfirmGiveUpOpen] = useState(false);
   const [givingUp, setGivingUp] = useState(false);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
   const prevStageSigRef = useRef<string>('');
+  const initStartSentRef = useRef<Set<string>>(new Set());
+  const timeoutSentRef = useRef<Set<string>>(new Set());
   const hasAutoSelectedRef = useRef<boolean>(
     initialPendingTargetRef.current !== undefined || shouldSuppressMountainAutoOpen()
   );
@@ -168,6 +177,49 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
     }
   }, [activeSession]);
 
+  // Initialize missing startedAtMs on active climbs and tick live countdown every second
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'active') return;
+    if (
+      uid &&
+      !activeSession.startedAtMs &&
+      !initStartSentRef.current.has(activeSession.sessionId)
+    ) {
+      initStartSentRef.current.add(activeSession.sessionId);
+      void ensureMountainClimbStartedAtTx({
+        sessionId: activeSession.sessionId,
+        uid,
+      });
+    }
+    setNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setNowMs(Date.now());
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [activeSession, uid]);
+
+  // Trigger timed_out failure state once countdown reaches 0
+  useEffect(() => {
+    if (!activeSession || activeSession.status !== 'active' || !uid) return;
+    if (!activeSession.startedAtMs) return;
+    const peak = getMountainPeakConfig(activeSession.totalQuestions);
+    const remainingMs = activeSession.startedAtMs + peak.timeLimitMs - nowMs;
+    if (remainingMs > 0) return;
+    if (timeoutSentRef.current.has(activeSession.sessionId)) return;
+
+    timeoutSentRef.current.add(activeSession.sessionId);
+    void timeoutMountainClimbTx({
+      sessionId: activeSession.sessionId,
+      uid,
+    })
+      .then(() => {
+        playClimbSound('fail');
+      })
+      .catch(() => {
+        timeoutSentRef.current.delete(activeSession.sessionId);
+      });
+  }, [activeSession, nowMs, uid]);
+
   // Play co-op resolution sound effects whenever state transitions smoothly
   useEffect(() => {
     if (!activeSession) {
@@ -178,7 +230,10 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
     if (prevStageSigRef.current && prevStageSigRef.current !== sig) {
       if (activeSession.status === 'summited') {
         playClimbSound('summit');
-      } else if (activeSession.stageStatus === 'failed') {
+      } else if (
+        activeSession.status === 'timed_out' ||
+        activeSession.stageStatus === 'failed'
+      ) {
         playClimbSound('fail');
       } else if (activeSession.lastClearedStep > 0 && activeSession.currentStepIndex > 0) {
         playClimbSound('pass');
@@ -200,7 +255,10 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   const activeOrRecentSessions = useMemo(
     () =>
       myMountainClimbs.filter(
-        (m) => m.status === 'active' || m.status === 'summited'
+        (m) =>
+          m.status === 'active' ||
+          m.status === 'summited' ||
+          m.status === 'timed_out'
       ),
     [myMountainClimbs]
   );
@@ -352,6 +410,17 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
       : activeSession.hostAnswerIndex;
     const currentQ = activeSession.questions[activeSession.currentStepIndex];
     const entitledGems = getEntitledGemsForMountainClimb(activeSession);
+    const grossStageGems = activeSession.rewardedStepsCount * activeSession.perQuestionGems;
+    const timeoutPenaltyGems = Math.floor(grossStageGems / 2);
+    const remainingMs =
+      activeSession.status === 'active'
+        ? activeSession.startedAtMs
+          ? Math.max(0, activeSession.startedAtMs + peak.timeLimitMs - nowMs)
+          : peak.timeLimitMs
+        : 0;
+    const isCriticalTime = activeSession.status === 'active' && remainingMs <= 60_000;
+    const isWarningTime =
+      activeSession.status === 'active' && !isCriticalTime && remainingMs <= 5 * 60_000;
     const optionLetters = ['A', 'B', 'C', 'D'] as const;
 
     const recentlyPassedJustNow =
@@ -389,12 +458,34 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                 </span>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Đồng hành cùng <strong className="text-emerald-600 dark:text-emerald-400">{companionName}</strong> · +{activeSession.perQuestionGems} Ngọc/câu · Đỉnh +{activeSession.summitBonusGems.toLocaleString('vi-VN')} Ngọc
+                Đồng hành cùng <strong className="text-emerald-600 dark:text-emerald-400">{companionName}</strong> · +{activeSession.perQuestionGems} Ngọc/câu · Đỉnh +{activeSession.summitBonusGems.toLocaleString('vi-VN')} Ngọc · Giới hạn {peak.timeLimitMinutes} phút
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            {activeSession.status === 'active' && (
+              <div
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-extrabold ${
+                  isCriticalTime
+                    ? 'animate-pulse border-rose-300 bg-rose-50 text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300'
+                    : isWarningTime
+                      ? 'border-amber-300 bg-amber-50 text-amber-700 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
+                      : 'border-indigo-200 bg-indigo-50 text-indigo-700 dark:border-indigo-500/30 dark:bg-indigo-500/15 dark:text-indigo-300'
+                }`}
+              >
+                <Clock className="h-4 w-4" />
+                <span className="tabular-nums">
+                  {formatMountainCountdown(remainingMs)} / {peak.timeLimitMinutes}p
+                </span>
+              </div>
+            )}
+            {activeSession.status === 'timed_out' && (
+              <div className="inline-flex items-center gap-1.5 rounded-xl border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-extrabold text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300">
+                <Clock className="h-4 w-4" />
+                <span>Hết giờ ({peak.timeLimitMinutes}p)</span>
+              </div>
+            )}
             <div className="inline-flex items-center gap-1.5 rounded-xl border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-bold text-sky-700 dark:border-sky-500/30 dark:bg-sky-500/15 dark:text-sky-300">
               <Gem className="h-4 w-4" />
               <span className="tabular-nums">
@@ -526,6 +617,43 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                 type="button"
                 onClick={returnToLobby}
                 className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                Quay lại Sảnh Leo Núi
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Timed Out Failure Card */}
+        {activeSession.status === 'timed_out' && (
+          <div className="rounded-3xl border border-rose-400/50 bg-gradient-to-br from-rose-500/15 via-slate-900/5 to-amber-500/10 p-6 text-center shadow-lg dark:bg-rose-950/30">
+            <Clock className="mx-auto h-12 w-12 text-rose-500" />
+            <h3 className="mt-2 text-2xl font-black text-rose-700 dark:text-rose-300">
+              HẾT GIỜ, BẠN ĐÃ THẤT BẠI!
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-700 dark:text-slate-200">
+              Bạn và <strong>{companionName}</strong> đã hết thời gian giới hạn{' '}
+              <strong>{peak.timeLimitMinutes} phút</strong> của {peak.nameVi}.
+            </p>
+            <div className="mt-4 inline-flex flex-wrap items-center justify-center gap-3 rounded-2xl border border-rose-400/40 bg-white/90 px-5 py-3 text-sm font-extrabold text-slate-900 dark:bg-slate-900/90 dark:text-white">
+              <span className="text-sky-600 dark:text-sky-300">
+                Kiếm được: {grossStageGems.toLocaleString('vi-VN')} Ngọc
+              </span>
+              <span className="text-slate-400">·</span>
+              <span className="text-rose-600 dark:text-rose-400">
+                Phạt hết giờ (-50%): -{timeoutPenaltyGems.toLocaleString('vi-VN')} Ngọc
+              </span>
+              <span className="text-slate-400">=</span>
+              <span className="text-emerald-600 dark:text-emerald-300">
+                Giữ lại: {(grossStageGems - timeoutPenaltyGems).toLocaleString('vi-VN')} Ngọc
+              </span>
+            </div>
+            <div className="mt-5 flex justify-center">
+              <button
+                type="button"
+                onClick={returnToLobby}
+                className="inline-flex items-center gap-2 rounded-xl bg-rose-600 px-5 py-2.5 text-sm font-bold text-white shadow hover:bg-rose-500"
               >
                 <ArrowLeft className="h-4 w-4" />
                 Quay lại Sảnh Leo Núi
@@ -782,7 +910,9 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
               Hãy vào <strong>Bảng xếp hạng</strong> hoặc chọn ngay bên dưới để rủ{' '}
               <strong>1 bạn đồng hành</strong> cùng leo lên đỉnh núi 3D! Tại mỗi chặng,
               cả 2 phi công 3D phải <strong>cùng trả lời đúng</strong> câu hỏi tiếng Anh
-              mới leo tiếp. Nếu 1 trong 2 trả lời sai sẽ phải chơi lại từ Câu 1!
+              mới leo tiếp. Nếu 1 trong 2 trả lời sai sẽ phải chơi lại từ Câu 1!{' '}
+              Mỗi đỉnh núi có giới hạn thời gian (<strong>60 / 120 / 180 phút</strong>) — hết giờ sẽ thất bại và bị trừ{' '}
+              <strong>50% số Ngọc kiếm được</strong>.
             </p>
           </div>
           <button
@@ -812,6 +942,10 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
               </div>
               <p className="mt-1 text-xs text-slate-300">{peak.subtitleVi}</p>
               <div className="mt-3 space-y-1 text-xs">
+                <p className="flex items-center justify-between text-indigo-300">
+                  <span>Giới hạn thời gian:</span>
+                  <strong className="tabular-nums">{peak.timeLimitMinutes} phút</strong>
+                </p>
                 <p className="flex items-center justify-between text-sky-300">
                   <span>Mỗi câu đúng:</span>
                   <strong className="tabular-nums">+{peak.perQuestionGems} Ngọc</strong>
@@ -929,6 +1063,11 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                   const companionName =
                     climb.hostUid === uid ? climb.partnerName : climb.hostName;
                   const summited = climb.status === 'summited';
+                  const timedOut = climb.status === 'timed_out';
+                  const grossGems = climb.rewardedStepsCount * climb.perQuestionGems;
+                  const displayGems = timedOut
+                    ? grossGems - Math.floor(grossGems / 2)
+                    : getEntitledGemsForMountainClimb(climb);
                   return (
                     <div
                       key={climb.sessionId}
@@ -942,9 +1081,11 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                         <p className="text-xs text-slate-500 dark:text-slate-400">
                           {summited
                             ? 'Đã chạm đỉnh núi thành công!'
-                            : `Đang ở Chặng ${climb.currentStepIndex + 1}/${climb.totalQuestions}`}
-                          {' · '}Đã nhận{' '}
-                          {getEntitledGemsForMountainClimb(climb).toLocaleString('vi-VN')} Ngọc
+                            : timedOut
+                              ? 'Hết giờ · Thất bại (trừ 50% Ngọc)'
+                              : `Đang ở Chặng ${climb.currentStepIndex + 1}/${climb.totalQuestions}`}
+                          {' · '}Còn{' '}
+                          {displayGems.toLocaleString('vi-VN')} Ngọc
                         </p>
                       </div>
                       <button
@@ -953,10 +1094,12 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
                         className={`rounded-xl px-3.5 py-1.5 text-xs font-bold text-white ${
                           summited
                             ? 'bg-amber-500 hover:bg-amber-400'
-                            : 'bg-emerald-500 hover:bg-emerald-400'
+                            : timedOut
+                              ? 'bg-rose-600 hover:bg-rose-500'
+                              : 'bg-emerald-500 hover:bg-emerald-400'
                         }`}
                       >
-                        {summited ? 'Xem đỉnh 3D' : 'Leo tiếp'}
+                        {summited ? 'Xem đỉnh 3D' : timedOut ? 'Xem kết quả' : 'Leo tiếp'}
                       </button>
                     </div>
                   );

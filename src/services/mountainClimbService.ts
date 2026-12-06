@@ -571,13 +571,16 @@ export async function respondMountainClimbInvite(params: {
       if (existing.status !== 'pending') {
         return existing;
       }
+      const nowMs = Date.now();
       tx.update(ref, {
         status: decision,
+        ...(decision === 'active' ? { startedAtMs: nowMs } : {}),
         updatedAt: serverTimestamp(),
       });
       return {
         ...existing,
         status: decision,
+        ...(decision === 'active' ? { startedAtMs: nowMs } : {}),
       };
     });
 
@@ -1028,6 +1031,229 @@ export async function claimMountainClimbGemsTx(params: {
       await refreshAuthTokenIfPossible();
       try {
         return await runClaim();
+      } catch (retryErr) {
+        if (isFirestoreQuotaError(retryErr)) return null;
+        throw retryErr;
+      }
+    }
+    if (isFirestoreQuotaError(err)) return null;
+    handleFirestoreError(err, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+  }
+}
+
+export async function ensureMountainClimbStartedAtTx(params: {
+  sessionId: string;
+  uid: string;
+}): Promise<MountainClimbDoc | null> {
+  const { sessionId, uid } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+  const runInit = (): Promise<MountainClimbDoc | null> =>
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return null;
+      const existing = snap.data() as MountainClimbDoc;
+      if (existing.status !== 'active' || !existing.participantUids.includes(uid)) {
+        return null;
+      }
+      if (typeof existing.startedAtMs === 'number' && existing.startedAtMs > 0) {
+        return existing;
+      }
+      const nowMs = Date.now();
+      tx.update(ref, {
+        startedAtMs: nowMs,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ...existing,
+        startedAtMs: nowMs,
+      };
+    });
+
+  try {
+    return await runInit();
+  } catch (err) {
+    if (isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        return await runInit();
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+}
+
+export async function timeoutMountainClimbTx(params: {
+  sessionId: string;
+  uid: string;
+}): Promise<MountainClimbDoc> {
+  const { sessionId, uid } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+  const runTimeout = (): Promise<MountainClimbDoc> =>
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Không tìm thấy chuyến Leo Núi này.');
+      }
+      const existing = snap.data() as MountainClimbDoc;
+      if (!existing.participantUids.includes(uid)) {
+        throw new Error('Bạn không phải thành viên của chuyến Leo Núi này.');
+      }
+      if (existing.status === 'timed_out') {
+        return existing;
+      }
+      if (existing.status !== 'active') {
+        return existing;
+      }
+      const peak = getMountainPeakConfig(existing.totalQuestions);
+      const startMs =
+        typeof existing.startedAtMs === 'number' && existing.startedAtMs > 0
+          ? existing.startedAtMs
+          : existing.createdAtMs;
+      if (Date.now() + 2000 < startMs + peak.timeLimitMs) {
+        return existing;
+      }
+
+      const nowMs = Date.now();
+      tx.update(ref, {
+        status: 'timed_out',
+        timedOutAtMs: nowMs,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ...existing,
+        status: 'timed_out',
+        timedOutAtMs: nowMs,
+      };
+    });
+
+  try {
+    return await runTimeout();
+  } catch (err) {
+    const code = (err as { code?: string } | null)?.code || '';
+    if (code === 'permission-denied' || code === 'unauthenticated' || isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        return await runTimeout();
+      } catch (retryErr) {
+        if (
+          retryErr instanceof Error &&
+          !retryErr.message.trim().startsWith('{') &&
+          !(retryErr as { code?: string })?.code
+        ) {
+          throw retryErr;
+        }
+        handleFirestoreError(retryErr, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+      }
+    }
+    if (err instanceof Error && !err.message.trim().startsWith('{')) {
+      throw err;
+    }
+    handleFirestoreError(err, OperationType.UPDATE, `${COLLECTION}/${sessionId}`);
+  }
+}
+
+export async function settleMountainTimeoutPenaltyTx(params: {
+  sessionId: string;
+  uid: string;
+  localHangar: PilotHangarState;
+  availableGems: number;
+}): Promise<{
+  session: MountainClimbDoc;
+  hangar: PilotHangarState;
+  deductedGems: number;
+  creditedGems: number;
+} | null> {
+  const { sessionId, uid, localHangar, availableGems } = params;
+  const sessionRef = doc(db, COLLECTION, sessionId);
+  const hangarRef = doc(db, 'pilot_hangar', uid);
+
+  const runSettle = () =>
+    runTransaction(db, async (tx) => {
+      const sessionSnap = await tx.get(sessionRef);
+      if (!sessionSnap.exists()) return null;
+      const existing = sessionSnap.data() as MountainClimbDoc;
+      if (existing.status !== 'timed_out') return null;
+
+      const isHost = existing.hostUid === uid;
+      const isPartner = existing.partnerUid === uid;
+      if (!isHost && !isPartner) return null;
+
+      const alreadySettled = isHost
+        ? Boolean(existing.hostTimeoutSettled)
+        : Boolean(existing.partnerTimeoutSettled);
+      if (alreadySettled) return null;
+
+      const grossEarned = existing.rewardedStepsCount * existing.perQuestionGems;
+      const penaltyGems = Math.floor(grossEarned / 2);
+      const netTargetClaimed = grossEarned - penaltyGems;
+      const alreadyClaimed = isHost ? existing.hostClaimedGems : existing.partnerClaimedGems;
+
+      const hangarSnap = await tx.get(hangarRef);
+      const existingRaw = hangarSnap.exists()
+        ? (hangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const remoteHangar = existingRaw
+        ? normalizeHangarState(existingRaw)
+        : normalizeHangarState(localHangar);
+
+      let deductedGems = 0;
+      let creditedGems = 0;
+      let candidateHangar: PilotHangarState = { ...remoteHangar };
+
+      if (alreadyClaimed > netTargetClaimed) {
+        const rawDeduct = alreadyClaimed - netTargetClaimed;
+        deductedGems = Math.min(Math.max(0, Math.floor(availableGems)), rawDeduct);
+        candidateHangar = {
+          ...remoteHangar,
+          spentGems: Math.min(100000000, remoteHangar.spentGems + deductedGems),
+        };
+      } else if (alreadyClaimed < netTargetClaimed) {
+        creditedGems = netTargetClaimed - alreadyClaimed;
+        candidateHangar = {
+          ...remoteHangar,
+          bonusGems: Math.min(100000000, remoteHangar.bonusGems + creditedGems),
+        };
+      }
+
+      const safeHangar = preserveExistingHangarMonotonicFields(existingRaw, candidateHangar);
+      tx.set(hangarRef, buildCleanPilotHangarPayload(uid, safeHangar));
+
+      if (isHost) {
+        tx.update(sessionRef, {
+          hostTimeoutSettled: true,
+          hostClaimedGems: netTargetClaimed,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(sessionRef, {
+          partnerTimeoutSettled: true,
+          partnerClaimedGems: netTargetClaimed,
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      return {
+        session: {
+          ...existing,
+          ...(isHost
+            ? { hostTimeoutSettled: true, hostClaimedGems: netTargetClaimed }
+            : { partnerTimeoutSettled: true, partnerClaimedGems: netTargetClaimed }),
+        },
+        hangar: safeHangar,
+        deductedGems,
+        creditedGems,
+      };
+    });
+
+  try {
+    return await runSettle();
+  } catch (err) {
+    if (isRecoverableTxError(err)) {
+      await refreshAuthTokenIfPossible();
+      try {
+        return await runSettle();
       } catch (retryErr) {
         if (isFirestoreQuotaError(retryErr)) return null;
         throw retryErr;
