@@ -859,3 +859,25 @@ export type AppRoute =
   | 'admin';
 
 export type LessonTab = 'vocabulary' | 'patterns' | 'grammar' | 'quiz';
+
+export type SystemAnnouncementPriority = 'info' | 'important' | 'event';
+
+export type SystemAnnouncementDisplayMode = 'every_login' | 'once';
+
+export interface SystemAnnouncementDoc {
+  announcementId: string;
+  title: string;
+  content: string;
+  priority: SystemAnnouncementPriority;
+  displayMode: SystemAnnouncementDisplayMode;
+  isActive: boolean;
+  targetRoute: string;
+  ctaLabel: string;
+  createdByUid: string;
+  createdByName: string;
+  createdAtMs: number;
+  updatedAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+

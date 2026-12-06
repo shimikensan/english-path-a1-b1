@@ -1240,6 +1240,38 @@ service cloud.firestore {
         && inc.lastClearedAtMs == ex.lastClearedAtMs;
     }
 
+    function isValidSystemAnnouncement(data) {
+      return data.keys().hasAll([
+          'announcementId', 'title', 'content', 'priority', 'displayMode',
+          'isActive', 'targetRoute', 'ctaLabel', 'createdByUid', 'createdByName',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'announcementId', 'title', 'content', 'priority', 'displayMode',
+          'isActive', 'targetRoute', 'ctaLabel', 'createdByUid', 'createdByName',
+          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.announcementId) && data.announcementId.size() <= 80
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.priority is string && data.priority in ['info', 'important', 'event']
+        && data.displayMode is string && data.displayMode in ['every_login', 'once']
+        && data.isActive is bool
+        && data.targetRoute is string && data.targetRoute.size() <= 40
+        && data.targetRoute in [
+          '', 'dashboard', 'pilot-hangar', 'roadmap', 'specialized', 'toeic',
+          'ielts', 'ai-tutor', 'english-club', 'sunflower-farm', 'mountain-climb',
+          'vocabulary', 'patterns', 'reading', 'stories', 'games', 'leaderboard', 'feedback'
+        ]
+        && data.ctaLabel is string && data.ctaLabel.size() <= 60
+        && isValidId(data.createdByUid)
+        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.updatedAtMs is number && data.updatedAtMs >= data.createdAtMs
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection: users (PII Isolated to Owner & Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -2644,6 +2676,35 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(sessionId) && isAdmin();
+    }
+
+    // --- Collection: system_announcements (Admin Login Broadcast Announcements) ---
+    match /system_announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (
+        isAdmin()
+        || (isVerifiedUser() && !isRevokedUser() && resource != null && existing().isActive == true)
+      );
+      allow list: if (isVerifiedUser() && !isRevokedUser() && existing().isActive == true) || isAdmin();
+      allow create: if isAdmin()
+        && isValidId(announcementId)
+        && isValidSystemAnnouncement(incoming())
+        && incoming().announcementId == announcementId
+        && incoming().createdByUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(announcementId)
+        && isValidSystemAnnouncement(incoming())
+        && incoming().announcementId == existing().announcementId
+        && incoming().createdByUid == existing().createdByUid
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'content', 'priority', 'displayMode', 'isActive',
+          'targetRoute', 'ctaLabel', 'updatedAtMs', 'updatedAt'
+        ]);
+      allow delete: if isValidId(announcementId) && isAdmin();
     }
   }
 }

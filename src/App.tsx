@@ -25,6 +25,7 @@ import { MarriageHubManager } from './components/MarriageHubManager';
 import { DirectMessageManager } from './components/DirectMessageManager';
 import { MountainClimbManager } from './components/mountain/MountainClimbManager';
 import { PilotGenderSelectModal } from './components/pilot3d/PilotGenderSelectModal';
+import { SystemAnnouncementModal } from './components/SystemAnnouncementModal';
 import { TooltipDictionary } from './components/TooltipDictionary';
 import { AppProvider, useApp } from './context/AppContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -579,6 +580,7 @@ function AppShell() {
       <DirectMessageManager />
       <MountainClimbManager onOpenMountainRoute={() => handleNavigate('mountain-climb')} />
       <PilotGenderSelectModal />
+      <SystemAnnouncementModal onNavigate={handleNavigate} />
       <DailyCheckInPromptModal />
       <OfflineIndicator
         showSavedShortcut={route !== 'saved'}

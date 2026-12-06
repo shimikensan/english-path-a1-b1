@@ -2200,6 +2200,89 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "SystemAnnouncement": {
+      "title": "SystemAnnouncement",
+      "description": "Broadcast system announcement created by administrators and displayed automatically to verified learners upon login.",
+      "type": "object",
+      "properties": {
+        "announcementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["info", "important", "event"]
+        },
+        "displayMode": {
+          "type": "string",
+          "enum": ["every_login", "once"]
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "targetRoute": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "ctaLabel": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "updatedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "announcementId",
+        "title",
+        "content",
+        "priority",
+        "displayMode",
+        "isActive",
+        "targetRoute",
+        "ctaLabel",
+        "createdByUid",
+        "createdByName",
+        "createdAtMs",
+        "updatedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2314,6 +2397,10 @@
     "/mountain_climbs/{sessionId}": {
       "schema": { "$ref": "#/entities/MountainClimb" },
       "description": "Real-time 2-player cooperative English trivia mountain climbs (Leo Nui) initiated from the Leaderboard."
+    },
+    "/system_announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/SystemAnnouncement" },
+      "description": "Admin-managed system broadcast announcements displayed to learners upon login."
     }
   }
 }

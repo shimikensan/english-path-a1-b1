@@ -11,6 +11,7 @@ import {
   KeyRound,
   Layers,
   Lock,
+  Megaphone,
   MessageSquareText,
   Music,
   Plus,
@@ -22,6 +23,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { AdminAnnouncementsTab } from '../components/admin/AdminAnnouncementsTab';
 import { AdminClubMusicTab } from '../components/admin/AdminClubMusicTab';
 import { AdminFeedbackTab } from '../components/admin/AdminFeedbackTab';
 import { AdminPasswordGate } from '../components/admin/AdminPasswordGate';
@@ -30,6 +32,7 @@ import { AdminSecurityTab } from '../components/admin/AdminSecurityTab';
 import { AdminUsersTab } from '../components/admin/AdminUsersTab';
 import { useApp } from '../context/AppContext';
 import { isFirestoreQuotaError } from '../firebase';
+import { adminListSystemAnnouncements } from '../services/announcementService';
 import {
   adminDeleteFeedback,
   adminDeleteLesson,
@@ -61,6 +64,7 @@ import type {
   ReadingPassageDoc,
   RevokedUserDoc,
   SentencePattern,
+  SystemAnnouncementDoc,
   UserFeedbackDoc,
   UserProfile,
   VocabularyItem,
@@ -73,6 +77,7 @@ type AdminTab =
   | 'lessons'
   | 'reading'
   | 'club-music'
+  | 'announcements'
   | 'users'
   | 'feedback'
   | 'security';
@@ -259,8 +264,10 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
   const [revokedUsersList, setRevokedUsersList] = useState<RevokedUserDoc[]>([]);
   const [allQuizResults, setAllQuizResults] = useState<QuizResultDoc[]>([]);
   const [feedbackList, setFeedbackList] = useState<UserFeedbackDoc[]>([]);
+  const [announcementsList, setAnnouncementsList] = useState<SystemAnnouncementDoc[]>([]);
   const [loadingAdminData, setLoadingAdminData] = useState(false);
   const [loadingFeedback, setLoadingFeedback] = useState(false);
+  const [loadingAnnouncements, setLoadingAnnouncements] = useState(false);
 
   // Seeding & sync state
   const [seedingTarget, setSeedingTarget] = useState<string | null>(null);
@@ -351,17 +358,19 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
     if (!isAdmin || !vaultUnlocked) return;
     setLoadingAdminData(true);
     try {
-      const [users, admins, revokedUsers, results, feedbacks] = await Promise.all([
+      const [users, admins, revokedUsers, results, feedbacks, announcements] = await Promise.all([
         adminListAllUsers(),
         adminListAdmins(),
         adminListRevokedUsers(),
         adminListAllQuizResults(),
         adminListAllFeedback(),
+        adminListSystemAnnouncements(),
       ]);
       setUsersList(users);
       setAdminsList(admins);
       setRevokedUsersList(revokedUsers);
       setFeedbackList(feedbacks);
+      setAnnouncementsList(announcements);
       const sortedResults = [...results].sort((a, b) => {
         const ta =
           a.completedAt && typeof a.completedAt === 'object' && 'toMillis' in a.completedAt
@@ -383,6 +392,24 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
       );
     } finally {
       setLoadingAdminData(false);
+    }
+  }, [isAdmin, vaultUnlocked, addToast]);
+
+  const refreshAnnouncementsOnly = useCallback(async () => {
+    if (!isAdmin || !vaultUnlocked) return;
+    setLoadingAnnouncements(true);
+    try {
+      const items = await adminListSystemAnnouncements();
+      setAnnouncementsList(items);
+    } catch (err) {
+      addToast(
+        'error',
+        isFirestoreQuotaError(err)
+          ? 'Firestore đang tạm quá hạn mức hôm nay. Vui lòng thử lại sau.'
+          : 'Không thể làm mới danh sách thông báo.'
+      );
+    } finally {
+      setLoadingAnnouncements(false);
     }
   }, [isAdmin, vaultUnlocked, addToast]);
 
@@ -929,6 +956,12 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
               id: 'club-music' as const,
               label: 'Nhạc CLB 3D',
               icon: Music,
+              badge: 0,
+            },
+            {
+              id: 'announcements' as const,
+              label: `Thông báo (${announcementsList.filter((a) => a.isActive).length})`,
+              icon: Megaphone,
               badge: 0,
             },
             { id: 'users' as const, label: `Người dùng (${usersList.length})`, icon: Users, badge: 0 },
@@ -1494,6 +1527,15 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
 
       {/* TAB 5: 3D ENGLISH CLUB BACKGROUND MUSIC */}
       {activeTab === 'club-music' && <AdminClubMusicTab />}
+
+      {/* TAB 5B: SYSTEM LOGIN ANNOUNCEMENTS */}
+      {activeTab === 'announcements' && (
+        <AdminAnnouncementsTab
+          announcements={announcementsList}
+          loading={loadingAnnouncements || loadingAdminData}
+          onRefresh={refreshAnnouncementsOnly}
+        />
+      )}
 
       {/* TAB 5: USER FEEDBACK & TRIAGE */}
       {activeTab === 'feedback' && (
