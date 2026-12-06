@@ -1529,7 +1529,6 @@ export function LeaderboardPanel({
                   <th className="py-3 px-4 min-w-[190px]">Phần trăm hoàn thiện</th>
                   <th className="py-3 px-4 whitespace-nowrap">Số Ngọc</th>
                   <th className="py-3 px-4 whitespace-nowrap">Bài hoàn thành</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Từ vựng</th>
                   <th className="py-3 px-4 whitespace-nowrap">Tổng thời gian truy cập</th>
                   <th className="py-3 px-4 whitespace-nowrap">Đăng nhập lần đầu</th>
                   <th className="py-3 px-4 whitespace-nowrap">Đăng nhập gần nhất</th>
@@ -1741,10 +1740,6 @@ export function LeaderboardPanel({
 
                       <td className="py-3.5 px-4 tabular-nums text-slate-700 dark:text-slate-200 font-medium whitespace-nowrap">
                         {entry.completedLessons}/{entry.totalLessons} bài
-                      </td>
-
-                      <td className="py-3.5 px-4 tabular-nums text-slate-700 dark:text-slate-200 whitespace-nowrap">
-                        {entry.learnedVocabCount} từ
                       </td>
 
                       <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
