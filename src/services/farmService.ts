@@ -6,7 +6,7 @@ import {
   runTransaction,
   serverTimestamp,
   setDoc,
-  writeBatch,
+  updateDoc,
   type DocumentReference,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -139,6 +139,22 @@ async function setDocWithAuthRetry(
     if (isPermissionError(err) && auth.currentUser) {
       await refreshAuthTokenIfPossible();
       await setDoc(ref, payload);
+      return;
+    }
+    throw err;
+  }
+}
+
+async function updateDocWithAuthRetry(
+  ref: DocumentReference,
+  payload: Record<string, unknown>
+): Promise<void> {
+  try {
+    await updateDoc(ref, payload);
+  } catch (err) {
+    if (isPermissionError(err) && auth.currentUser) {
+      await refreshAuthTokenIfPossible();
+      await updateDoc(ref, payload);
       return;
     }
     throw err;
@@ -930,10 +946,24 @@ export async function stealRipeSunflowerPlotTx(params: {
       stolenAtMs: nowMs,
     };
 
-    // Preserve exact remaining raw plot objects so existing().plots.hasAll(incoming().plots) holds identically
-    const nextRawPlots = rawPlots.filter(
-      (p) => !(p && typeof p === 'object' && Math.floor(Number((p as FarmPlotDoc).plotIndex)) === safePlotIndex)
+    // Remove strictly 1 matching raw plot entry so incoming().plots.size() == existing().plots.size() - 1 always holds
+    const targetRawIdx = rawPlots.findIndex(
+      (p) =>
+        p && typeof p === 'object' && Math.floor(Number((p as FarmPlotDoc).plotIndex)) === safePlotIndex
     );
+    if (targetRawIdx < 0) {
+      return {
+        ok: false as const,
+        reason: 'Ô đất này đã được thu hoạch hoặc đang trống.',
+        gainedGems: 0,
+        fullRewardGems: 0,
+        lostToStealthGems: 0,
+        stealth,
+        thiefHangar: baseThiefHangar,
+        ownerFarm,
+      };
+    }
+    const nextRawPlots = [...rawPlots.slice(0, targetRawIdx), ...rawPlots.slice(targetRawIdx + 1)];
     const existingRawThefts = Array.isArray(existingOwnerFarmRaw.recentThefts)
       ? existingOwnerFarmRaw.recentThefts
       : [];
@@ -1020,30 +1050,68 @@ export async function stealRipeSunflowerPlotTx(params: {
   let lastFailedPath = ownerFarmPath;
 
   const executeSequentialServerFallback = async () => {
-    const serverHangar = await readServerDocSafe<PilotHangarDoc>(thiefHangarRef);
-    if (!serverHangar.exists) {
-      lastFailedPath = thiefHangarPath;
-      await setDocWithAuthRetry(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, safeFallbackHangar));
-    }
+    const [serverFarm, serverHangar] = await Promise.all([
+      readServerDocSafe<PilotFarmDoc>(ownerFarmRef),
+      readServerDocSafe<PilotHangarDoc>(thiefHangarRef),
+    ]);
 
-    const serverFarm = await readServerDocSafe<PilotFarmDoc>(ownerFarmRef);
-    const plan = computeStealPlan(serverFarm.raw, serverHangar.raw);
-    if (!plan.ok) {
+    let activePlan = computeStealPlan(serverFarm.raw, serverHangar.raw);
+    if (!activePlan.ok) {
       return {
         ok: false,
-        reason: plan.reason,
+        reason: activePlan.reason,
         gainedGems: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
-        levelId: plan.levelId,
+        levelId: activePlan.levelId,
         stealth,
-        thiefHangar: plan.thiefHangar,
-        ownerFarm: plan.ownerFarm,
+        thiefHangar: activePlan.thiefHangar,
+        ownerFarm: activePlan.ownerFarm,
       };
     }
 
-    // Commit owner farm + thief hangar in one atomic batch so existsAfter() holds cleanly
+    // Step 1: Update owner farm FIRST via single-doc updateDoc so thief never receives Gems if farm update fails
     lastFailedPath = ownerFarmPath;
+    try {
+      await updateDocWithAuthRetry(ownerFarmRef, {
+        plots: activePlan.nextRawPlots,
+        recentThefts: activePlan.nextRawThefts,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (updateErr) {
+      if (isFirestoreQuotaError(updateErr)) {
+        throw updateErr;
+      }
+      // If farm changed concurrently (e.g. another thief harvested a different plot or this plot), re-check once
+      if (isPermissionError(updateErr) || isRecoverableTxError(updateErr)) {
+        const freshFarm = await readServerDocSafe<PilotFarmDoc>(ownerFarmRef);
+        const recheckedPlan = computeStealPlan(freshFarm.raw, serverHangar.raw);
+        if (!recheckedPlan.ok) {
+          return {
+            ok: false,
+            reason: recheckedPlan.reason,
+            gainedGems: 0,
+            fullRewardGems: 0,
+            lostToStealthGems: 0,
+            levelId: recheckedPlan.levelId,
+            stealth,
+            thiefHangar: recheckedPlan.thiefHangar,
+            ownerFarm: recheckedPlan.ownerFarm,
+          };
+        }
+        activePlan = recheckedPlan;
+        await updateDocWithAuthRetry(ownerFarmRef, {
+          plots: activePlan.nextRawPlots,
+          recentThefts: activePlan.nextRawThefts,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        throw updateErr;
+      }
+    }
+
+    // Step 2: Credit thief's Gems on pilot_hangar/{thiefUid}
+    lastFailedPath = thiefHangarPath;
     const latestHangar = await readServerDocSafe<PilotHangarDoc>(thiefHangarRef);
     const authoritativeBaseHangar = latestHangar.raw
       ? normalizeHangarState(latestHangar.raw)
@@ -1054,28 +1122,24 @@ export async function stealRipeSunflowerPlotTx(params: {
       latestHangar.raw ?? serverHangar.raw,
       {
         ...authoritativeBaseHangar,
-        bonusGems: Math.min(100000000, authoritativeBaseHangar.bonusGems + plan.gainedGems),
+        bonusGems: Math.min(100000000, authoritativeBaseHangar.bonusGems + activePlan.gainedGems),
       }
     );
 
-    const batch = writeBatch(db);
-    batch.update(ownerFarmRef, {
-      plots: plan.nextRawPlots,
-      recentThefts: plan.nextRawThefts,
-      updatedAt: serverTimestamp(),
-    });
-    batch.set(thiefHangarRef, buildCleanPilotHangarPayload(thiefUid, authoritativeNextHangar));
-    await batch.commit();
+    await setDocWithAuthRetry(
+      thiefHangarRef,
+      buildCleanPilotHangarPayload(thiefUid, authoritativeNextHangar)
+    );
 
     return {
       ok: true,
-      gainedGems: plan.gainedGems,
-      fullRewardGems: plan.fullRewardGems,
-      lostToStealthGems: plan.lostToStealthGems,
-      levelId: plan.levelId,
+      gainedGems: activePlan.gainedGems,
+      fullRewardGems: activePlan.fullRewardGems,
+      lostToStealthGems: activePlan.lostToStealthGems,
+      levelId: activePlan.levelId,
       stealth,
       thiefHangar: authoritativeNextHangar,
-      ownerFarm: plan.ownerFarm,
+      ownerFarm: activePlan.ownerFarm,
     };
   };
 

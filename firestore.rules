@@ -1739,7 +1739,7 @@ service cloud.firestore {
               'totalWitheredCleared', 'totalGemsSpent', 'totalGemsEarned', 'recentThefts', 'updatedAt'
             ])
           )
-          // Action 2: Another verified learner steals 1 mature sunflower plot atomically with own hangar gem gain
+          // Action 2: Another verified learner steals 1 mature sunflower plot (farm updated first, then thief hangar credited)
           || (
             !isRevokedUser()
             && request.auth.uid != userId
@@ -1749,6 +1749,7 @@ service cloud.firestore {
             && incoming().totalGemsSpent == existing().totalGemsSpent
             && incoming().totalGemsEarned == existing().totalGemsEarned
             && incoming().diff(existing()).affectedKeys().hasOnly(['plots', 'recentThefts', 'updatedAt'])
+            && existing().plots is list
             && existing().plots.size() >= 1
             && incoming().plots.size() == existing().plots.size() - 1
             && (incoming().plots.size() == 0 || incoming().plots[0] is map)
@@ -1762,13 +1763,12 @@ service cloud.firestore {
               || incoming().recentThefts[0].thiefUid == request.auth.uid
             )
             && (
-              !('recentThefts' in existing()) || existing().recentThefts.size() == 0
+              !('recentThefts' in existing()) || !(existing().recentThefts is list) || existing().recentThefts.size() == 0
                 ? incoming().recentThefts.size() == 1
                 : existing().recentThefts.size() < 20
                   ? incoming().recentThefts.size() == existing().recentThefts.size() + 1
                   : incoming().recentThefts.size() == 20
             )
-            && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
           )
         );
       allow delete: if isValidId(userId) && isAdmin();
