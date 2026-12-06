@@ -1,7 +1,7 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type LearnerCEFRLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
-export type CEFRLevelId = LearnerCEFRLevel | 'ESP' | 'TOEIC' | string;
+export type CEFRLevelId = LearnerCEFRLevel | 'ESP' | 'TOEIC' | 'IELTS' | string;
 
 export type PartOfSpeech =
   | 'noun'
@@ -838,6 +838,7 @@ export type AppRoute =
   | 'roadmap'
   | 'specialized'
   | 'toeic'
+  | 'ielts'
   | 'ai-tutor'
   | 'english-club'
   | 'sunflower-farm'

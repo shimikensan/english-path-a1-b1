@@ -12,18 +12,32 @@ import {
   TOEIC_TOPICS,
   TOEIC_WORD_FAMILIES,
 } from './lessonsTOEIC';
+import {
+  IELTS_BAND_UPGRADES,
+  IELTS_CATEGORIES,
+  IELTS_READING_DRILLS,
+  IELTS_SPEAKING_PROMPTS,
+  IELTS_TOPICS,
+  LESSONS_IELTS,
+} from './lessonsIELTS';
 
 export { APP_BRAND, AUTH_HERO_IMAGE, DEFAULT_LEVELS, LEVEL_BANNERS, PILOT_RANKS } from './levels';
 export {
   ESP_ACRONYMS,
   ESP_SCENARIOS,
   ESP_TRACKS,
+  IELTS_BAND_UPGRADES,
+  IELTS_CATEGORIES,
+  IELTS_READING_DRILLS,
+  IELTS_SPEAKING_PROMPTS,
+  IELTS_TOPICS,
   LESSONS_A1,
   LESSONS_A2,
   LESSONS_B1,
   LESSONS_B2,
   LESSONS_C1,
   LESSONS_ESP,
+  LESSONS_IELTS,
   LESSONS_TOEIC,
   TOEIC_CATEGORIES,
   TOEIC_PART5_DRILLS,
@@ -31,6 +45,14 @@ export {
   TOEIC_WORD_FAMILIES,
 };
 export type { EspAcronymItem, EspScenarioItem, EspTrackId, EspTrackMeta } from './lessonsESP';
+export type {
+  IeltsBandUpgradeItem,
+  IeltsCategoryId,
+  IeltsCategoryMeta,
+  IeltsReadingDrill,
+  IeltsSpeakingPrompt,
+  IeltsTopicMeta,
+} from './lessonsIELTS';
 export type {
   ToeicCategoryId,
   ToeicCategoryMeta,
@@ -50,6 +72,7 @@ export const ALL_DEFAULT_LESSONS: LessonDoc[] = [
   ...LESSONS_C1,
   ...LESSONS_ESP,
   ...LESSONS_TOEIC,
+  ...LESSONS_IELTS,
 ];
 
 export function getDefaultLessonsByLevel(levelId: string): LessonDoc[] {
@@ -60,5 +83,6 @@ export function getDefaultLessonsByLevel(levelId: string): LessonDoc[] {
   if (levelId === 'C1') return LESSONS_C1;
   if (levelId === 'ESP') return LESSONS_ESP;
   if (levelId === 'TOEIC') return LESSONS_TOEIC;
+  if (levelId === 'IELTS') return LESSONS_IELTS;
   return [];
 }

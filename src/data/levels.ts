@@ -15,6 +15,7 @@ export const PILOT_RANKS: Record<string, { stage: string; rankVi: string; callsi
   C1: { stage: 'Chặng 5 · Làm chủ bầu trời', rankVi: 'Cơ trưởng Huấn luyện', callsign: 'Flight Commander' },
   ESP: { stage: 'Chặng 6 · Nhiệm vụ chuyên ngành', rankVi: 'Phi công Chuyên nhiệm', callsign: 'Mission Specialist' },
   TOEIC: { stage: 'Chặng 7 · Luyện thi TOEIC Quốc tế', rankVi: 'Chuyên gia Thương mại', callsign: 'TOEIC Captain' },
+  IELTS: { stage: 'Chặng 8 · Luyện thi IELTS Academic', rankVi: 'Học giả Quốc tế', callsign: 'IELTS Scholar' },
 };
 
 export const AUTH_HERO_IMAGE = '/src/assets/images/pilot_boy_auth_hero_1795055571818.jpg';
@@ -26,6 +27,7 @@ export const LEVEL_BANNERS: Record<string, string> = {
   B2: '/src/assets/images/pilot_level_b2_stratosphere_1795147951664.jpg',
   C1: '/src/assets/images/pilot_level_c1_command_1795147951700.jpg',
   ESP: '/src/assets/images/esp_level_banner_1795136380676.jpg',
+  IELTS: '/src/assets/images/ielts_academic_banner_1796542663499.jpg',
 };
 
 export const DEFAULT_LEVELS: LevelDoc[] = [
@@ -90,6 +92,15 @@ export const DEFAULT_LEVELS: LevelDoc[] = [
     description:
       'Tổng hợp trọn bộ 44 chủ đề với 616 từ vựng TOEIC thông dụng nhất (từ Hợp đồng, Tiếp thị, Công nghệ, Nhân sự, Tài chính, Du lịch đến Y tế & Giao thông), tích lũy Ngọc kiến thức ở mọi hoạt động.',
     order: 7,
+    isPublished: true,
+  },
+  {
+    levelId: 'IELTS',
+    name: 'Luyện thi Tiếng Anh IELTS Academic',
+    subtitle: '24 chủ đề Band 7.0–8.5 · 288 từ học thuật · Reading TFNG, Writing Upgrade & Speaking Part 1–3',
+    description:
+      'Chinh phục 4 kỹ năng IELTS qua 24 chuyên đề học thuật (Giáo dục, Môi trường, AI, Văn hóa, Y tế, Kinh tế), luyện đọc True/False/Not Given, nâng cấp câu Writing Band 8.0+ và mô phỏng Speaking bấm giờ.',
+    order: 8,
     isPublished: true,
   },
 ];

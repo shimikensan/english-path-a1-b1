@@ -169,6 +169,7 @@ const CANONICAL_LEVEL_RANK: Record<string, number> = {
   C1: 5,
   ESP: 6,
   TOEIC: 7,
+  IELTS: 8,
 };
 
 function getLevelSortRank(levelId: string, fallbackOrder: number): number {
@@ -1099,7 +1100,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const existingIds = new Set(firestoreLevels.map((l) => l.levelId));
     const missingDefaults = DEFAULT_LEVELS.filter(
       (l) =>
-        (l.levelId === 'B2' || l.levelId === 'C1' || l.levelId === 'ESP' || l.levelId === 'TOEIC') &&
+        (l.levelId === 'B2' ||
+          l.levelId === 'C1' ||
+          l.levelId === 'ESP' ||
+          l.levelId === 'TOEIC' ||
+          l.levelId === 'IELTS') &&
         !existingIds.has(l.levelId)
     );
     return [...firestoreLevels, ...missingDefaults].sort(
@@ -1111,14 +1116,25 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (firestoreLessons.length === 0) return ALL_DEFAULT_LESSONS;
     const firestoreToeicCount = firestoreLessons.filter((l) => l.levelId === 'TOEIC').length;
     const defaultToeicCount = ALL_DEFAULT_LESSONS.filter((l) => l.levelId === 'TOEIC').length;
-    const baseFirestore =
-      firestoreToeicCount > 0 && firestoreToeicCount < defaultToeicCount
-        ? firestoreLessons.filter((l) => l.levelId !== 'TOEIC')
-        : firestoreLessons;
+    const firestoreIeltsCount = firestoreLessons.filter((l) => l.levelId === 'IELTS').length;
+    const defaultIeltsCount = ALL_DEFAULT_LESSONS.filter((l) => l.levelId === 'IELTS').length;
+
+    let baseFirestore = firestoreLessons;
+    if (firestoreToeicCount > 0 && firestoreToeicCount < defaultToeicCount) {
+      baseFirestore = baseFirestore.filter((l) => l.levelId !== 'TOEIC');
+    }
+    if (firestoreIeltsCount > 0 && firestoreIeltsCount < defaultIeltsCount) {
+      baseFirestore = baseFirestore.filter((l) => l.levelId !== 'IELTS');
+    }
+
     const existingIds = new Set(baseFirestore.map((l) => l.lessonId));
     const missingExtended = ALL_DEFAULT_LESSONS.filter(
       (l) =>
-        (l.levelId === 'B2' || l.levelId === 'C1' || l.levelId === 'ESP' || l.levelId === 'TOEIC') &&
+        (l.levelId === 'B2' ||
+          l.levelId === 'C1' ||
+          l.levelId === 'ESP' ||
+          l.levelId === 'TOEIC' ||
+          l.levelId === 'IELTS') &&
         !existingIds.has(l.lessonId)
     );
     return [...baseFirestore, ...missingExtended].sort((a, b) => {

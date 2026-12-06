@@ -541,7 +541,9 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
 
   // --- Handlers ---
 
-  const handleSeed = async (target?: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP') => {
+  const handleSeed = async (
+    target?: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP' | 'TOEIC' | 'IELTS'
+  ) => {
     const label = target ?? 'ALL';
     setSeedingTarget(label);
     try {
@@ -1061,7 +1063,9 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-semibold transition-colors"
               >
                 <Database className="w-4 h-4" />
-                {seedingTarget === 'ALL' ? 'Đang đồng bộ 51 bài...' : 'Đồng bộ toàn bộ 51 bài (A1–C1 & ESP)'}
+                {seedingTarget === 'ALL'
+                  ? 'Đang đồng bộ giáo trình...'
+                  : 'Đồng bộ toàn bộ (A1–C1, ESP, TOEIC & IELTS)'}
               </button>
               <button
                 type="button"
@@ -1082,7 +1086,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
                 <Gem className="w-4 h-4" />
                 Bổ sung Ngọc cho tài khoản
               </button>
-              {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP'] as const).map((lvl) => (
+              {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP', 'TOEIC', 'IELTS'] as const).map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
@@ -1094,9 +1098,13 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
                     ? `Đang đồng bộ ${lvl}...`
                     : lvl === 'ESP'
                       ? 'Seed riêng Chuyên ngành (9 bài)'
-                      : lvl === 'B2' || lvl === 'C1'
-                        ? `Seed riêng Level ${lvl} (6 bài)`
-                        : `Seed riêng Level ${lvl} (10 bài)`}
+                      : lvl === 'TOEIC'
+                        ? 'Seed riêng TOEIC (44 bài)'
+                        : lvl === 'IELTS'
+                          ? 'Seed riêng IELTS (24 bài)'
+                          : lvl === 'B2' || lvl === 'C1'
+                            ? `Seed riêng Level ${lvl} (6 bài)`
+                            : `Seed riêng Level ${lvl} (10 bài)`}
                 </button>
               ))}
             </div>

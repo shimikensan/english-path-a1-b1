@@ -53,6 +53,7 @@ import { StoriesPage } from './pages/StoriesPage';
 import { SunflowerFarmPage } from './pages/SunflowerFarmPage';
 import { MountainClimbPage } from './pages/MountainClimbPage';
 import { ToeicHubPage } from './pages/ToeicHubPage';
+import { IeltsHubPage } from './pages/IeltsHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
 import { VocabularyHubPage } from './pages/VocabularyHubPage';
 import type { AppRoute, LessonTab } from './types';
@@ -71,6 +72,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   roadmap: 'Đường bay CEFR A1–C1 & Chuyên ngành',
   specialized: 'Tiếng Anh Chuyên ngành (ESP)',
   toeic: 'Luyện thi Tiếng Anh TOEIC',
+  ielts: 'Luyện thi Tiếng Anh IELTS',
   'ai-tutor': 'Nhắn tin tiếng Anh với AI',
   'english-club': 'Câu lạc bộ Tiếng Anh 3D',
   vocabulary: 'Kho từ vựng',
@@ -190,7 +192,8 @@ function AppShell() {
         nextRoute === 'games' ||
         nextRoute === 'sunflower-farm' ||
         nextRoute === 'mountain-climb' ||
-        nextRoute === 'toeic'
+        nextRoute === 'toeic' ||
+        nextRoute === 'ielts'
       ) {
         recordStudyActivity();
       }
@@ -233,6 +236,7 @@ function AppShell() {
       'sunflower-farm',
       'mountain-climb',
       'toeic',
+      'ielts',
     ]);
 
     const checkAndNotifyInactivity = () => {
@@ -466,6 +470,11 @@ function AppShell() {
                 initialGroupTarget={pendingToeicTarget}
               />
             )}
+            {route === 'ielts' && (
+              <IeltsHubPage
+                onOpenLesson={(id, tab) => handleOpenLesson(id, tab ?? 'vocabulary')}
+              />
+            )}
             {route === 'ai-tutor' && <AITutorPage />}
             {route === 'english-club' && <EnglishClubPage onNavigate={handleNavigate} />}
             {route === 'vocabulary' && (
@@ -527,7 +536,9 @@ function AppShell() {
                         ? 'specialized'
                         : activeLesson?.levelId === 'TOEIC'
                           ? 'toeic'
-                          : 'roadmap'
+                          : activeLesson?.levelId === 'IELTS'
+                            ? 'ielts'
+                            : 'roadmap'
                     );
                   }
                 }}

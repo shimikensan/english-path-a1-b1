@@ -177,7 +177,7 @@ export function DashboardPage({
         : 0;
 
     // Level progress breakdown for chart
-    const levelChartData = ['A1', 'A2', 'B1', 'B2', 'C1', 'ESP', 'TOEIC'].map((lvl) => {
+    const levelChartData = ['A1', 'A2', 'B1', 'B2', 'C1', 'ESP', 'TOEIC', 'IELTS'].map((lvl) => {
       const levelLessons = lessons.filter((l) => l.levelId === lvl);
       const done = levelLessons.filter((l) => progressMap[l.lessonId]?.lessonCompleted).length;
       const pct = levelLessons.length > 0 ? Math.round((done / levelLessons.length) * 100) : 0;
@@ -579,8 +579,8 @@ export function DashboardPage({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl">
-              {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP'] as const).map((lvl) => {
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl">
+              {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP', 'TOEIC', 'IELTS'] as const).map((lvl) => {
                 const isSelected = activeLevelFilter === lvl;
                 return (
                   <button
@@ -737,7 +737,7 @@ export function DashboardPage({
                 Tiến độ theo cấp độ & Chuyên ngành
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Tỷ lệ bài học đã hoàn thành (%) trên A1, A2, B1, B2, C1 và Tiếng Anh chuyên ngành (ESP)
+                Tỷ lệ bài học đã hoàn thành (%) trên A1–C1, Chuyên ngành (ESP), TOEIC & IELTS
               </p>
             </div>
             <TrendingUp className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />

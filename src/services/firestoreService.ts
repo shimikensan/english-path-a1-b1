@@ -758,7 +758,7 @@ export async function submitQuizAttempt(params: {
 // --- Admin Curriculum & Seeding Mutations ---
 
 export async function seedCurriculumToFirestore(
-  targetLevel?: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP'
+  targetLevel?: 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP' | 'TOEIC' | 'IELTS'
 ): Promise<{
   levelsCount: number;
   lessonsCount: number;

@@ -16,6 +16,7 @@ import {
   Focus,
   Gamepad2,
   Gem,
+  GraduationCap,
   Home,
   Loader2,
   LogOut,
@@ -88,6 +89,7 @@ const MAIN_NAV: NavItem[] = [
   { id: 'roadmap', label: 'Lộ trình học', icon: Compass },
   { id: 'specialized', label: 'Chuyên ngành', icon: Radar },
   { id: 'toeic', label: 'Tiếng Anh TOEIC', icon: Briefcase },
+  { id: 'ielts', label: 'Tiếng Anh IELTS', icon: GraduationCap },
   { id: 'ai-tutor', label: 'Nhắn tin AI', icon: MessageSquare },
   { id: 'english-club', label: 'Câu lạc bộ 3D', icon: Users },
   { id: 'vocabulary', label: 'Từ vựng', icon: BookOpen },
@@ -224,8 +226,10 @@ export function Layout({
             (currentRoute === 'lesson' &&
               ((activeLessonLevelId === 'ESP' && item.id === 'specialized') ||
                 (activeLessonLevelId === 'TOEIC' && item.id === 'toeic') ||
+                (activeLessonLevelId === 'IELTS' && item.id === 'ielts') ||
                 (activeLessonLevelId !== 'ESP' &&
                   activeLessonLevelId !== 'TOEIC' &&
+                  activeLessonLevelId !== 'IELTS' &&
                   item.id === 'roadmap')));
           const isLeaderboardItem = item.id === 'leaderboard';
           const isMountainItem = item.id === 'mountain-climb';

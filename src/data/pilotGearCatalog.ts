@@ -804,6 +804,7 @@ const LEVEL_BASE_GEMS: Record<string, number> = {
   C1: 80,
   ESP: 75,
   TOEIC: 65,
+  IELTS: 75,
 };
 
 /**

@@ -19,7 +19,7 @@ import {
 import { shuffleArray } from '../utils/helpers';
 import { speakEnglish } from '../utils/speech';
 
-type PracticeSource = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP' | 'learned' | 'favorite';
+type PracticeSource = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP' | 'TOEIC' | 'IELTS' | 'learned' | 'favorite';
 type PracticeMode = 'flashcard' | 'speed_quiz';
 
 interface SpeedQuestion {
@@ -57,7 +57,9 @@ export function PracticePage() {
         source === 'B1' ||
         source === 'B2' ||
         source === 'C1' ||
-        source === 'ESP'
+        source === 'ESP' ||
+        source === 'TOEIC' ||
+        source === 'IELTS'
       ) {
         if (l.levelId === source) all.push(...l.vocabulary);
       } else if (source === 'learned') {
@@ -123,6 +125,8 @@ export function PracticePage() {
               { id: 'B2', label: 'Level B2' },
               { id: 'C1', label: 'Level C1' },
               { id: 'ESP', label: 'Chuyên ngành' },
+              { id: 'TOEIC', label: 'TOEIC' },
+              { id: 'IELTS', label: 'IELTS' },
               { id: 'learned', label: 'Từ đã học' },
               { id: 'favorite', label: 'Từ yêu thích' },
             ] as const
