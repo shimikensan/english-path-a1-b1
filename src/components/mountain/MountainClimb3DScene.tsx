@@ -557,7 +557,7 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       if (isSummit) ring.scale.setScalar(1.25);
       scene.add(ring);
 
-      const label = i === 0 ? 'BẮT ĐẦU' : isSummit ? 'ĐỈNH' : `${i}`;
+      const label = isSummit ? 'ĐỈNH' : `${i + 1}`;
       const badgeTex = createStageBadgeTexture(
         label,
         isSummit ? 'rgba(217, 119, 6, 0.92)' : 'rgba(15, 23, 42, 0.88)',
@@ -803,8 +803,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         desiredTarget.set(summitPos.x, summitPos.y + 1.0, summitPos.z);
         desiredCamPos.set(summitPos.x + 5.8, summitPos.y + 3.2, summitPos.z + 6.4);
       } else {
-        const u = Math.max(0, Math.min(1, visualStepFloat / session.totalQuestions));
-        trailCurve.getPointAt(u, centerPt);
+        const t = Math.max(0, Math.min(1, visualStepFloat / session.totalQuestions));
+        trailCurve.getPoint(t, centerPt);
         desiredTarget.set(centerPt.x, centerPt.y + 1.18, centerPt.z);
         const horizLen = Math.hypot(centerPt.x, centerPt.z);
         if (horizLen > 0.25) {
@@ -926,9 +926,9 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         visualStepFloat = target;
       }
 
-      const u = Math.max(0, Math.min(1, visualStepFloat / currentSession.totalQuestions));
-      trailCurve.getPointAt(u, centerPt);
-      trailCurve.getTangentAt(u, tangentVec);
+      const t = Math.max(0, Math.min(1, visualStepFloat / currentSession.totalQuestions));
+      trailCurve.getPoint(t, centerPt);
+      trailCurve.getTangent(t, tangentVec);
 
       const horizRadius = Math.hypot(centerPt.x, centerPt.z);
       if (horizRadius > 0.25) {
@@ -945,8 +945,8 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         alongHorizVec.normalize();
       }
 
-      const sideSep = 0.72;
-      const outwardOffset = horizRadius > 0.35 ? 0.34 : 0;
+      const sideSep = 0.7;
+      const outwardOffset = horizRadius > 0.35 ? 0.14 : 0;
       hostPos
         .copy(centerPt)
         .addScaledVector(outwardVec, outwardOffset)
