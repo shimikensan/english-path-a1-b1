@@ -156,9 +156,9 @@ export function SystemAnnouncementPopupDialog({
         exit={{ opacity: 0, scale: 0.96, y: 8 }}
         transition={{ type: 'spring', stiffness: 360, damping: 28 }}
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-lg rounded-2xl border border-slate-700/80 bg-gradient-to-b from-slate-900 via-[#0C182B] to-slate-950 shadow-[0_24px_64px_rgba(0,0,0,0.68)] overflow-hidden"
+        className="relative w-full max-w-2xl max-h-[90vh] flex flex-col rounded-2xl border border-slate-700/80 bg-gradient-to-b from-slate-900 via-[#0C182B] to-slate-950 shadow-[0_24px_64px_rgba(0,0,0,0.68)] overflow-hidden"
       >
-        <div className={`h-1.5 w-full ${style.accentBarClass}`} />
+        <div className={`h-1.5 w-full shrink-0 ${style.accentBarClass}`} />
 
         <button
           type="button"
@@ -169,9 +169,9 @@ export function SystemAnnouncementPopupDialog({
           <X className="w-4 h-4" />
         </button>
 
-        <div className="p-6 space-y-5">
+        <div className="p-6 flex flex-col gap-5 min-h-0 flex-1">
           {/* Header */}
-          <div className="flex items-start gap-3.5 pr-7">
+          <div className="flex items-start gap-3.5 pr-7 shrink-0">
             <div
               className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border ${style.iconBoxClass}`}
             >
@@ -205,7 +205,7 @@ export function SystemAnnouncementPopupDialog({
 
               <h2
                 id="system-announcement-modal-title"
-                className="text-lg sm:text-xl font-extrabold text-white leading-snug tracking-tight"
+                className="text-lg sm:text-xl font-extrabold text-white leading-snug tracking-tight break-words"
               >
                 {current.title}
               </h2>
@@ -214,9 +214,9 @@ export function SystemAnnouncementPopupDialog({
 
           {/* Content Body */}
           <div
-            className={`rounded-xl border p-4 sm:p-5 max-h-[48vh] overflow-y-auto ${style.surfaceTintClass}`}
+            className={`rounded-xl border p-4 sm:p-5 flex-1 min-h-0 overflow-y-auto ${style.surfaceTintClass}`}
           >
-            <p className="text-sm sm:text-[15px] text-slate-100 leading-relaxed whitespace-pre-line">
+            <p className="text-sm sm:text-[15px] text-slate-100 leading-relaxed whitespace-pre-wrap break-words">
               {current.content}
             </p>
           </div>

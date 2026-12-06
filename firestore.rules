@@ -1252,8 +1252,8 @@ service cloud.firestore {
           'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.announcementId) && data.announcementId.size() <= 80
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
-        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 5000
         && data.priority is string && data.priority in ['info', 'important', 'event']
         && data.displayMode is string && data.displayMode in ['every_login', 'once']
         && data.isActive is bool

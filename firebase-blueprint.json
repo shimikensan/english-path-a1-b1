@@ -2215,12 +2215,12 @@
         "title": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 140
+          "maxLength": 240
         },
         "content": {
           "type": "string",
           "minLength": 1,
-          "maxLength": 2000
+          "maxLength": 5000
         },
         "priority": {
           "type": "string",

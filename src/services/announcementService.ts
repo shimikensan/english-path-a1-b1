@@ -89,8 +89,8 @@ function normalizeAnnouncementDoc(
 
   return {
     announcementId: sanitizeDocId(String(raw.announcementId || docId), 80) || docId,
-    title: truncate(String(raw.title || ''), 140),
-    content: truncate(String(raw.content || ''), 2000),
+    title: truncate(String(raw.title || ''), 240),
+    content: truncate(String(raw.content || ''), 5000),
     priority,
     displayMode,
     isActive: raw.isActive !== false,
@@ -180,8 +180,8 @@ export interface CreateSystemAnnouncementInput {
 export async function adminCreateSystemAnnouncement(
   input: CreateSystemAnnouncementInput
 ): Promise<SystemAnnouncementDoc> {
-  const cleanTitle = truncate(input.title.trim(), 140);
-  const cleanContent = truncate(input.content.trim(), 2000);
+  const cleanTitle = truncate(input.title.trim(), 240);
+  const cleanContent = truncate(input.content.trim(), 5000);
   if (!cleanTitle || !cleanContent) {
     throw new Error('Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo.');
   }
@@ -249,8 +249,8 @@ export async function adminUpdateSystemAnnouncement(
   input: UpdateSystemAnnouncementInput
 ): Promise<void> {
   const announcementId = sanitizeDocId(input.announcementId, 80);
-  const cleanTitle = truncate(input.title.trim(), 140);
-  const cleanContent = truncate(input.content.trim(), 2000);
+  const cleanTitle = truncate(input.title.trim(), 240);
+  const cleanContent = truncate(input.content.trim(), 5000);
   if (!announcementId || !cleanTitle || !cleanContent) {
     throw new Error('Vui lòng nhập đầy đủ tiêu đề và nội dung thông báo.');
   }
