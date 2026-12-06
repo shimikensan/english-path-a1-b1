@@ -2429,10 +2429,25 @@ service cloud.firestore {
               'lastReadAtMs', 'updatedAt'
             ])
           )
+          // Action 3: Participant refreshes latest message preview after deleting a message
+          || (
+            request.auth.uid in existing().participantUids
+            && incoming().lastReadAtMs == existing().lastReadAtMs
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs', 'updatedAt'
+            ])
+          )
         );
-      allow delete: if isValidId(conversationId) && isAdmin();
+      allow delete: if isValidId(conversationId) && (
+        isAdmin()
+        || (
+          isVerifiedUser()
+          && !isRevokedUser()
+          && request.auth.uid in existing().participantUids
+        )
+      );
 
-      // Subcollection: messages (Immutable 1-on-1 Direct Messages, Parent Master Gate)
+      // Subcollection: messages (1-on-1 Direct Messages, Parent Master Gate)
       match /messages/{messageId} {
         allow get: if isValidId(conversationId) && isValidId(messageId) && (
           isAdmin()
@@ -2456,7 +2471,15 @@ service cloud.firestore {
           && isDirectConversationParticipant(conversationId)
           && incoming().participantUids == get(/databases/$(database)/documents/direct_conversations/$(conversationId)).data.participantUids;
         allow update: if false;
-        allow delete: if isValidId(conversationId) && isValidId(messageId) && isAdmin();
+        allow delete: if isValidId(conversationId) && isValidId(messageId) && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && !isRevokedUser()
+            && request.auth.uid in existing().participantUids
+            && isDirectConversationParticipant(conversationId)
+          )
+        );
       }
     }
 

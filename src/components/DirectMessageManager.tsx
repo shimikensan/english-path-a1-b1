@@ -7,12 +7,15 @@ import {
   Search,
   Send,
   Sparkles,
+  Trash2,
   X,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
 import {
   buildDirectConversationId,
+  deleteDirectConversation,
+  deleteDirectMessage,
   DIRECT_MESSAGE_MAX_CHARS,
   getConversationPeerUid,
   isConversationUnread,
@@ -126,6 +129,10 @@ export function DirectMessageManager() {
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [draftText, setDraftText] = useState('');
   const [sending, setSending] = useState(false);
+  const [confirmDeleteMsgId, setConfirmDeleteMsgId] = useState<string | null>(null);
+  const [deletingMsgId, setDeletingMsgId] = useState<string | null>(null);
+  const [confirmDeleteConversation, setConfirmDeleteConversation] = useState(false);
+  const [deletingConversation, setDeletingConversation] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [mobilePane, setMobilePane] = useState<'list' | 'chat'>('list');
   const [emojiResetTick, setEmojiResetTick] = useState(0);
@@ -341,11 +348,73 @@ export function DirectMessageManager() {
         avatarUrl: live?.avatarUrl ?? conv.participantAvatars[peerUid] ?? '',
         currentLevel: live?.currentLevel || conv.participantLevels[peerUid] || 'A1',
       });
+      setConfirmDeleteMsgId(null);
+      setConfirmDeleteConversation(false);
       setMobilePane('chat');
       setTimeout(() => textareaRef.current?.focus(), 60);
     },
     [myUid, leaderboardByUid]
   );
+
+  const handleDeleteMessage = useCallback(
+    async (msg: DirectMessageDoc) => {
+      if (!myUid || !activeConversationId || deletingMsgId) return;
+      if (!navigator.onLine) {
+        addToast('info', 'Bạn cần kết nối mạng để xóa tin nhắn.');
+        return;
+      }
+      setDeletingMsgId(msg.messageId);
+      try {
+        await deleteDirectMessage({
+          conversationId: activeConversationId,
+          messageId: msg.messageId,
+          remainingMessages: messages,
+        });
+        setConfirmDeleteMsgId(null);
+        addToast('success', 'Đã xóa tin nhắn.');
+      } catch (err) {
+        console.error('Delete direct message error:', err);
+        const errText =
+          err instanceof Error && !err.message.trim().startsWith('{')
+            ? err.message
+            : 'Không thể xóa tin nhắn lúc này. Vui lòng thử lại.';
+        addToast('error', errText);
+      } finally {
+        setDeletingMsgId(null);
+      }
+    },
+    [myUid, activeConversationId, deletingMsgId, messages, addToast]
+  );
+
+  const handleDeleteConversation = useCallback(async () => {
+    if (!myUid || !activeConversationId || deletingConversation) return;
+    if (!navigator.onLine) {
+      addToast('info', 'Bạn cần kết nối mạng để xóa cuộc trò chuyện.');
+      return;
+    }
+    setDeletingConversation(true);
+    try {
+      await deleteDirectConversation({
+        conversationId: activeConversationId,
+        currentUid: myUid,
+      });
+      setConfirmDeleteConversation(false);
+      setConfirmDeleteMsgId(null);
+      setActivePeer(null);
+      setMessages([]);
+      setMobilePane('list');
+      addToast('success', 'Đã xóa cuộc trò chuyện.');
+    } catch (err) {
+      console.error('Delete direct conversation error:', err);
+      const errText =
+        err instanceof Error && !err.message.trim().startsWith('{')
+          ? err.message
+          : 'Không thể xóa cuộc trò chuyện lúc này. Vui lòng thử lại.';
+      addToast('error', errText);
+    } finally {
+      setDeletingConversation(false);
+    }
+  }, [myUid, activeConversationId, deletingConversation, addToast]);
 
   const handleSend = useCallback(
     async (textOverride?: string) => {
@@ -609,6 +678,49 @@ export function DirectMessageManager() {
                       </p>
                     </div>
                   </div>
+
+                  {(activeConversation || messages.length > 0) && (
+                    <div className="shrink-0 flex items-center gap-1.5">
+                      {confirmDeleteConversation ? (
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            disabled={deletingConversation}
+                            onClick={() => void handleDeleteConversation()}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-xs font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            {deletingConversation ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="w-3.5 h-3.5" />
+                            )}
+                            <span>Xóa toàn bộ</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingConversation}
+                            onClick={() => setConfirmDeleteConversation(false)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteMsgId(null);
+                            setConfirmDeleteConversation(true);
+                          }}
+                          title="Xóa toàn bộ cuộc trò chuyện này"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-rose-300 dark:hover:border-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/40 hover:text-rose-600 dark:hover:text-rose-400 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">Xóa hội thoại</span>
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 {/* Messages Feed */}
@@ -652,10 +764,51 @@ export function DirectMessageManager() {
                     <>
                       {messages.map((msg) => {
                         const isMine = msg.senderUid === myUid;
+                        const isConfirming = confirmDeleteMsgId === msg.messageId;
+                        const isDeleting = deletingMsgId === msg.messageId;
+
+                        const deleteActionControl = (
+                          <div className="shrink-0 flex items-center gap-1 self-center">
+                            {isConfirming ? (
+                              <div className="flex items-center gap-1 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-800 rounded-lg px-1.5 py-1 shadow-xs">
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => void handleDeleteMessage(msg)}
+                                  className="px-1.5 py-0.5 rounded bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white text-[10px] font-bold whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  {isDeleting ? 'Đang xóa...' : 'Xóa'}
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isDeleting}
+                                  onClick={() => setConfirmDeleteMsgId(null)}
+                                  className="px-1.5 py-0.5 rounded text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-[10px] font-semibold whitespace-nowrap shrink-0 cursor-pointer"
+                                >
+                                  Hủy
+                                </button>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setConfirmDeleteConversation(false);
+                                  setConfirmDeleteMsgId(msg.messageId);
+                                }}
+                                aria-label="Xóa tin nhắn"
+                                title="Xóa tin nhắn"
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 opacity-75 sm:opacity-0 sm:group-hover:opacity-100 focus:opacity-100 transition-opacity cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        );
+
                         return (
                           <div
                             key={msg.messageId}
-                            className={`flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}
+                            className={`group flex items-end gap-2 ${isMine ? 'justify-end' : 'justify-start'}`}
                           >
                             {!isMine && (
                               <PeerAvatarCircle
@@ -664,8 +817,9 @@ export function DirectMessageManager() {
                                 size="sm"
                               />
                             )}
+                            {isMine && deleteActionControl}
                             <div
-                              className={`max-w-[78%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap shadow-xs ${
+                              className={`max-w-[74%] rounded-2xl px-3.5 py-2.5 text-sm leading-relaxed break-words whitespace-pre-wrap shadow-xs ${
                                 isMine
                                   ? 'bg-[#FF6B00] text-white rounded-br-sm'
                                   : 'bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 text-slate-900 dark:text-slate-100 rounded-bl-sm'
@@ -690,6 +844,7 @@ export function DirectMessageManager() {
                                 {formatMessageTime(msg.createdAtMs)}
                               </div>
                             </div>
+                            {!isMine && deleteActionControl}
                           </div>
                         );
                       })}

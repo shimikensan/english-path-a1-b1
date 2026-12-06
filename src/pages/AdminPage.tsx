@@ -13,7 +13,6 @@ import {
   Lock,
   Megaphone,
   MessageSquareText,
-  Music,
   Plus,
   RefreshCw,
   Save,
@@ -24,7 +23,6 @@ import {
   X,
 } from 'lucide-react';
 import { AdminAnnouncementsTab } from '../components/admin/AdminAnnouncementsTab';
-import { AdminClubMusicTab } from '../components/admin/AdminClubMusicTab';
 import { AdminFeedbackTab } from '../components/admin/AdminFeedbackTab';
 import { AdminPasswordGate } from '../components/admin/AdminPasswordGate';
 import { AdminReadingTab } from '../components/admin/AdminReadingTab';
@@ -76,7 +74,6 @@ type AdminTab =
   | 'levels'
   | 'lessons'
   | 'reading'
-  | 'club-music'
   | 'announcements'
   | 'users'
   | 'feedback'
@@ -953,12 +950,6 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
               badge: 0,
             },
             {
-              id: 'club-music' as const,
-              label: 'Nhạc CLB 3D',
-              icon: Music,
-              badge: 0,
-            },
-            {
               id: 'announcements' as const,
               label: `Thông báo (${announcementsList.filter((a) => a.isActive).length})`,
               icon: Megaphone,
@@ -1524,9 +1515,6 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
           onRequestDelete={requestDeleteReadingPassage}
         />
       )}
-
-      {/* TAB 5: 3D ENGLISH CLUB BACKGROUND MUSIC */}
-      {activeTab === 'club-music' && <AdminClubMusicTab />}
 
       {/* TAB 5B: SYSTEM LOGIN ANNOUNCEMENTS */}
       {activeTab === 'announcements' && (

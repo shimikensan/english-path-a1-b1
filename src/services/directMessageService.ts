@@ -1,13 +1,16 @@
 import {
   collection,
+  deleteDoc,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   serverTimestamp,
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -459,5 +462,94 @@ export async function markDirectConversationRead(params: {
     if (!isFirestoreQuotaError(error)) {
       console.error('Failed to mark direct conversation read:', error);
     }
+  }
+}
+
+export async function deleteDirectMessage(params: {
+  conversationId: string;
+  messageId: string;
+  remainingMessages: DirectMessageDoc[];
+}): Promise<void> {
+  const { conversationId, messageId, remainingMessages } = params;
+  if (!conversationId || !messageId) return;
+
+  const msgRef = doc(db, 'direct_conversations', conversationId, 'messages', messageId);
+  const convRef = doc(db, 'direct_conversations', conversationId);
+
+  try {
+    await deleteDoc(msgRef);
+
+    const convSnap = await getDoc(convRef);
+    if (!convSnap.exists()) return;
+
+    const sortedRemaining = [...remainingMessages]
+      .filter((m) => m.messageId !== messageId)
+      .sort((a, b) => {
+        if (a.createdAtMs !== b.createdAtMs) return a.createdAtMs - b.createdAtMs;
+        return a.messageId.localeCompare(b.messageId);
+      });
+
+    const latest = sortedRemaining[sortedRemaining.length - 1];
+    if (latest) {
+      await updateDoc(convRef, {
+        lastMessageText: truncate(latest.text.trim().replace(/\s+/g, ' '), 280),
+        lastMessageSenderUid: latest.senderUid,
+        lastMessageAtMs: latest.createdAtMs,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(convRef, {
+        lastMessageText: '',
+        lastMessageSenderUid: '',
+        lastMessageAtMs: 0,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Hệ thống đang tạm quá tải. Vui lòng thử lại sau ít phút.');
+    }
+    handleFirestoreError(
+      error,
+      OperationType.DELETE,
+      `direct_conversations/${conversationId}/messages/${messageId}`
+    );
+  }
+}
+
+export async function deleteDirectConversation(params: {
+  conversationId: string;
+  currentUid: string;
+}): Promise<void> {
+  const conversationId = params.conversationId.trim();
+  const uid = sanitizeUid(params.currentUid);
+  if (!conversationId || !uid) return;
+
+  const messagesCol = collection(db, 'direct_conversations', conversationId, 'messages');
+  const convRef = doc(db, 'direct_conversations', conversationId);
+
+  try {
+    const snap = await getDocs(
+      query(messagesCol, where('participantUids', 'array-contains', uid))
+    );
+
+    // Delete subcollection messages first while parent conversation still exists for Security Rules
+    const BATCH_LIMIT = 400;
+    for (let i = 0; i < snap.docs.length; i += BATCH_LIMIT) {
+      const batch = writeBatch(db);
+      const slice = snap.docs.slice(i, i + BATCH_LIMIT);
+      slice.forEach((d) => batch.delete(d.ref));
+      await batch.commit();
+    }
+
+    const convSnap = await getDoc(convRef);
+    if (convSnap.exists()) {
+      await deleteDoc(convRef);
+    }
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Hệ thống đang tạm quá tải. Vui lòng thử lại sau ít phút.');
+    }
+    handleFirestoreError(error, OperationType.DELETE, `direct_conversations/${conversationId}`);
   }
 }

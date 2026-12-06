@@ -39,7 +39,6 @@ import {
   sendClubDirectMessage,
   setClubMemberOffline,
   subscribeClubMembers,
-  subscribeClubMusicConfig,
   subscribeUserClubMessages,
   upsertClubMemberPresence,
 } from '../services/firestoreService';
@@ -54,7 +53,6 @@ import type {
   ClubAvatarGender,
   ClubMemberDoc,
   ClubMessageDoc,
-  ClubMusicConfigDoc,
   ClubPilotEquipped,
   LearnerCEFRLevel,
 } from '../types';
@@ -161,8 +159,8 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
   const [localTyping, setLocalTyping] = useState(false);
   const [ttsSpeakerUid, setTtsSpeakerUid] = useState<string | null>(null);
 
-  // Background music state (default "See You Again" or Admin uploaded track)
-  const [musicConfig, setMusicConfig] = useState<ClubMusicConfigDoc>(DEFAULT_CLUB_MUSIC_CONFIG);
+  // Background music state (built-in "See You Again" lounge piano)
+  const musicConfig = DEFAULT_CLUB_MUSIC_CONFIG;
   const [musicPlaying, setMusicPlaying] = useState(false);
   const [musicVolume, setMusicVolume] = useState(DEFAULT_CLUB_MUSIC_CONFIG.defaultVolume);
   const [musicPopoverOpen, setMusicPopoverOpen] = useState(false);
@@ -302,18 +300,9 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         // Silently degrade to WebSocket-only messages
       }
     );
-    const unsubMusic = subscribeClubMusicConfig((cfg) => {
-      setMusicConfig(cfg);
-      musicEngineRef.current?.configure(cfg);
-      if (!userAdjustedVolumeRef.current && typeof cfg.defaultVolume === 'number') {
-        setMusicVolume(cfg.defaultVolume);
-        musicEngineRef.current?.setVolume(cfg.defaultVolume);
-      }
-    });
     return () => {
       unsubMembers();
       unsubMessages();
-      unsubMusic();
     };
   }, [currentUid]);
 
