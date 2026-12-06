@@ -13,6 +13,7 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
+  auth,
   db,
   handleFirestoreError,
   isFirestoreQuotaError,
@@ -24,7 +25,15 @@ import type {
   SystemAnnouncementDoc,
   SystemAnnouncementPriority,
 } from '../types';
-import { sanitizeId, toTimestampMillis, truncate } from '../utils/helpers';
+import { toTimestampMillis, truncate } from '../utils/helpers';
+
+function sanitizeDocId(input: string, maxLength = 80): string {
+  return (input ?? '')
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, maxLength);
+}
 
 export const SYSTEM_ANNOUNCEMENTS_COLLECTION = 'system_announcements';
 
@@ -79,7 +88,7 @@ function normalizeAnnouncementDoc(
       : toTimestampMillis(raw.updatedAt as never) || createdAtMs;
 
   return {
-    announcementId: sanitizeId(String(raw.announcementId || docId), 80) || docId,
+    announcementId: sanitizeDocId(String(raw.announcementId || docId), 80) || docId,
     title: truncate(String(raw.title || ''), 140),
     content: truncate(String(raw.content || ''), 2000),
     priority,
@@ -178,13 +187,16 @@ export async function adminCreateSystemAnnouncement(
   }
 
   const randomSuffix = Math.random().toString(36).slice(2, 7);
-  const announcementId = sanitizeId(`ann_${Date.now().toString(36)}_${randomSuffix}`, 80);
+  const announcementId =
+    sanitizeDocId(`ann_${Date.now().toString(36)}_${randomSuffix}`, 80) ||
+    `ann_${Date.now().toString(36)}`;
   const nowMs = Date.now();
   const targetRoute = sanitizeRoute(input.targetRoute);
   const ctaLabel = targetRoute
     ? truncate((input.ctaLabel || 'Khám phá ngay').trim() || 'Khám phá ngay', 60)
     : '';
-  const createdByUid = sanitizeId(input.adminUid, 128);
+  const rawUid = (auth.currentUser?.uid || input.adminUid || '').trim();
+  const createdByUid = sanitizeDocId(rawUid, 128);
   const createdByName = truncate((input.adminName || 'Quản trị viên').trim() || 'Quản trị viên', 100);
 
   const payload = {
@@ -236,7 +248,7 @@ export interface UpdateSystemAnnouncementInput {
 export async function adminUpdateSystemAnnouncement(
   input: UpdateSystemAnnouncementInput
 ): Promise<void> {
-  const announcementId = sanitizeId(input.announcementId, 80);
+  const announcementId = sanitizeDocId(input.announcementId, 80);
   const cleanTitle = truncate(input.title.trim(), 140);
   const cleanContent = truncate(input.content.trim(), 2000);
   if (!announcementId || !cleanTitle || !cleanContent) {
@@ -275,7 +287,7 @@ export async function adminToggleSystemAnnouncementActive(
   announcementId: string,
   isActive: boolean
 ): Promise<void> {
-  const cleanId = sanitizeId(announcementId, 80);
+  const cleanId = sanitizeDocId(announcementId, 80);
   if (!cleanId) return;
   try {
     await updateDoc(doc(db, SYSTEM_ANNOUNCEMENTS_COLLECTION, cleanId), {
@@ -294,7 +306,7 @@ export async function adminToggleSystemAnnouncementActive(
 }
 
 export async function adminDeleteSystemAnnouncement(announcementId: string): Promise<void> {
-  const cleanId = sanitizeId(announcementId, 80);
+  const cleanId = sanitizeDocId(announcementId, 80);
   if (!cleanId) return;
   try {
     await deleteDoc(doc(db, SYSTEM_ANNOUNCEMENTS_COLLECTION, cleanId));

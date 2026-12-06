@@ -186,9 +186,13 @@ export function AdminAnnouncementsTab({
       if (isFirestoreQuotaError(err)) {
         addToast('error', 'Firestore tạm chạm hạn mức. Vui lòng thử lại sau.');
       } else {
+        const rawMsg = err instanceof Error ? err.message : '';
+        const looksLikeJson = rawMsg.trim().startsWith('{');
         addToast(
           'error',
-          err instanceof Error ? err.message : 'Không thể lưu thông báo lúc này.'
+          !rawMsg || looksLikeJson
+            ? 'Không thể lưu thông báo lúc này. Vui lòng tải lại trang (F5) và thử lại.'
+            : rawMsg
         );
       }
     } finally {
