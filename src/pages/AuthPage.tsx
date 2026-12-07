@@ -7,6 +7,7 @@ import {
   Mail,
   Plane,
   RefreshCw,
+  RotateCw,
   Trophy,
 } from 'lucide-react';
 import { HudOverlay } from '../components/HudOverlay';
@@ -14,6 +15,7 @@ import { LeaderboardPanel } from '../components/LeaderboardPanel';
 import { useApp } from '../context/AppContext';
 import { APP_BRAND, AUTH_HERO_IMAGE } from '../data';
 import type { LearnerCEFRLevel } from '../types';
+import { forceAppUpdateAndReload } from '../utils/appReload';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
@@ -48,6 +50,7 @@ export function AuthPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [infoMsg, setInfoMsg] = useState<string | null>(null);
   const [imgError, setImgError] = useState(false);
+  const [reloadingApp, setReloadingApp] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -164,7 +167,26 @@ export function AuthPage() {
           <span>Đồng bộ Firebase</span>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            disabled={reloadingApp}
+            onClick={async () => {
+              if (reloadingApp) return;
+              setReloadingApp(true);
+              try {
+                await forceAppUpdateAndReload();
+              } finally {
+                setReloadingApp(false);
+              }
+            }}
+            title="Tải lại ứng dụng & cập nhật phiên bản mới nhất"
+            aria-label="Tải lại để cập nhật phiên bản mới"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+          >
+            <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
+            <span>{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
+          </button>
           <button
             type="button"
             onClick={() => {

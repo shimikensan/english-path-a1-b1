@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Megaphone,
+  RotateCw,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -19,6 +20,7 @@ import type {
   SystemAnnouncementDoc,
   SystemAnnouncementPriority,
 } from '../types';
+import { forceAppUpdateAndReload } from '../utils/appReload';
 import { formatTimestampVi } from '../utils/helpers';
 
 const SESSION_SEEN_KEY_PREFIX = 'pilot_sys_ann_session_seen_v1_';
@@ -93,6 +95,7 @@ export interface SystemAnnouncementPopupCardProps {
   onIndexChange: (nextIndex: number) => void;
   onAcknowledgeAll: () => void;
   onNavigateRoute?: (route: AppRoute) => void;
+  onBeforeReload?: () => void;
   isPreview?: boolean;
 }
 
@@ -105,8 +108,11 @@ export function SystemAnnouncementPopupDialog({
   onIndexChange,
   onAcknowledgeAll,
   onNavigateRoute,
+  onBeforeReload,
   isPreview = false,
 }: SystemAnnouncementPopupCardProps) {
+  const [reloading, setReloading] = useState(false);
+
   if (typeof document === 'undefined' || announcements.length === 0) return null;
 
   const safeIdx = Math.min(Math.max(0, currentIndex), announcements.length - 1);
@@ -134,6 +140,19 @@ export function SystemAnnouncementPopupDialog({
       return;
     }
     onAcknowledgeAll();
+  };
+
+  const handleReloadForUpdate = async () => {
+    if (reloading) return;
+    setReloading(true);
+    try {
+      if (onBeforeReload) {
+        onBeforeReload();
+      }
+      await forceAppUpdateAndReload();
+    } finally {
+      setReloading(false);
+    }
   };
 
   return createPortal(
@@ -258,30 +277,43 @@ export function SystemAnnouncementPopupDialog({
           </div>
 
           {/* Actions */}
-          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
-            {hasCta && (
-              <button
-                type="button"
-                onClick={handleCtaClick}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <span>{ctaText}</span>
-                <ArrowRight className="w-4 h-4 shrink-0" />
-              </button>
-            )}
-
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 pt-1">
             <button
               type="button"
-              onClick={handlePrimaryButton}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#FF7E1F] hover:to-amber-400 text-white text-sm font-extrabold shadow-[0_10px_24px_rgba(255,107,0,0.3)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={reloading}
+              onClick={() => void handleReloadForUpdate()}
+              title="Làm mới bộ nhớ đệm và tải lại để cập nhật phiên bản mới nhất"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>
-                {hasMultiple && safeIdx < announcements.length - 1
-                  ? `Xem tiếp (${safeIdx + 2}/${announcements.length})`
-                  : 'Đã hiểu'}
-              </span>
+              <RotateCw className={`w-4 h-4 shrink-0 ${reloading ? 'animate-spin' : ''}`} />
+              <span>{reloading ? 'Đang tải lại...' : 'Reload cập nhật bản mới'}</span>
             </button>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-end gap-2.5">
+              {hasCta && (
+                <button
+                  type="button"
+                  onClick={handleCtaClick}
+                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-600/80 text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                >
+                  <span>{ctaText}</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" />
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={handlePrimaryButton}
+                className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#FF7E1F] hover:to-amber-400 text-white text-sm font-extrabold shadow-[0_10px_24px_rgba(255,107,0,0.3)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>
+                  {hasMultiple && safeIdx < announcements.length - 1
+                    ? `Xem tiếp (${safeIdx + 2}/${announcements.length})`
+                    : 'Đã hiểu'}
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </motion.div>
@@ -414,6 +446,7 @@ export function SystemAnnouncementModal({ onNavigate }: SystemAnnouncementModalP
           currentIndex={currentIndex}
           onIndexChange={setCurrentIndex}
           onAcknowledgeAll={handleAcknowledgeAll}
+          onBeforeReload={handleAcknowledgeAll}
           onNavigateRoute={onNavigate}
         />
       )}

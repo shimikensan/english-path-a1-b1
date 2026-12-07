@@ -31,6 +31,7 @@ import {
   Phone,
   Plane,
   Radar,
+  RotateCw,
   ShieldCheck,
   Sprout,
   Swords,
@@ -63,6 +64,7 @@ import {
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
 import type { AppRoute } from '../types';
+import { forceAppUpdateAndReload } from '../utils/appReload';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { useCockpitAudio } from '../utils/cockpitAudio';
 
@@ -127,12 +129,14 @@ export function Layout({
     hangarHydrated,
     claimDailyCheckIn,
     pendingMountainInvitesCount,
+    addToast,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [claimingCheckIn, setClaimingCheckIn] = useState(false);
+  const [reloadingApp, setReloadingApp] = useState(false);
   const [leaderboardImpact, setLeaderboardImpact] = useState<{
     key: number;
     amount: number;
@@ -147,6 +151,20 @@ export function Layout({
       await claimDailyCheckIn();
     } finally {
       setClaimingCheckIn(false);
+    }
+  };
+
+  const handleAppReload = async () => {
+    if (reloadingApp) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      addToast('info', 'Bạn đang ngoại tuyến — vui lòng kết nối mạng để tải phiên bản mới.');
+      return;
+    }
+    setReloadingApp(true);
+    try {
+      await forceAppUpdateAndReload();
+    } finally {
+      setReloadingApp(false);
     }
   };
 
@@ -489,6 +507,18 @@ export function Layout({
                 {audioEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
               </button>
 
+              <button
+                type="button"
+                onClick={() => void handleAppReload()}
+                disabled={reloadingApp}
+                title="Tải lại ứng dụng & cập nhật phiên bản mới"
+                aria-label="Tải lại để cập nhật phiên bản mới"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
+                <span>{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
+              </button>
+
               {onExitFocusMode && (
                 <button
                   type="button"
@@ -655,6 +685,18 @@ export function Layout({
               </div>
 
               <PWAInstallButton />
+
+              <button
+                type="button"
+                onClick={() => void handleAppReload()}
+                disabled={reloadingApp}
+                title="Tải lại ứng dụng & cập nhật phiên bản mới nhất"
+                aria-label="Tải lại để cập nhật phiên bản mới"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+              >
+                <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
+                <span>{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
+              </button>
 
               {onToggleFocusMode && (currentRoute === 'dashboard' || currentRoute === 'lesson') && (
                 <button
