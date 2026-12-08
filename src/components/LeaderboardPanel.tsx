@@ -1548,12 +1548,8 @@ export function LeaderboardPanel({
                   <th className="py-3 px-4 w-16">Hạng</th>
                   <th className="py-3 px-4 min-w-[240px]">Học viên</th>
                   <th className="py-3 px-4 whitespace-nowrap">Học viên mới</th>
-                  <th className="py-3 px-4 min-w-[190px]">Phần trăm hoàn thiện</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Số Ngọc</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Bài hoàn thành</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Tổng thời gian truy cập</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Đăng nhập lần đầu</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Đăng nhập gần nhất</th>
+                  <th className="py-3 px-4 min-w-[210px]">Hoàn thành, Ngọc & Bài học</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Hoạt động & Thời gian</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
@@ -1744,19 +1740,14 @@ export function LeaderboardPanel({
                       </td>
 
                       <td className="py-3.5 px-4">
-                        <div className="space-y-1.5 max-w-[220px]">
-                          <div className="flex items-center justify-between text-xs tabular-nums">
+                        <div className="space-y-2 max-w-[220px]">
+                          <div className="flex items-center justify-between text-xs tabular-nums gap-2">
                             <span className="font-extrabold text-slate-900 dark:text-white">
-                              {entry.completionPercent}%
+                              {entry.completionPercent}% ({entry.completedLessons}/{entry.totalLessons} bài)
                             </span>
-                            <span className="text-slate-400 dark:text-slate-500">
-                              {entry.completionPercent === 100
-                                ? 'Hoàn tất lộ trình'
-                                : entry.completionPercent >= 60
-                                  ? 'Tăng tốc tốt'
-                                  : entry.completionPercent >= 20
-                                    ? 'Đang cất cánh'
-                                    : 'Khởi hành'}
+                            <span className="inline-flex items-center gap-1 font-extrabold text-sky-600 dark:text-sky-400">
+                              <Gem className="w-3.5 h-3.5 shrink-0" />
+                              {entry.gemsCount.toLocaleString('vi-VN')} Ngọc
                             </span>
                           </div>
                           <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
@@ -1769,47 +1760,20 @@ export function LeaderboardPanel({
                       </td>
 
                       <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1.5 font-extrabold text-sky-600 dark:text-sky-400">
-                          <Gem className="w-3.5 h-3.5 shrink-0" />
-                          {entry.gemsCount.toLocaleString('vi-VN')}
-                        </span>
-                      </td>
-
-                      <td className="py-3.5 px-4 tabular-nums text-slate-700 dark:text-slate-200 font-medium whitespace-nowrap">
-                        {entry.completedLessons}/{entry.totalLessons} bài
-                      </td>
-
-                      <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
-                        {formatAccessDurationVi(entry.totalAccessSeconds) !== '—' ? (
-                          <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
-                            <Clock className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                            {formatAccessDurationVi(entry.totalAccessSeconds)}
+                        <div className="flex flex-col gap-1 text-xs text-slate-700 dark:text-slate-200">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-sky-600 dark:text-sky-400">
+                            <Clock className="w-3.5 h-3.5 shrink-0" />
+                            <span>Tổng thời gian: {formatAccessDurationVi(entry.totalAccessSeconds)}</span>
                           </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
-                        {formatTimestampVi(entry.firstLoginAt) !== '—' ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                          <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                             <CalendarClock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
-                            {formatTimestampVi(entry.firstLoginAt)}
+                            <span>Đăng nhập lần đầu: {formatTimestampVi(entry.firstLoginAt)}</span>
                           </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
-                        {formatTimestampVi(entry.lastLoginAt) !== '—' ? (
-                          <span className="inline-flex items-center gap-1.5 text-xs text-slate-700 dark:text-slate-200">
+                          <span className="inline-flex items-center gap-1.5 text-slate-700 dark:text-slate-200 font-medium">
                             <LogIn className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                            {formatTimestampVi(entry.lastLoginAt)}
+                            <span>Đăng nhập gần nhất: {formatTimestampVi(entry.lastLoginAt)}</span>
                           </span>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );
