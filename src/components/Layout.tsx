@@ -334,16 +334,23 @@ export function Layout({
                   Đại úy Nguyễn Văn Biên
                 </p>
                 <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                  Đội 1 - Phòng Kỹ thuật bảo vệ - Bộ Tư lệnh Cảnh vệ
+                  Đội Tham mưu Tổng hợp
+                  <br />
+                  Phòng Kỹ Thuật bảo vệ
+                  <br />
+                  Bộ Tư lệnh Cảnh vệ
                 </p>
               </div>
             </div>
             <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-700/70 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
               <Phone className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
-              <span className="text-slate-500 dark:text-slate-400">SĐT:</span>
+              <span className="text-slate-500 dark:text-slate-400">SĐT/Zalo:</span>
               <a
-                href="tel:0349007041"
-                className="font-semibold text-slate-900 dark:text-white hover:text-[#D94E00] dark:hover:text-[#FF8524] tabular-nums transition-colors"
+                href="https://zalo.me/0349007041"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Nhắn Zalo trực tiếp với tác giả"
+                className="font-semibold text-slate-900 dark:text-white hover:text-[#D94E00] dark:hover:text-[#FF8524] tabular-nums transition-colors inline-flex items-center gap-1"
               >
                 0349007041
               </a>
