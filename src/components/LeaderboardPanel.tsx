@@ -50,7 +50,7 @@ import {
   openMountainInviteComposer,
 } from '../services/mountainClimbService';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
-import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
+import { formatAccessDurationVi, formatTimestampVi, toTimestampMillis } from '../utils/helpers';
 import {
   LeaderboardPilotModal,
   type PilotModalProposalAction,
@@ -70,6 +70,27 @@ interface LeaderboardPanelProps {
 
 type LevelFilter = 'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 type LeaderboardSortBy = 'completion' | 'gems';
+
+const NEW_LEARNER_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+function getNewLearnerStatus(
+  firstLoginAt: unknown,
+  nowMs: number
+): { isNew: boolean; remainingHours: number } {
+  const registeredMs = toTimestampMillis(firstLoginAt);
+  if (registeredMs === null) {
+    return { isNew: false, remainingHours: 0 };
+  }
+  const ageMs = nowMs - registeredMs;
+  if (ageMs >= NEW_LEARNER_WINDOW_MS) {
+    return { isNew: false, remainingHours: 0 };
+  }
+  const remainingHours = Math.min(
+    24,
+    Math.max(1, Math.ceil((NEW_LEARNER_WINDOW_MS - Math.max(0, ageMs)) / (60 * 60 * 1000)))
+  );
+  return { isNew: true, remainingHours };
+}
 
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
@@ -1526,6 +1547,7 @@ export function LeaderboardPanel({
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4 w-16">Hạng</th>
                   <th className="py-3 px-4 min-w-[240px]">Học viên</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Học viên mới</th>
                   <th className="py-3 px-4 min-w-[190px]">Phần trăm hoàn thiện</th>
                   <th className="py-3 px-4 whitespace-nowrap">Số Ngọc</th>
                   <th className="py-3 px-4 whitespace-nowrap">Bài hoàn thành</th>
@@ -1541,6 +1563,7 @@ export function LeaderboardPanel({
                   const RankIcon = visual.icon;
                   const isMe = profile?.uid === entry.uid;
                   const pilotRank = PILOT_RANKS[entry.currentLevel] || PILOT_RANKS.A1;
+                  const newLearnerStatus = getNewLearnerStatus(entry.firstLoginAt, Date.now());
 
                   return (
                     <tr
@@ -1704,6 +1727,20 @@ export function LeaderboardPanel({
                             </div>
                           </div>
                         </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        {newLearnerStatus.isNew ? (
+                          <span
+                            title={`Mới đăng ký dưới 24 giờ (còn khoảng ${newLearnerStatus.remainingHours} giờ)`}
+                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-bold"
+                          >
+                            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+                            <span>Học viên mới</span>
+                          </span>
+                        ) : (
+                          <span className="text-slate-400 dark:text-slate-500">—</span>
+                        )}
                       </td>
 
                       <td className="py-3.5 px-4">

@@ -9,7 +9,7 @@ export function ToastContainer() {
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-[120] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)]"
+      className="fixed top-[max(1rem,env(safe-area-inset-top))] left-4 z-[120] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2rem)] pointer-events-none"
       aria-live="polite"
     >
       <AnimatePresence initial={false}>
@@ -31,12 +31,12 @@ export function ToastContainer() {
           return (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, y: 16, scale: 0.96 }}
+              initial={{ opacity: 0, y: -16, scale: 0.96 }}
               animate={{ opacity: 1, y: 0, scale: 1 }}
-              exit={{ opacity: 0, y: 8, scale: 0.96 }}
+              exit={{ opacity: 0, y: -8, scale: 0.96 }}
               transition={{ duration: 0.2, ease: 'easeOut' }}
               role={isReminder ? 'status' : undefined}
-              className={`flex items-start gap-3 px-4 py-3.5 rounded-xl bg-white dark:bg-slate-900 border shadow-lg text-sm text-slate-800 dark:text-slate-100 ${
+              className={`pointer-events-auto flex items-start gap-3 px-4 py-3.5 rounded-xl bg-white dark:bg-slate-900 border shadow-lg text-sm text-slate-800 dark:text-slate-100 ${
                 isReminder
                   ? 'border-[#FF6B00]/50 dark:border-[#FF6B00]/60 shadow-[0_8px_28px_rgba(255,107,0,0.18)]'
                   : 'border-slate-200 dark:border-slate-700'
