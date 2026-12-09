@@ -4,6 +4,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   onSnapshot,
   query,
   runTransaction,
@@ -202,6 +203,10 @@ async function getDocPreferServer(ref: ReturnType<typeof doc>) {
   return getDocFromServer(ref).catch(() => getDoc(ref));
 }
 
+async function getDocsPreferServer(q: ReturnType<typeof query>) {
+  return getDocsFromServer(q).catch(() => getDocs(q));
+}
+
 async function resolveAuthoritativeRelationship(
   hostUid: string,
   partner: EligibleEdenPartner
@@ -234,7 +239,7 @@ async function resolveAuthoritativeRelationship(
         collection(db, 'pilot_marriages'),
         where('coupleUids', 'array-contains', hostUid)
       );
-      const snap = await getDocs(q);
+      const snap = await getDocsPreferServer(q);
       for (const d of snap.docs) {
         const raw = d.data() as Record<string, unknown>;
         if (raw.status === 'married' && matchesPair(raw, 'groomUid', 'brideUid', 'coupleUids')) {
@@ -262,7 +267,7 @@ async function resolveAuthoritativeRelationship(
         collection(db, 'pilot_proposals'),
         where('participantUids', 'array-contains', hostUid)
       );
-      const snap = await getDocs(q);
+      const snap = await getDocsPreferServer(q);
       for (const d of snap.docs) {
         const raw = d.data() as Record<string, unknown>;
         if (
@@ -358,8 +363,8 @@ export async function createEdenGardenInvite(params: {
     startedAtMs: startImmediately ? now : 0,
     endsAtMs: startImmediately ? now + EDEN_GARDEN_DURATION_MS : 0,
     endedAtMs: 0,
-    hostPosition: { x: -3.2, z: 0.4, rotY: Math.PI / 2 },
-    partnerPosition: { x: 3.2, z: -0.4, rotY: -Math.PI / 2 },
+    hostPosition: { x: -3.2, z: 0.4, rotY: 1.571 },
+    partnerPosition: { x: 3.2, z: -0.4, rotY: -1.571 },
     harvestedNodeIds: [],
     hostPickedCount: 0,
     partnerPickedCount: 0,

@@ -1298,22 +1298,24 @@ service cloud.firestore {
           'hostPickedCount', 'partnerPickedCount', 'hostClaimedGems', 'partnerClaimedGems',
           'createdAtMs', 'createdAt', 'updatedAt'
         ])
-        && isValidId(data.sessionId) && data.sessionId.size() <= 80
+        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 80
         && data.participantUids is list && data.participantUids.size() == 2
-        && isValidId(data.participantUids[0])
-        && isValidId(data.participantUids[1])
+        && data.participantUids[0] is string && data.participantUids[0].size() >= 1 && data.participantUids[0].size() <= 128
+        && data.participantUids[1] is string && data.participantUids[1].size() >= 1 && data.participantUids[1].size() <= 128
         && data.participantUids[0] != data.participantUids[1]
         && data.relationshipType is string && data.relationshipType in ['married', 'engaged']
-        && isValidId(data.relationshipDocId) && data.relationshipDocId.size() <= 128
-        && isValidId(data.hostUid)
+        && data.relationshipDocId is string && data.relationshipDocId.size() >= 1 && data.relationshipDocId.size() <= 128
+        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
         && data.hostUid in data.participantUids
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && isValidMountainPilotSnapshot(data.hostEquipped)
-        && isValidId(data.partnerUid)
+        && data.hostEquipped is map && data.hostEquipped.size() == 7
+        && 'gender' in data.hostEquipped && data.hostEquipped.gender in ['male', 'female']
+        && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
         && data.partnerUid in data.participantUids
         && data.partnerUid != data.hostUid
         && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
-        && isValidMountainPilotSnapshot(data.partnerEquipped)
+        && data.partnerEquipped is map && data.partnerEquipped.size() == 7
+        && 'gender' in data.partnerEquipped && data.partnerEquipped.gender in ['male', 'female']
         && data.status is string && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
         && data.durationMs is number && data.durationMs == 1800000
         && data.invitedAtMs is number && data.invitedAtMs >= 0
@@ -1323,75 +1325,72 @@ service cloud.firestore {
         && isValidEdenPosition(data.hostPosition)
         && isValidEdenPosition(data.partnerPosition)
         && data.harvestedNodeIds is list && data.harvestedNodeIds.size() <= 96
-        && data.hostPickedCount is int && data.hostPickedCount >= 0 && data.hostPickedCount <= 96
-        && data.partnerPickedCount is int && data.partnerPickedCount >= 0 && data.partnerPickedCount <= 96
-        && data.hostClaimedGems is int && data.hostClaimedGems >= 0 && data.hostClaimedGems <= 4800
-        && data.partnerClaimedGems is int && data.partnerClaimedGems >= 0 && data.partnerClaimedGems <= 4800
+        && (data.harvestedNodeIds.size() == 0 || data.harvestedNodeIds[0] is string)
+        && data.hostPickedCount is number && data.hostPickedCount >= 0 && data.hostPickedCount <= 96
+        && data.partnerPickedCount is number && data.partnerPickedCount >= 0 && data.partnerPickedCount <= 96
+        && data.hostClaimedGems is number && data.hostClaimedGems >= 0 && data.hostClaimedGems <= 4800
+        && data.partnerClaimedGems is number && data.partnerClaimedGems >= 0 && data.partnerClaimedGems <= 4800
         && data.createdAtMs is number && data.createdAtMs >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    function isMarriedDocForPair(mData, uidA, uidB) {
-      return 'status' in mData
-        && mData.status == 'married'
-        && (
-          (
-            'coupleUids' in mData
-            && mData.coupleUids is list
-            && uidA in mData.coupleUids
-            && uidB in mData.coupleUids
-          )
-          || (
-            'groomUid' in mData
-            && 'brideUid' in mData
-            && (
-              (mData.groomUid == uidA && mData.brideUid == uidB)
-              || (mData.groomUid == uidB && mData.brideUid == uidA)
-            )
-          )
-        );
-    }
-
-    function isEngagedDocForPair(pData, uidA, uidB) {
-      return 'status' in pData
-        && pData.status in ['accepted', 'married']
-        && (
-          (
-            'participantUids' in pData
-            && pData.participantUids is list
-            && uidA in pData.participantUids
-            && uidB in pData.participantUids
-          )
-          || (
-            'proposerUid' in pData
-            && 'recipientUid' in pData
-            && (
-              (pData.proposerUid == uidA && pData.recipientUid == uidB)
-              || (pData.proposerUid == uidB && pData.recipientUid == uidA)
-            )
-          )
-        );
-    }
-
-    function isValidEdenCoupleLink(relType, relDocId, uidA, uidB) {
-      return (
-        relType == 'married'
+    function isValidEdenMarriedLink(relDocId, uidA, uidB) {
+      return isValidId(relDocId)
         && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
-        && isMarriedDocForPair(
-          get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data,
-          uidA,
-          uidB
-        )
-      ) || (
-        relType == 'engaged'
+        && 'status' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
+        && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.status == 'married'
+        && (
+          (
+            'coupleUids' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
+            && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids is list
+            && uidA in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+            && uidB in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+          )
+          || (
+            'groomUid' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
+            && 'brideUid' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
+            && (
+              (
+                get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidA
+                && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidB
+              )
+              || (
+                get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidB
+                && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidA
+              )
+            )
+          )
+        );
+    }
+
+    function isValidEdenEngagedLink(relDocId, uidA, uidB) {
+      return isValidId(relDocId)
         && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
-        && isEngagedDocForPair(
-          get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data,
-          uidA,
-          uidB
-        )
-      );
+        && 'status' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
+        && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.status in ['accepted', 'married']
+        && (
+          (
+            'participantUids' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
+            && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids is list
+            && uidA in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+            && uidB in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+          )
+          || (
+            'proposerUid' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
+            && 'recipientUid' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
+            && (
+              (
+                get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidA
+                && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidB
+              )
+              || (
+                get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidB
+                && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidA
+              )
+            )
+          )
+        );
     }
 
     // --- Collection: users (PII Isolated to Owner & Admin) ---
@@ -2861,11 +2860,23 @@ service cloud.firestore {
         && incoming().partnerClaimedGems == 0
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
-        && isValidEdenCoupleLink(
-          incoming().relationshipType,
-          incoming().relationshipDocId,
-          incoming().hostUid,
-          incoming().partnerUid
+        && (
+          (
+            incoming().relationshipType == 'married'
+            && isValidEdenMarriedLink(
+              incoming().relationshipDocId,
+              request.auth.uid,
+              incoming().partnerUid
+            )
+          )
+          || (
+            incoming().relationshipType == 'engaged'
+            && isValidEdenEngagedLink(
+              incoming().relationshipDocId,
+              request.auth.uid,
+              incoming().partnerUid
+            )
+          )
         );
       allow update: if isVerifiedUser()
         && !isRevokedUser()
