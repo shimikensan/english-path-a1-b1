@@ -13,6 +13,7 @@ import {
   Dumbbell,
   Feather,
   Flame,
+  Flower2,
   Focus,
   Gamepad2,
   Gem,
@@ -101,6 +102,7 @@ const MAIN_NAV: NavItem[] = [
   { id: 'games', label: 'Game từ vựng', icon: Gamepad2 },
   { id: 'sunflower-farm', label: 'Nông trại vui vẻ', icon: Sprout },
   { id: 'mountain-climb', label: 'Leo Núi 3D (2P)', icon: Mountain },
+  { id: 'eden-garden', label: 'Vườn địa đàng', icon: Flower2 },
   { id: 'practice', label: 'Luyện tập', icon: Dumbbell },
   { id: 'quizzes', label: 'Kiểm tra', icon: ClipboardCheck },
   { id: 'saved', label: 'Từ đã lưu', icon: BookMarked },
@@ -129,6 +131,7 @@ export function Layout({
     hangarHydrated,
     claimDailyCheckIn,
     pendingMountainInvitesCount,
+    pendingEdenInvitesCount,
     addToast,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
@@ -251,6 +254,7 @@ export function Layout({
                   item.id === 'roadmap')));
           const isLeaderboardItem = item.id === 'leaderboard';
           const isMountainItem = item.id === 'mountain-climb';
+          const isEdenItem = item.id === 'eden-garden';
           const isImpacted = isLeaderboardItem && Boolean(leaderboardImpact);
           return (
             <motion.button
@@ -311,6 +315,13 @@ export function Layout({
                   className="min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
                 >
                   {pendingMountainInvitesCount > 99 ? '99+' : pendingMountainInvitesCount}
+                </span>
+              ) : isEdenItem && pendingEdenInvitesCount > 0 ? (
+                <span
+                  title={`Có ${pendingEdenInvitesCount} lời mời Vườn địa đàng đang chờ`}
+                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                >
+                  {pendingEdenInvitesCount > 99 ? '99+' : pendingEdenInvitesCount}
                 </span>
               ) : null}
             </motion.button>

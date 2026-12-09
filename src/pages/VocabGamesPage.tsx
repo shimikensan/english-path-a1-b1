@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Flower2,
   Gamepad2,
   Grid3x3,
   Mountain,
@@ -56,11 +57,13 @@ function readScores(storageKey: string): GameHighScores {
 interface VocabGamesPageProps {
   onOpenSunflowerFarm?: () => void;
   onOpenMountainClimb?: () => void;
+  onOpenEdenGarden?: () => void;
 }
 
 export function VocabGamesPage({
   onOpenSunflowerFarm,
   onOpenMountainClimb,
+  onOpenEdenGarden,
 }: VocabGamesPageProps) {
   const { profile, lessons, recordStudyActivity, awardBonusGems } = useApp();
   const [activeGame, setActiveGame] = useState<ActiveVocabGame>('wordalot');
@@ -298,6 +301,36 @@ export function VocabGamesPage({
             className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
             <span>Vào Leo Núi 3D</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      {/* Featured 3D Eden Garden (Couples Only) Banner */}
+      {onOpenEdenGarden && (
+        <div className="rounded-2xl border border-rose-500/35 bg-gradient-to-r from-rose-500/12 via-slate-900 to-amber-500/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-rose-400/15 border border-rose-400/40 text-rose-300 flex items-center justify-center shrink-0">
+              <Flower2 className="w-6 h-6" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider text-rose-300">
+                Thế giới 3D Three.js & GSAP · Dành cho cặp đôi
+              </div>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">
+                Vườn địa đàng (30 phút · +50 Ngọc/hoa & quả)
+              </h3>
+              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                Chỉ dành riêng cho người đã kết hôn hoặc đã cầu hôn thành công! Cùng nhau dạo qua cầu suối xanh, cột đá thành cổ châu Âu, hái hoa & bứt quả nhận +50 Ngọc mỗi món.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenEdenGarden}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Vào Vườn địa đàng</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

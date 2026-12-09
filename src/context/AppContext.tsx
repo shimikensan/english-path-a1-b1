@@ -127,8 +127,10 @@ import {
   settleMountainTimeoutPenaltyTx,
   subscribeMyMountainClimbs,
 } from '../services/mountainClimbService';
+import { subscribeMyEdenGardens } from '../services/edenGardenService';
 import { getMountainPeakConfig } from '../data/mountainClimb';
 import type {
+  EdenGardenDoc,
   LeaderboardEntryDoc,
   LearnerCEFRLevel,
   LessonDoc,
@@ -343,6 +345,8 @@ interface AppContextValue {
   clearFarmTheftHistory: () => Promise<boolean>;
   myMountainClimbs: MountainClimbDoc[];
   pendingMountainInvitesCount: number;
+  myEdenGardens: EdenGardenDoc[];
+  pendingEdenInvitesCount: number;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -417,6 +421,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [myProposals, setMyProposals] = useState<PilotProposalDoc[]>([]);
   const [activeMarriages, setActiveMarriages] = useState<PilotMarriageDoc[]>([]);
   const [myMountainClimbs, setMyMountainClimbs] = useState<MountainClimbDoc[]>([]);
+  const [myEdenGardens, setMyEdenGardens] = useState<EdenGardenDoc[]>([]);
   const claimingListingIdsRef = useRef<Set<string>>(new Set());
   const claimingMountainIdsRef = useRef<Set<string>>(new Set());
   const settlingMountainTimeoutIdsRef = useRef<Set<string>>(new Set());
@@ -887,6 +892,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           (climbs) => {
             if (!cancelled) {
               setMyMountainClimbs(climbs);
+            }
+          },
+          (err) => {
+            if (isFirestoreQuotaError(err)) {
+              notifyQuotaExceeded();
+            }
+          }
+        )
+      );
+      unsubscribers.push(
+        subscribeMyEdenGardens(
+          firebaseUser.uid,
+          (gardens) => {
+            if (!cancelled) {
+              setMyEdenGardens(gardens);
             }
           },
           (err) => {
@@ -3202,6 +3222,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ).length;
   }, [myMountainClimbs, currentAuthUid]);
 
+  const pendingEdenInvitesCount = useMemo(() => {
+    if (!currentAuthUid) return 0;
+    return myEdenGardens.filter(
+      (g) => g.status === 'pending' && g.partnerUid === currentAuthUid
+    ).length;
+  }, [myEdenGardens, currentAuthUid]);
+
   const proposeMarriage = useCallback(
     async (params: {
       recipientUid: string;
@@ -3604,6 +3631,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         clearFarmTheftHistory,
         myMountainClimbs,
         pendingMountainInvitesCount,
+        myEdenGardens,
+        pendingEdenInvitesCount,
       }}
     >
       {children}

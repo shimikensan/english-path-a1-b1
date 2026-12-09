@@ -1,0 +1,132 @@
+import React, { useMemo, useState } from 'react';
+import { Check, Clock, Flower2, Heart, Sparkles, X } from 'lucide-react';
+import { useApp } from '../../context/AppContext';
+import {
+  formatEdenGardenError,
+  openEdenGardenSession,
+  respondEdenGardenInvite,
+} from '../../services/edenGardenService';
+import type { EdenGardenDoc } from '../../types';
+import { playLevelFanfare, playTileClick } from '../../utils/gameSfx';
+
+interface EdenGardenManagerProps {
+  onOpenEdenRoute: () => void;
+}
+
+export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
+  onOpenEdenRoute,
+}) => {
+  const { profile, firebaseUser, myEdenGardens, addToast } = useApp();
+  const uid = firebaseUser?.uid || profile?.uid || '';
+
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
+
+  const floatingInvite: EdenGardenDoc | null = useMemo(() => {
+    if (!uid) return null;
+    return (
+      myEdenGardens.find(
+        (g) =>
+          g.status === 'pending' &&
+          g.partnerUid === uid &&
+          !dismissedIds.has(g.sessionId)
+      ) || null
+    );
+  }, [myEdenGardens, uid, dismissedIds]);
+
+  if (!floatingInvite) return null;
+
+  const handleRespond = async (decision: 'active' | 'declined') => {
+    if (!uid || busyId) return;
+    setBusyId(floatingInvite.sessionId);
+    try {
+      await respondEdenGardenInvite({
+        sessionId: floatingInvite.sessionId,
+        partnerUid: uid,
+        decision,
+      });
+      if (decision === 'active') {
+        playLevelFanfare();
+        addToast('success', `Đã bước vào Vườn địa đàng cùng ${floatingInvite.hostName}!`);
+        openEdenGardenSession(floatingInvite.sessionId);
+        onOpenEdenRoute();
+      } else {
+        playTileClick();
+        addToast('info', 'Đã từ chối lời mời Vườn địa đàng.');
+      }
+    } catch (err) {
+      addToast('error', formatEdenGardenError(err, 'Không thể phản hồi lời mời Vườn địa đàng.'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div className="fixed bottom-4 left-4 z-50 w-[min(92vw,390px)] rounded-2xl border border-rose-400/60 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden">
+      <div className="px-4 py-3 bg-gradient-to-r from-rose-500/15 via-amber-500/12 to-sky-500/15 border-b border-rose-200/70 dark:border-rose-800/50 flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0">
+            <Flower2 className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
+              <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
+              <span>Lời mời Vườn địa đàng 3D</span>
+            </div>
+            <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+              {floatingInvite.hostName} mời bạn dạo vườn!
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() =>
+            setDismissedIds((prev) => new Set(prev).add(floatingInvite.sessionId))
+          }
+          className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+          aria-label="Ẩn thông báo"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      <div className="p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-300 border border-rose-500/20">
+            {floatingInvite.relationshipType === 'married'
+              ? '❤️ Vợ / Chồng'
+              : '💍 Đính hôn'}
+          </span>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/20">
+            <Clock className="w-3 h-3" />
+            Tối đa 30 phút
+          </span>
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+            <Sparkles className="w-3 h-3" />
+            +50 Ngọc/hoa & quả
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={busyId === floatingInvite.sessionId}
+            onClick={() => void handleRespond('active')}
+            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+          >
+            <Check className="w-3.5 h-3.5" />
+            <span>Chấp nhận & Vào vườn</span>
+          </button>
+          <button
+            type="button"
+            disabled={busyId === floatingInvite.sessionId}
+            onClick={() => void handleRespond('declined')}
+            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer disabled:opacity-60"
+          >
+            Từ chối
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};

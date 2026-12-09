@@ -25,6 +25,7 @@ function createFirestoreInstance(): Firestore {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
+        experimentalAutoDetectLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
@@ -110,7 +111,17 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+function isTransientConnectionError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  if (code === 'unavailable' || code === 'deadline-exceeded') return true;
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? '').toLowerCase();
+  return msg.includes('the client is offline') || msg.includes('could not reach cloud firestore');
+}
+
 export async function testConnection(): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+    return false;
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
@@ -118,13 +129,26 @@ export async function testConnection(): Promise<boolean> {
     if (isFirestoreQuotaError(error)) {
       return false;
     }
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
-      return false;
+    if (isTransientConnectionError(error)) {
+      // One gentle retry after long-polling transport negotiates
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      try {
+        await getDocFromServer(doc(db, 'test', 'connection'));
+        return true;
+      } catch (retryErr) {
+        if (isFirestoreQuotaError(retryErr) || isTransientConnectionError(retryErr)) {
+          return false;
+        }
+        return true;
+      }
     }
     // Permission denied on test/connection still confirms online connectivity to Firestore
     return true;
   }
 }
 
-void testConnection();
+if (typeof window !== 'undefined') {
+  window.setTimeout(() => {
+    void testConnection();
+  }, 800);
+}

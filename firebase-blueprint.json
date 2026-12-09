@@ -2283,6 +2283,98 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "EdenGarden": {
+      "title": "EdenGarden",
+      "description": "Real-time 2-player 3D Eden Garden session restricted to engaged or married couples, featuring 30-minute countdown and +50 Gems per flower or fruit harvested.",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "participantUids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 2,
+          "maxItems": 2
+        },
+        "relationshipType": {
+          "type": "string",
+          "enum": ["married", "engaged"]
+        },
+        "relationshipDocId": { "type": "string", "minLength": 4, "maxLength": 100 },
+        "hostUid": { "type": "string" },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "hostEquipped": { "$ref": "#/entities/MountainPilotSnapshot" },
+        "partnerUid": { "type": "string" },
+        "partnerName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "partnerEquipped": { "$ref": "#/entities/MountainPilotSnapshot" },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "ended", "declined", "cancelled"]
+        },
+        "durationMs": { "type": "number", "minimum": 1800000, "maximum": 1800000 },
+        "invitedAtMs": { "type": "number", "minimum": 0 },
+        "startedAtMs": { "type": "number", "minimum": 0 },
+        "endsAtMs": { "type": "number", "minimum": 0 },
+        "endedAtMs": { "type": "number", "minimum": 0 },
+        "hostPosition": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "z": { "type": "number" },
+            "rotY": { "type": "number" }
+          },
+          "required": ["x", "z", "rotY"]
+        },
+        "partnerPosition": {
+          "type": "object",
+          "properties": {
+            "x": { "type": "number" },
+            "z": { "type": "number" },
+            "rotY": { "type": "number" }
+          },
+          "required": ["x", "z", "rotY"]
+        },
+        "harvestedNodeIds": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 96
+        },
+        "hostPickedCount": { "type": "integer", "minimum": 0 },
+        "partnerPickedCount": { "type": "integer", "minimum": 0 },
+        "hostClaimedGems": { "type": "integer", "minimum": 0 },
+        "partnerClaimedGems": { "type": "integer", "minimum": 0 },
+        "createdAtMs": { "type": "number", "minimum": 0 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "sessionId",
+        "participantUids",
+        "relationshipType",
+        "relationshipDocId",
+        "hostUid",
+        "hostName",
+        "hostEquipped",
+        "partnerUid",
+        "partnerName",
+        "partnerEquipped",
+        "status",
+        "durationMs",
+        "invitedAtMs",
+        "startedAtMs",
+        "endsAtMs",
+        "endedAtMs",
+        "hostPosition",
+        "partnerPosition",
+        "harvestedNodeIds",
+        "hostPickedCount",
+        "partnerPickedCount",
+        "hostClaimedGems",
+        "partnerClaimedGems",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2397,6 +2489,10 @@
     "/mountain_climbs/{sessionId}": {
       "schema": { "$ref": "#/entities/MountainClimb" },
       "description": "Real-time 2-player cooperative English trivia mountain climbs (Leo Nui) initiated from the Leaderboard."
+    },
+    "/eden_gardens/{sessionId}": {
+      "schema": { "$ref": "#/entities/EdenGarden" },
+      "description": "Real-time 2-player 3D Eden Garden (Vuon Dia Dang) sessions exclusively for engaged or married couples, capped at 30 minutes."
     },
     "/system_announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/SystemAnnouncement" },

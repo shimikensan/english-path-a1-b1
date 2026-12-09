@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock,
   Crown,
+  Flower2,
   Gem,
   Heart,
   HeartCrack,
@@ -68,9 +69,13 @@ function fireWeddingConfetti(): void {
 
 interface MarriageHubManagerProps {
   onNavigateToPilotHangar?: () => void;
+  onOpenEdenGarden?: () => void;
 }
 
-export function MarriageHubManager({ onNavigateToPilotHangar }: MarriageHubManagerProps) {
+export function MarriageHubManager({
+  onNavigateToPilotHangar,
+  onOpenEdenGarden,
+}: MarriageHubManagerProps) {
   const {
     profile,
     firebaseUser,
@@ -709,6 +714,22 @@ export function MarriageHubManager({ onNavigateToPilotHangar }: MarriageHubManag
                             .
                           </p>
                         </div>
+                        {onOpenEdenGarden && (
+                          <div className="pt-1 flex justify-center">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTileClick();
+                                setHubOpen(false);
+                                onOpenEdenGarden();
+                              }}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold shadow-sm cursor-pointer"
+                            >
+                              <Flower2 className="w-3.5 h-3.5" />
+                              <span>Mời vợ/chồng vào Vườn địa đàng (30 phút)</span>
+                            </button>
+                          </div>
+                        )}
                         <div className="pt-2 border-t border-rose-200/70 dark:border-rose-800/50 flex flex-col items-center gap-1.5">
                           <button
                             type="button"
@@ -763,6 +784,22 @@ export function MarriageHubManager({ onNavigateToPilotHangar }: MarriageHubManag
                             Hai bạn đã đính hôn thành công! Đang chờ nhân vật Nam ({myActiveEngagement.groomName}) chuẩn bị đủ{' '}
                             <strong>{WEDDING_MIN_GEMS_REQUIRED.toLocaleString('vi-VN')} Ngọc</strong> trong mục <strong>Phi Công 3D</strong> để tổ chức đám cưới.
                           </p>
+                        )}
+                        {onOpenEdenGarden && (
+                          <div className="pt-1">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                playTileClick();
+                                setHubOpen(false);
+                                onOpenEdenGarden();
+                              }}
+                              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-500/15 hover:bg-rose-500/25 text-rose-700 dark:text-rose-200 text-xs font-extrabold cursor-pointer"
+                            >
+                              <Flower2 className="w-3.5 h-3.5" />
+                              <span>Mời vào Vườn địa đàng (+50 Ngọc/hoa & quả)</span>
+                            </button>
+                          </div>
                         )}
                       </div>
                     ) : (

@@ -1260,7 +1260,7 @@ service cloud.firestore {
         && data.targetRoute is string && data.targetRoute.size() <= 40
         && data.targetRoute in [
           '', 'dashboard', 'pilot-hangar', 'roadmap', 'specialized', 'toeic',
-          'ielts', 'ai-tutor', 'english-club', 'sunflower-farm', 'mountain-climb',
+          'ielts', 'ai-tutor', 'english-club', 'sunflower-farm', 'mountain-climb', 'eden-garden',
           'vocabulary', 'patterns', 'reading', 'stories', 'games', 'leaderboard', 'feedback'
         ]
         && data.ctaLabel is string && data.ctaLabel.size() <= 60
@@ -1270,6 +1270,82 @@ service cloud.firestore {
         && data.updatedAtMs is number && data.updatedAtMs >= data.createdAtMs
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidEdenPosition(pos) {
+      return pos is map
+        && pos.keys().hasAll(['x', 'z', 'rotY'])
+        && pos.keys().hasOnly(['x', 'z', 'rotY'])
+        && pos.x is number && pos.x >= -60 && pos.x <= 60
+        && pos.z is number && pos.z >= -60 && pos.z <= 60
+        && pos.rotY is number && pos.rotY >= -12 && pos.rotY <= 12;
+    }
+
+    function isValidEdenGarden(data) {
+      return data.keys().hasAll([
+          'sessionId', 'participantUids', 'relationshipType', 'relationshipDocId',
+          'hostUid', 'hostName', 'hostEquipped', 'partnerUid', 'partnerName', 'partnerEquipped',
+          'status', 'durationMs', 'invitedAtMs', 'startedAtMs', 'endsAtMs', 'endedAtMs',
+          'hostPosition', 'partnerPosition', 'harvestedNodeIds',
+          'hostPickedCount', 'partnerPickedCount', 'hostClaimedGems', 'partnerClaimedGems',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'sessionId', 'participantUids', 'relationshipType', 'relationshipDocId',
+          'hostUid', 'hostName', 'hostEquipped', 'partnerUid', 'partnerName', 'partnerEquipped',
+          'status', 'durationMs', 'invitedAtMs', 'startedAtMs', 'endsAtMs', 'endedAtMs',
+          'hostPosition', 'partnerPosition', 'harvestedNodeIds',
+          'hostPickedCount', 'partnerPickedCount', 'hostClaimedGems', 'partnerClaimedGems',
+          'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.sessionId) && data.sessionId.size() <= 80
+        && data.participantUids is list && data.participantUids.size() == 2
+        && isValidId(data.participantUids[0])
+        && isValidId(data.participantUids[1])
+        && data.participantUids[0] != data.participantUids[1]
+        && data.relationshipType is string && data.relationshipType in ['married', 'engaged']
+        && isValidId(data.relationshipDocId) && data.relationshipDocId.size() <= 100
+        && isValidId(data.hostUid)
+        && data.hostUid in data.participantUids
+        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
+        && isValidMountainPilotSnapshot(data.hostEquipped)
+        && isValidId(data.partnerUid)
+        && data.partnerUid in data.participantUids
+        && data.partnerUid != data.hostUid
+        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
+        && isValidMountainPilotSnapshot(data.partnerEquipped)
+        && data.status is string && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
+        && data.durationMs is number && data.durationMs == 1800000
+        && data.invitedAtMs is number && data.invitedAtMs >= 0
+        && data.startedAtMs is number && data.startedAtMs >= 0
+        && data.endsAtMs is number && data.endsAtMs >= 0
+        && data.endedAtMs is number && data.endedAtMs >= 0
+        && isValidEdenPosition(data.hostPosition)
+        && isValidEdenPosition(data.partnerPosition)
+        && data.harvestedNodeIds is list && data.harvestedNodeIds.size() <= 96
+        && data.hostPickedCount is int && data.hostPickedCount >= 0 && data.hostPickedCount <= 96
+        && data.partnerPickedCount is int && data.partnerPickedCount >= 0 && data.partnerPickedCount <= 96
+        && data.hostClaimedGems is int && data.hostClaimedGems >= 0 && data.hostClaimedGems <= 4800
+        && data.partnerClaimedGems is int && data.partnerClaimedGems >= 0 && data.partnerClaimedGems <= 4800
+        && data.createdAtMs is number && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEdenCoupleLink(relType, relDocId, uidA, uidB) {
+      return (
+        relType == 'married'
+        && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
+        && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.status == 'married'
+        && uidA in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+        && uidB in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+      ) || (
+        relType == 'engaged'
+        && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
+        && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.status == 'accepted'
+        && uidA in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+        && uidB in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+      );
     }
 
     // --- Collection: users (PII Isolated to Owner & Admin) ---
@@ -2696,6 +2772,153 @@ service cloud.firestore {
             && incoming().partnerClaimedGems <= existing().rewardedStepsCount * existing().perQuestionGems
             && incoming().diff(existing()).affectedKeys().hasOnly(['partnerTimeoutSettled', 'partnerClaimedGems', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+        );
+      allow delete: if isValidId(sessionId) && isAdmin();
+    }
+
+    // --- Collection: eden_gardens (2-Player 3D Garden for Engaged or Married Couples) ---
+    match /eden_gardens/{sessionId} {
+      allow get: if isValidId(sessionId) && (
+        isAdmin()
+        || (
+          isSignedIn() && (
+            resource == null
+            || request.auth.uid in existing().participantUids
+          )
+        )
+      );
+      allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(sessionId)
+        && isValidEdenGarden(incoming())
+        && incoming().sessionId == sessionId
+        && incoming().hostUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().startedAtMs == 0
+        && incoming().endsAtMs == 0
+        && incoming().endedAtMs == 0
+        && incoming().harvestedNodeIds.size() == 0
+        && incoming().hostPickedCount == 0
+        && incoming().partnerPickedCount == 0
+        && incoming().hostClaimedGems == 0
+        && incoming().partnerClaimedGems == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isValidEdenCoupleLink(
+          incoming().relationshipType,
+          incoming().relationshipDocId,
+          incoming().hostUid,
+          incoming().partnerUid
+        );
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(sessionId)
+        && isValidEdenGarden(incoming())
+        && incoming().sessionId == existing().sessionId
+        && incoming().participantUids == existing().participantUids
+        && incoming().relationshipType == existing().relationshipType
+        && incoming().relationshipDocId == existing().relationshipDocId
+        && incoming().hostUid == existing().hostUid
+        && incoming().hostName == existing().hostName
+        && incoming().hostEquipped == existing().hostEquipped
+        && incoming().partnerUid == existing().partnerUid
+        && incoming().partnerName == existing().partnerName
+        && incoming().partnerEquipped == existing().partnerEquipped
+        && incoming().durationMs == existing().durationMs
+        && incoming().invitedAtMs == existing().invitedAtMs
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Invited partner accepts and starts 30-minute countdown
+          || (
+            existing().status == 'pending'
+            && existing().partnerUid == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().startedAtMs > 0
+            && incoming().endsAtMs == incoming().startedAtMs + 1800000
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'startedAtMs', 'endsAtMs', 'updatedAt'])
+          )
+          // Action 2: Invited partner declines
+          || (
+            existing().status == 'pending'
+            && existing().partnerUid == request.auth.uid
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3: Host cancels pending invite
+          || (
+            existing().status == 'pending'
+            && existing().hostUid == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 4: Host updates own 3D position inside garden
+          || (
+            existing().status == 'active'
+            && existing().hostUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostPosition', 'updatedAt'])
+          )
+          // Action 4b: Partner updates own 3D position inside garden
+          || (
+            existing().status == 'active'
+            && existing().partnerUid == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partnerPosition', 'updatedAt'])
+          )
+          // Action 5: Host picks 1 flower/fruit (+50 Gems)
+          || (
+            existing().status == 'active'
+            && existing().hostUid == request.auth.uid
+            && incoming().harvestedNodeIds.size() == existing().harvestedNodeIds.size() + 1
+            && incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds)
+            && incoming().hostPickedCount == existing().hostPickedCount + 1
+            && incoming().hostClaimedGems >= existing().hostClaimedGems
+            && incoming().hostClaimedGems <= incoming().hostPickedCount * 50
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'hostPickedCount', 'hostClaimedGems', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'hostPickedCount', 'updatedAt'])
+            )
+          )
+          // Action 5b: Partner picks 1 flower/fruit (+50 Gems)
+          || (
+            existing().status == 'active'
+            && existing().partnerUid == request.auth.uid
+            && incoming().harvestedNodeIds.size() == existing().harvestedNodeIds.size() + 1
+            && incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds)
+            && incoming().partnerPickedCount == existing().partnerPickedCount + 1
+            && incoming().partnerClaimedGems >= existing().partnerClaimedGems
+            && incoming().partnerClaimedGems <= incoming().partnerPickedCount * 50
+            && (
+              incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'partnerPickedCount', 'partnerClaimedGems', 'updatedAt'])
+              || incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'partnerPickedCount', 'updatedAt'])
+            )
+          )
+          // Action 6: Host syncs claimed gems monotonically
+          || (
+            existing().status in ['active', 'ended']
+            && existing().hostUid == request.auth.uid
+            && incoming().hostClaimedGems > existing().hostClaimedGems
+            && incoming().hostClaimedGems <= existing().hostPickedCount * 50
+            && incoming().diff(existing()).affectedKeys().hasOnly(['hostClaimedGems', 'updatedAt'])
+          )
+          // Action 6b: Partner syncs claimed gems monotonically
+          || (
+            existing().status in ['active', 'ended']
+            && existing().partnerUid == request.auth.uid
+            && incoming().partnerClaimedGems > existing().partnerClaimedGems
+            && incoming().partnerClaimedGems <= existing().partnerPickedCount * 50
+            && incoming().diff(existing()).affectedKeys().hasOnly(['partnerClaimedGems', 'updatedAt'])
+          )
+          // Action 7: Either participant ends active session (30m countdown finished or couple leaves)
+          || (
+            existing().status == 'active'
+            && request.auth.uid in existing().participantUids
+            && incoming().status == 'ended'
+            && incoming().endedAtMs > 0
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAtMs', 'updatedAt'])
           )
         );
       allow delete: if isValidId(sessionId) && isAdmin();

@@ -1,0 +1,481 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  onSnapshot,
+  query,
+  runTransaction,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import {
+  EDEN_GARDEN_DURATION_MS,
+  EDEN_HARVEST_NODE_BY_ID,
+  EDEN_REWARD_PER_ITEM_GEMS,
+  type EligibleEdenPartner,
+} from '../data/edenGardenCatalog';
+import { normalizeMountainPilotSnapshot } from '../data/mountainClimb';
+import type { PilotHangarState } from '../data/pilotGearCatalog';
+import {
+  auth,
+  db,
+  isFirestoreQuotaError,
+} from '../firebase';
+import type {
+  EdenAvatarPos,
+  EdenGardenDoc,
+  LeaderboardEntryDoc,
+  MountainPilotSnapshot,
+  PilotHangarDoc,
+} from '../types';
+import {
+  buildCleanPilotHangarPayload,
+  ensureUserProfile,
+  normalizeHangarState,
+  preserveExistingHangarMonotonicFields,
+} from './firestoreService';
+
+const COLLECTION = 'eden_gardens';
+
+// --- UI Event Bus ---
+const edenSessionListeners = new Set<(sessionId: string | null) => void>();
+let pendingEdenSessionTarget: string | null | undefined = undefined;
+let suppressAutoSelectEden = false;
+
+export function openEdenGardenSession(sessionId: string | null): void {
+  suppressAutoSelectEden = sessionId === null;
+  pendingEdenSessionTarget = sessionId;
+  edenSessionListeners.forEach((cb) => cb(sessionId));
+}
+
+export function openEdenGardenLobby(): void {
+  openEdenGardenSession(null);
+}
+
+export function consumePendingEdenSessionTarget(): string | null | undefined {
+  const next = pendingEdenSessionTarget;
+  pendingEdenSessionTarget = undefined;
+  return next;
+}
+
+export function shouldSuppressEdenAutoOpen(): boolean {
+  return suppressAutoSelectEden;
+}
+
+export function setSuppressEdenAutoOpen(suppress: boolean): void {
+  suppressAutoSelectEden = suppress;
+}
+
+export function subscribeEdenSessionOpen(
+  callback: (sessionId: string | null) => void
+): () => void {
+  edenSessionListeners.add(callback);
+  return () => {
+    edenSessionListeners.delete(callback);
+  };
+}
+
+function serializePilotSnapshot(eq: MountainPilotSnapshot): MountainPilotSnapshot {
+  return {
+    gender: eq.gender === 'female' ? 'female' : 'male',
+    helmet: eq.helmet,
+    goggles: eq.goggles,
+    suit: eq.suit,
+    scarf: eq.scarf,
+    backpack: eq.backpack,
+    companion: eq.companion,
+  };
+}
+
+function isRecoverableTxError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  return (
+    code === 'aborted' ||
+    code === 'failed-precondition' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'internal' ||
+    code === 'unknown'
+  );
+}
+
+export function formatEdenGardenError(err: unknown, fallback: string): string {
+  if (isFirestoreQuotaError(err)) {
+    return 'Hệ thống lưu trữ đã chạm giới hạn hôm nay (Quota exceeded). Vui lòng thử lại sau.';
+  }
+  const code = (err as { code?: string } | null)?.code || '';
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const lower = msg.toLowerCase();
+
+  if (code === 'permission-denied' || lower.includes('permission-denied')) {
+    return 'Chỉ hai người đã kết hôn hoặc đã cầu hôn thành công mới được mời nhau vào Vườn địa đàng.';
+  }
+  if (code === 'unavailable' || lower.includes('unavailable') || lower.includes('offline')) {
+    return 'Kết nối Firestore tạm gián đoạn. Vui lòng thử lại sau vài giây.';
+  }
+  if (err instanceof Error && msg.trim()) {
+    return msg;
+  }
+  return fallback;
+}
+
+export function subscribeMyEdenGardens(
+  uid: string,
+  onUpdate: (sessions: EdenGardenDoc[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, COLLECTION),
+    where('participantUids', 'array-contains', uid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => d.data() as EdenGardenDoc)
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      onUpdate(list);
+    },
+    (err) => {
+      onError?.(err);
+    }
+  );
+}
+
+async function fetchPartnerEquippedSnapshot(partnerUid: string): Promise<MountainPilotSnapshot> {
+  try {
+    const snap = await getDoc(doc(db, 'leaderboard', partnerUid));
+    if (snap.exists()) {
+      const entry = snap.data() as Partial<LeaderboardEntryDoc>;
+      return normalizeMountainPilotSnapshot(entry.pilotEquipped);
+    }
+  } catch {
+    // Fallback to default pilot look
+  }
+  return normalizeMountainPilotSnapshot(undefined);
+}
+
+export async function createEdenGardenInvite(params: {
+  hostUid: string;
+  hostName: string;
+  hostEquipped: Partial<MountainPilotSnapshot>;
+  partner: EligibleEdenPartner;
+}): Promise<EdenGardenDoc> {
+  const { hostUid, hostName, hostEquipped, partner } = params;
+
+  if (!auth.currentUser || auth.currentUser.uid !== hostUid) {
+    throw new Error('Phiên đăng nhập không khớp. Vui lòng đăng nhập lại.');
+  }
+
+  await ensureUserProfile(auth.currentUser);
+  const partnerEquipped = await fetchPartnerEquippedSnapshot(partner.partnerUid);
+
+  const now = Date.now();
+  const randSuffix = Math.random().toString(36).slice(2, 8);
+  const sessionId = `eden_${now}_${randSuffix}`;
+
+  const payload: EdenGardenDoc = {
+    sessionId,
+    participantUids: [hostUid, partner.partnerUid],
+    relationshipType: partner.relationshipType,
+    relationshipDocId: partner.relationshipDocId,
+    hostUid,
+    hostName: hostName.trim().slice(0, 100) || 'Phi công',
+    hostEquipped: serializePilotSnapshot(normalizeMountainPilotSnapshot(hostEquipped)),
+    partnerUid: partner.partnerUid,
+    partnerName: partner.partnerName.trim().slice(0, 100) || 'Bạn đời',
+    partnerEquipped: serializePilotSnapshot(partnerEquipped),
+    status: 'pending',
+    durationMs: EDEN_GARDEN_DURATION_MS,
+    invitedAtMs: now,
+    startedAtMs: 0,
+    endsAtMs: 0,
+    endedAtMs: 0,
+    hostPosition: { x: -3.2, z: 0.4, rotY: Math.PI / 2 },
+    partnerPosition: { x: 3.2, z: -0.4, rotY: -Math.PI / 2 },
+    harvestedNodeIds: [],
+    hostPickedCount: 0,
+    partnerPickedCount: 0,
+    hostClaimedGems: 0,
+    partnerClaimedGems: 0,
+    createdAtMs: now,
+  };
+
+  await setDoc(doc(db, COLLECTION, sessionId), {
+    ...payload,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  return payload;
+}
+
+export async function respondEdenGardenInvite(params: {
+  sessionId: string;
+  partnerUid: string;
+  decision: 'active' | 'declined';
+}): Promise<void> {
+  const { sessionId, partnerUid, decision } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Lời mời Vườn địa đàng không còn tồn tại.');
+      }
+      const data = snap.data() as EdenGardenDoc;
+      if (data.partnerUid !== partnerUid) {
+        throw new Error('Bạn không phải người được mời trong phòng này.');
+      }
+      if (data.status !== 'pending') {
+        throw new Error('Lời mời này đã được xử lý trước đó.');
+      }
+
+      if (decision === 'active') {
+        const startedAtMs = Date.now();
+        tx.update(ref, {
+          status: 'active',
+          startedAtMs,
+          endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.update(ref, {
+          status: 'declined',
+          updatedAt: serverTimestamp(),
+        });
+      }
+    });
+  } catch (err) {
+    if (!isRecoverableTxError(err)) throw err;
+    if (decision === 'active') {
+      const startedAtMs = Date.now();
+      await updateDoc(ref, {
+        status: 'active',
+        startedAtMs,
+        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        status: 'declined',
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+}
+
+export async function cancelEdenGardenInvite(params: {
+  sessionId: string;
+  hostUid: string;
+}): Promise<void> {
+  const { sessionId, hostUid } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) return;
+  const data = snap.data() as EdenGardenDoc;
+  if (data.hostUid !== hostUid || data.status !== 'pending') return;
+  await updateDoc(ref, {
+    status: 'cancelled',
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function endEdenGardenSession(params: {
+  sessionId: string;
+  uid: string;
+}): Promise<void> {
+  const { sessionId, uid } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+  try {
+    await runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) return;
+      const data = snap.data() as EdenGardenDoc;
+      if (!data.participantUids.includes(uid) || data.status !== 'active') return;
+      tx.update(ref, {
+        status: 'ended',
+        endedAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      });
+    });
+  } catch (err) {
+    if (!isRecoverableTxError(err)) throw err;
+    await updateDoc(ref, {
+      status: 'ended',
+      endedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+}
+
+export async function updateEdenAvatarPosition(params: {
+  sessionId: string;
+  isHost: boolean;
+  position: EdenAvatarPos;
+}): Promise<void> {
+  const { sessionId, isHost, position } = params;
+  const safePos: EdenAvatarPos = {
+    x: Number(Math.max(-55, Math.min(55, position.x)).toFixed(2)),
+    z: Number(Math.max(-55, Math.min(55, position.z)).toFixed(2)),
+    rotY: Number(Math.max(-10, Math.min(10, position.rotY)).toFixed(3)),
+  };
+  const field = isHost ? 'hostPosition' : 'partnerPosition';
+  try {
+    await updateDoc(doc(db, COLLECTION, sessionId), {
+      [field]: safePos,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking live avatar sync
+  }
+}
+
+export async function pickEdenGardenItemTx(params: {
+  sessionId: string;
+  uid: string;
+  nodeId: string;
+  localHangar: PilotHangarState;
+}): Promise<{
+  gainedGems: number;
+  nextHangar: PilotHangarState;
+}> {
+  const { sessionId, uid, nodeId, localHangar } = params;
+
+  const nodeSpec = EDEN_HARVEST_NODE_BY_ID[nodeId];
+  if (!nodeSpec) {
+    throw new Error('Vật phẩm trong vườn không hợp lệ.');
+  }
+
+  const gardenRef = doc(db, COLLECTION, sessionId);
+  const hangarRef = doc(db, 'pilot_hangar', uid);
+
+  const runAtomicTx = async () =>
+    runTransaction(db, async (tx) => {
+      const [gardenSnap, hangarSnap] = await Promise.all([
+        tx.get(gardenRef),
+        tx.get(hangarRef),
+      ]);
+      if (!gardenSnap.exists()) {
+        throw new Error('Phiên Vườn địa đàng không tồn tại.');
+      }
+      const garden = gardenSnap.data() as EdenGardenDoc;
+      if (!garden.participantUids.includes(uid)) {
+        throw new Error('Bạn không có quyền hái trong phòng này.');
+      }
+      if (garden.status !== 'active') {
+        throw new Error('Phiên Vườn địa đàng đã kết thúc.');
+      }
+      if (garden.endsAtMs > 0 && Date.now() > garden.endsAtMs + 2500) {
+        throw new Error('Đã hết 30 phút dạo vườn!');
+      }
+      if (garden.harvestedNodeIds.includes(nodeId)) {
+        throw new Error('Bông hoa / trái cây này vừa được hái rồi!');
+      }
+
+      const isHost = garden.hostUid === uid;
+      const nextHarvested = [...garden.harvestedNodeIds, nodeId];
+      const nextPickedCount = (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1;
+      const nextClaimedGems =
+        (isHost ? garden.hostClaimedGems : garden.partnerClaimedGems) +
+        EDEN_REWARD_PER_ITEM_GEMS;
+
+      const baseHangar = hangarSnap.exists()
+        ? normalizeHangarState(hangarSnap.data() as Partial<PilotHangarDoc>)
+        : normalizeHangarState(localHangar);
+      const safeHangar = preserveExistingHangarMonotonicFields(
+        hangarSnap.exists() ? (hangarSnap.data() as Partial<PilotHangarDoc>) : undefined,
+        {
+          ...baseHangar,
+          bonusGems: (baseHangar.bonusGems || 0) + EDEN_REWARD_PER_ITEM_GEMS,
+        }
+      );
+
+      tx.update(gardenRef, {
+        harvestedNodeIds: nextHarvested,
+        ...(isHost
+          ? { hostPickedCount: nextPickedCount, hostClaimedGems: nextClaimedGems }
+          : { partnerPickedCount: nextPickedCount, partnerClaimedGems: nextClaimedGems }),
+        updatedAt: serverTimestamp(),
+      });
+
+      const hangarPayload = buildCleanPilotHangarPayload(uid, safeHangar);
+      if (hangarSnap.exists()) {
+        tx.update(hangarRef, { ...hangarPayload, updatedAt: serverTimestamp() });
+      } else {
+        tx.set(hangarRef, { ...hangarPayload, updatedAt: serverTimestamp() });
+      }
+
+      return {
+        gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
+        nextHangar: safeHangar,
+      };
+    });
+
+  try {
+    return await runAtomicTx();
+  } catch (err) {
+    if (!isRecoverableTxError(err)) throw err;
+
+    // Resilient sequential fallback: mark item picked first (cannot double-pick), then credit hangar
+    const [gardenSnap, hangarSnap] = await Promise.all([
+      getDoc(gardenRef),
+      getDoc(hangarRef),
+    ]);
+    if (!gardenSnap.exists()) {
+      throw new Error('Phiên Vườn địa đàng không tồn tại.');
+    }
+    const garden = gardenSnap.data() as EdenGardenDoc;
+    if (!garden.participantUids.includes(uid) || garden.status !== 'active') {
+      throw new Error('Phiên Vườn địa đàng đã kết thúc.');
+    }
+    if (garden.harvestedNodeIds.includes(nodeId)) {
+      throw new Error('Bông hoa / trái cây này vừa được hái rồi!');
+    }
+
+    const isHost = garden.hostUid === uid;
+    const nextHarvested = [...garden.harvestedNodeIds, nodeId];
+    const nextPickedCount = (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1;
+
+    await updateDoc(gardenRef, {
+      harvestedNodeIds: nextHarvested,
+      ...(isHost ? { hostPickedCount: nextPickedCount } : { partnerPickedCount: nextPickedCount }),
+      updatedAt: serverTimestamp(),
+    });
+
+    const baseHangar = hangarSnap.exists()
+      ? normalizeHangarState(hangarSnap.data() as Partial<PilotHangarDoc>)
+      : normalizeHangarState(localHangar);
+    const safeHangar = preserveExistingHangarMonotonicFields(
+      hangarSnap.exists() ? (hangarSnap.data() as Partial<PilotHangarDoc>) : undefined,
+      {
+        ...baseHangar,
+        bonusGems: (baseHangar.bonusGems || 0) + EDEN_REWARD_PER_ITEM_GEMS,
+      }
+    );
+
+    const hangarPayload = buildCleanPilotHangarPayload(uid, safeHangar);
+    await setDoc(
+      hangarRef,
+      { ...hangarPayload, updatedAt: serverTimestamp() },
+      { merge: true }
+    );
+
+    const nextClaimedGems =
+      (isHost ? garden.hostClaimedGems : garden.partnerClaimedGems) +
+      EDEN_REWARD_PER_ITEM_GEMS;
+    await updateDoc(gardenRef, {
+      ...(isHost ? { hostClaimedGems: nextClaimedGems } : { partnerClaimedGems: nextClaimedGems }),
+      updatedAt: serverTimestamp(),
+    }).catch(() => undefined);
+
+    return {
+      gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
+      nextHangar: safeHangar,
+    };
+  }
+}

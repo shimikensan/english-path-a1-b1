@@ -832,6 +832,45 @@ export interface MountainInviteTarget {
   partnerEquipped?: Partial<LeaderboardPilotEquipped>;
 }
 
+export type EdenRelationshipType = 'married' | 'engaged';
+
+export type EdenGardenStatus = 'pending' | 'active' | 'ended' | 'declined' | 'cancelled';
+
+export interface EdenAvatarPos {
+  x: number;
+  z: number;
+  rotY: number;
+}
+
+export interface EdenGardenDoc {
+  sessionId: string;
+  participantUids: [string, string];
+  relationshipType: EdenRelationshipType;
+  relationshipDocId: string;
+  hostUid: string;
+  hostName: string;
+  hostEquipped: MountainPilotSnapshot;
+  partnerUid: string;
+  partnerName: string;
+  partnerEquipped: MountainPilotSnapshot;
+  status: EdenGardenStatus;
+  durationMs: number;
+  invitedAtMs: number;
+  startedAtMs: number;
+  endsAtMs: number;
+  endedAtMs: number;
+  hostPosition: EdenAvatarPos;
+  partnerPosition: EdenAvatarPos;
+  harvestedNodeIds: string[];
+  hostPickedCount: number;
+  partnerPickedCount: number;
+  hostClaimedGems: number;
+  partnerClaimedGems: number;
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
 export type AppRoute =
   | 'dashboard'
   | 'pilot-hangar'
@@ -843,6 +882,7 @@ export type AppRoute =
   | 'english-club'
   | 'sunflower-farm'
   | 'mountain-climb'
+  | 'eden-garden'
   | 'vocabulary'
   | 'patterns'
   | 'reading'
