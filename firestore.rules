@@ -2371,15 +2371,11 @@ service cloud.firestore {
         && isValidPilotProposal(incoming())
         && incoming().proposalId == existing().proposalId
         && incoming().proposerUid == existing().proposerUid
-        && incoming().proposerName == existing().proposerName
         && incoming().proposerGender == existing().proposerGender
         && incoming().recipientUid == existing().recipientUid
-        && incoming().recipientName == existing().recipientName
         && incoming().recipientGender == existing().recipientGender
         && incoming().groomUid == existing().groomUid
-        && incoming().groomName == existing().groomName
         && incoming().brideUid == existing().brideUid
-        && incoming().brideName == existing().brideName
         && incoming().participantUids == existing().participantUids
         && incoming().feeGems == existing().feeGems
         && incoming().message == existing().message
@@ -2394,6 +2390,10 @@ service cloud.firestore {
             && existing().recipientUid == request.auth.uid
             && incoming().marriageId == ''
             && incoming().respondedAtMs > 0
+            && incoming().proposerName == existing().proposerName
+            && incoming().recipientName == existing().recipientName
+            && incoming().groomName == existing().groomName
+            && incoming().brideName == existing().brideName
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
           )
           // Action 2: Opposite-gender recipient declines pending proposal
@@ -2403,6 +2403,10 @@ service cloud.firestore {
             && existing().recipientUid == request.auth.uid
             && incoming().marriageId == ''
             && incoming().respondedAtMs > 0
+            && incoming().proposerName == existing().proposerName
+            && incoming().recipientName == existing().recipientName
+            && incoming().groomName == existing().groomName
+            && incoming().brideName == existing().brideName
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
           )
           // Action 3: Proposer cancels pending proposal before response
@@ -2412,6 +2416,10 @@ service cloud.firestore {
             && existing().proposerUid == request.auth.uid
             && incoming().marriageId == ''
             && incoming().respondedAtMs > 0
+            && incoming().proposerName == existing().proposerName
+            && incoming().recipientName == existing().recipientName
+            && incoming().groomName == existing().groomName
+            && incoming().brideName == existing().brideName
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
           )
           // Action 4: Engaged Groom (Male Pilot) organizes wedding atomically with 20,000 Gems & marriage doc
@@ -2421,8 +2429,20 @@ service cloud.firestore {
             && existing().groomUid == request.auth.uid
             && isValidId(incoming().marriageId)
             && incoming().respondedAtMs == existing().respondedAtMs
+            && incoming().proposerName == existing().proposerName
+            && incoming().recipientName == existing().recipientName
+            && incoming().groomName == existing().groomName
+            && incoming().brideName == existing().brideName
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'marriageId', 'updatedAt'])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Action 5: Participant updates their own profile name
+          || (
+            request.auth.uid in existing().participantUids
+            && incoming().status == existing().status
+            && incoming().marriageId == existing().marriageId
+            && incoming().respondedAtMs == existing().respondedAtMs
+            && incoming().diff(existing()).affectedKeys().hasOnly(['proposerName', 'recipientName', 'groomName', 'brideName', 'updatedAt'])
           )
           || isAdmin()
         );
@@ -2489,6 +2509,21 @@ service cloud.firestore {
               'status', 'divorcedByUid', 'divorcedByName', 'divorceCostGems', 'divorcedAtMs', 'updatedAt'
             ])
             && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid))
+          )
+          // Spouse updates their name in marriage doc
+          || (
+            existing().status == 'married'
+            && request.auth.uid in existing().coupleUids
+            && incoming().status == 'married'
+            && incoming().marriageId == existing().marriageId
+            && incoming().proposalId == existing().proposalId
+            && incoming().groomUid == existing().groomUid
+            && incoming().brideUid == existing().brideUid
+            && incoming().coupleUids == existing().coupleUids
+            && incoming().weddingCostGems == existing().weddingCostGems
+            && incoming().marriedAtMs == existing().marriedAtMs
+            && incoming().createdAt == existing().createdAt
+            && incoming().diff(existing()).affectedKeys().hasOnly(['groomName', 'brideName', 'updatedAt'])
           )
         );
       allow delete: if isValidId(marriageId) && isAdmin();

@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  getDocs,
   onSnapshot,
   query,
   runTransaction,
@@ -10,6 +11,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  type DocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -1128,3 +1130,58 @@ export async function divorceMarriage(params: {
     handleFirestoreError(error, OperationType.WRITE, marriagePath);
   }
 }
+
+export async function syncUserNameAcrossRelationships(uid: string, newName: string): Promise<void> {
+  const safeName = truncate(newName.trim(), 100);
+  if (!uid || !safeName) return;
+  try {
+    const propQuery1 = query(collection(db, 'pilot_proposals'), where('proposerUid', '==', uid));
+    const propQuery2 = query(collection(db, 'pilot_proposals'), where('recipientUid', '==', uid));
+    const [snap1, snap2] = await Promise.all([getDocs(propQuery1), getDocs(propQuery2)]);
+    const proposalMap = new Map<string, DocumentSnapshot>();
+    snap1.docs.forEach((d: DocumentSnapshot) => proposalMap.set(d.id, d));
+    snap2.docs.forEach((d: DocumentSnapshot) => proposalMap.set(d.id, d));
+
+    for (const [id, docSnap] of proposalMap) {
+      const data = docSnap.data() as Record<string, any>;
+      const updates: Record<string, any> = { updatedAt: serverTimestamp() };
+      if (data.proposerUid === uid && data.proposerName !== safeName) {
+        updates.proposerName = safeName;
+        if (data.groomUid === uid) updates.groomName = safeName;
+        if (data.brideUid === uid) updates.brideName = safeName;
+      }
+      if (data.recipientUid === uid && data.recipientName !== safeName) {
+        updates.recipientName = safeName;
+        if (data.groomUid === uid) updates.groomName = safeName;
+        if (data.brideUid === uid) updates.brideName = safeName;
+      }
+      if (Object.keys(updates).length > 1) {
+        await updateDoc(doc(db, 'pilot_proposals', id), updates).catch(() => undefined);
+      }
+    }
+
+    const marQuery1 = query(collection(db, 'pilot_marriages'), where('groomUid', '==', uid));
+    const marQuery2 = query(collection(db, 'pilot_marriages'), where('brideUid', '==', uid));
+    const [marSnap1, marSnap2] = await Promise.all([getDocs(marQuery1), getDocs(marQuery2)]);
+    const marriageMap = new Map<string, DocumentSnapshot>();
+    marSnap1.docs.forEach((d: DocumentSnapshot) => marriageMap.set(d.id, d));
+    marSnap2.docs.forEach((d: DocumentSnapshot) => marriageMap.set(d.id, d));
+
+    for (const [id, docSnap] of marriageMap) {
+      const data = docSnap.data() as Record<string, any>;
+      const updates: Record<string, any> = { updatedAt: serverTimestamp() };
+      if (data.groomUid === uid && data.groomName !== safeName) {
+        updates.groomName = safeName;
+      }
+      if (data.brideUid === uid && data.brideName !== safeName) {
+        updates.brideName = safeName;
+      }
+      if (Object.keys(updates).length > 1) {
+        await updateDoc(doc(db, 'pilot_marriages', id), updates).catch(() => undefined);
+      }
+    }
+  } catch (err) {
+    console.warn('Failed to sync user name across proposals/marriages:', err);
+  }
+}
+

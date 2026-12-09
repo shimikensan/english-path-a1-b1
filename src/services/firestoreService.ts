@@ -24,6 +24,7 @@ import {
   DEFAULT_READING_PASSAGES,
   getDefaultLessonsByLevel,
 } from '../data';
+import { syncUserNameAcrossRelationships } from './marriageService';
 import {
   computeEarnedLevelBadgeIds,
   sanitizeEarnedLevelBadges,
@@ -301,6 +302,9 @@ export async function updateUserProfileData(
 
   try {
     await updateDoc(ref, payload);
+    if (updates.fullName !== undefined) {
+      void syncUserNameAcrossRelationships(uid, updates.fullName).catch(() => undefined);
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
