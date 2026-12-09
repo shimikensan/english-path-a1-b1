@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   onSnapshot,
   query,
@@ -197,6 +198,10 @@ async function fetchPartnerEquippedSnapshot(partnerUid: string): Promise<Mountai
   return normalizeMountainPilotSnapshot(undefined);
 }
 
+async function getDocPreferServer(ref: ReturnType<typeof doc>) {
+  return getDocFromServer(ref).catch(() => getDoc(ref));
+}
+
 async function resolveAuthoritativeRelationship(
   hostUid: string,
   partner: EligibleEdenPartner
@@ -218,7 +223,7 @@ async function resolveAuthoritativeRelationship(
 
   try {
     if (partner.relationshipType === 'married') {
-      const directSnap = await getDoc(doc(db, 'pilot_marriages', partner.relationshipDocId));
+      const directSnap = await getDocPreferServer(doc(db, 'pilot_marriages', partner.relationshipDocId));
       if (directSnap.exists()) {
         const raw = directSnap.data() as Record<string, unknown>;
         if (raw.status === 'married' && matchesPair(raw, 'groomUid', 'brideUid', 'coupleUids')) {
@@ -237,11 +242,11 @@ async function resolveAuthoritativeRelationship(
         }
       }
     } else {
-      const directSnap = await getDoc(doc(db, 'pilot_proposals', partner.relationshipDocId));
+      const directSnap = await getDocPreferServer(doc(db, 'pilot_proposals', partner.relationshipDocId));
       if (directSnap.exists()) {
         const raw = directSnap.data() as Record<string, unknown>;
         if (raw.status === 'married' && typeof raw.marriageId === 'string' && raw.marriageId) {
-          const mSnap = await getDoc(doc(db, 'pilot_marriages', raw.marriageId));
+          const mSnap = await getDocPreferServer(doc(db, 'pilot_marriages', raw.marriageId));
           if (mSnap.exists() && mSnap.data()?.status === 'married') {
             return { relationshipType: 'married', relationshipDocId: mSnap.id };
           }
@@ -279,6 +284,36 @@ async function resolveAuthoritativeRelationship(
     relationshipType: partner.relationshipType,
     relationshipDocId: partner.relationshipDocId,
   };
+}
+
+function validateEdenPayloadPreflight(payload: EdenGardenDoc): string[] {
+  const issues: string[] = [];
+  const validIdRe = /^[a-zA-Z0-9_-]{1,128}$/;
+  if (!validIdRe.test(payload.sessionId) || payload.sessionId.length > 80) issues.push('sessionId');
+  if (!validIdRe.test(payload.relationshipDocId)) issues.push('relationshipDocId');
+  if (!validIdRe.test(payload.hostUid)) issues.push('hostUid');
+  if (!validIdRe.test(payload.partnerUid) || payload.partnerUid === payload.hostUid) issues.push('partnerUid');
+  if (!payload.hostName || payload.hostName.length > 100) issues.push('hostName');
+  if (!payload.partnerName || payload.partnerName.length > 100) issues.push('partnerName');
+  if (payload.durationMs !== 1800000) issues.push('durationMs');
+  if (payload.status === 'active' && (payload.startedAtMs <= 0 || payload.endsAtMs !== payload.startedAtMs + 1800000)) {
+    issues.push('timer');
+  }
+  const gearSlots = ['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'] as const;
+  (
+    [
+      ['hostEq', payload.hostEquipped],
+      ['partnerEq', payload.partnerEquipped],
+    ] as const
+  ).forEach(([label, eq]) => {
+    if (eq.gender !== 'male' && eq.gender !== 'female') issues.push(`${label}.gender`);
+    for (const slot of gearSlots) {
+      if (typeof eq[slot] !== 'string' || !validIdRe.test(eq[slot])) {
+        issues.push(`${label}.${slot}`);
+      }
+    }
+  });
+  return issues;
 }
 
 export async function createEdenGardenInvite(params: {
@@ -333,6 +368,11 @@ export async function createEdenGardenInvite(params: {
     createdAtMs: now,
   };
 
+  const preflightIssues = validateEdenPayloadPreflight(payload);
+  if (preflightIssues.length > 0) {
+    throw new Error(`Dữ liệu Vườn địa đàng chưa hợp lệ (${preflightIssues.join(', ')}).`);
+  }
+
   try {
     await withPermissionRetry(() =>
       setDoc(doc(db, COLLECTION, sessionId), {
@@ -346,10 +386,27 @@ export async function createEdenGardenInvite(params: {
       const tokenRes = await auth.currentUser.getIdTokenResult(true).catch(() => null);
       const emailVerifiedClaim = tokenRes?.claims?.email_verified === true;
       const relColl = resolvedRel.relationshipType === 'married' ? 'pilot_marriages' : 'pilot_proposals';
-      const relSnap = await getDoc(doc(db, relColl, resolvedRel.relationshipDocId)).catch(() => null);
+      const [relSnap, revSnap] = await Promise.all([
+        getDocPreferServer(doc(db, relColl, resolvedRel.relationshipDocId)).catch(() => null),
+        getDocFromServer(doc(db, 'revoked_users', hostUid)).catch(() => null),
+      ]);
+      const relData = relSnap?.exists() ? (relSnap.data() as Record<string, unknown>) : null;
+      const relPairMatch = relData
+        ? resolvedRel.relationshipType === 'married'
+          ? (Array.isArray(relData.coupleUids) &&
+              relData.coupleUids.includes(hostUid) &&
+              relData.coupleUids.includes(partner.partnerUid)) ||
+            (relData.groomUid === hostUid && relData.brideUid === partner.partnerUid) ||
+            (relData.groomUid === partner.partnerUid && relData.brideUid === hostUid)
+          : (Array.isArray(relData.participantUids) &&
+              relData.participantUids.includes(hostUid) &&
+              relData.participantUids.includes(partner.partnerUid)) ||
+            (relData.proposerUid === hostUid && relData.recipientUid === partner.partnerUid) ||
+            (relData.proposerUid === partner.partnerUid && relData.recipientUid === hostUid)
+        : false;
       const relInfo = relSnap?.exists()
-        ? `${relColl}:${relSnap.id}(${String(relSnap.data()?.status || '?')})`
-        : `${relColl}:${resolvedRel.relationshipDocId}(missing)`;
+        ? `${relColl}:${relSnap.id}(${String(relData?.status || '?')},pair=${relPairMatch},rev=${revSnap?.exists() ?? '?'})`
+        : `${relColl}:${resolvedRel.relationshipDocId}(missing,rev=${revSnap?.exists() ?? '?'})`;
       console.error('EdenGarden create rejected:', {
         sessionId,
         hostUid,

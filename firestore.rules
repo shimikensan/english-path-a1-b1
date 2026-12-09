@@ -1333,7 +1333,8 @@ service cloud.firestore {
     }
 
     function isMarriedDocForPair(mData, uidA, uidB) {
-      return mData.status == 'married'
+      return 'status' in mData
+        && mData.status == 'married'
         && (
           (
             'coupleUids' in mData
@@ -1353,7 +1354,8 @@ service cloud.firestore {
     }
 
     function isEngagedDocForPair(pData, uidA, uidB) {
-      return pData.status in ['accepted', 'married']
+      return 'status' in pData
+        && pData.status in ['accepted', 'married']
         && (
           (
             'participantUids' in pData
