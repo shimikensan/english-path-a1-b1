@@ -1335,62 +1335,60 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidEdenMarriedLink(relDocId, uidA, uidB) {
-      return isValidId(relDocId)
-        && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
-        && 'status' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
-        && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.status == 'married'
+    function isMarriedDocPairSafe(relDocId, uidA, uidB) {
+      let mData = get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data;
+      return 'status' in mData
+        && mData.status == 'married'
         && (
           (
-            'coupleUids' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
-            && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids is list
-            && uidA in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
-            && uidB in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+            'coupleUids' in mData
+            && mData.coupleUids is list
+            && uidA in mData.coupleUids
+            && uidB in mData.coupleUids
           )
           || (
-            'groomUid' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
-            && 'brideUid' in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data
+            'groomUid' in mData
+            && 'brideUid' in mData
             && (
-              (
-                get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidA
-                && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidB
-              )
-              || (
-                get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidB
-                && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidA
-              )
+              (mData.groomUid == uidA && mData.brideUid == uidB)
+              || (mData.groomUid == uidB && mData.brideUid == uidA)
             )
           )
         );
     }
 
-    function isValidEdenEngagedLink(relDocId, uidA, uidB) {
-      return isValidId(relDocId)
-        && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
-        && 'status' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
-        && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.status in ['accepted', 'married']
+    function isEngagedDocPairSafe(relDocId, uidA, uidB) {
+      let pData = get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data;
+      return 'status' in pData
+        && pData.status in ['accepted', 'married']
         && (
           (
-            'participantUids' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
-            && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids is list
-            && uidA in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
-            && uidB in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+            'participantUids' in pData
+            && pData.participantUids is list
+            && uidA in pData.participantUids
+            && uidB in pData.participantUids
           )
           || (
-            'proposerUid' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
-            && 'recipientUid' in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data
+            'proposerUid' in pData
+            && 'recipientUid' in pData
             && (
-              (
-                get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidA
-                && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidB
-              )
-              || (
-                get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidB
-                && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidA
-              )
+              (pData.proposerUid == uidA && pData.recipientUid == uidB)
+              || (pData.proposerUid == uidB && pData.recipientUid == uidA)
             )
           )
         );
+    }
+
+    function isValidEdenMarriedLink(relDocId, uidA, uidB) {
+      return isValidId(relDocId)
+        && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
+        && isMarriedDocPairSafe(relDocId, uidA, uidB);
+    }
+
+    function isValidEdenEngagedLink(relDocId, uidA, uidB) {
+      return isValidId(relDocId)
+        && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
+        && isEngagedDocPairSafe(relDocId, uidA, uidB);
     }
 
     // --- Collection: users (PII Isolated to Owner & Admin) ---

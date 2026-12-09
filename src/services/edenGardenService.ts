@@ -391,9 +391,15 @@ export async function createEdenGardenInvite(params: {
       const tokenRes = await auth.currentUser.getIdTokenResult(true).catch(() => null);
       const emailVerifiedClaim = tokenRes?.claims?.email_verified === true;
       const relColl = resolvedRel.relationshipType === 'married' ? 'pilot_marriages' : 'pilot_proposals';
-      const [relSnap, revSnap] = await Promise.all([
+      const [relSnap, revSnap, edenProbe, mclimbProbe] = await Promise.all([
         getDocPreferServer(doc(db, relColl, resolvedRel.relationshipDocId)).catch(() => null),
         getDocFromServer(doc(db, 'revoked_users', hostUid)).catch(() => null),
+        getDocFromServer(doc(db, 'eden_gardens', '__probe_nonexistent__'))
+          .then((s) => `ok:${s.exists()}`)
+          .catch((e) => `err:${(e as { code?: string })?.code || 'unknown'}`),
+        getDocFromServer(doc(db, 'mountain_climbs', '__probe_nonexistent__'))
+          .then((s) => `ok:${s.exists()}`)
+          .catch((e) => `err:${(e as { code?: string })?.code || 'unknown'}`),
       ]);
       const relData = relSnap?.exists() ? (relSnap.data() as Record<string, unknown>) : null;
       const relPairMatch = relData
@@ -410,8 +416,8 @@ export async function createEdenGardenInvite(params: {
             (relData.proposerUid === partner.partnerUid && relData.recipientUid === hostUid)
         : false;
       const relInfo = relSnap?.exists()
-        ? `${relColl}:${relSnap.id}(${String(relData?.status || '?')},pair=${relPairMatch},rev=${revSnap?.exists() ?? '?'})`
-        : `${relColl}:${resolvedRel.relationshipDocId}(missing,rev=${revSnap?.exists() ?? '?'})`;
+        ? `${relColl}:${relSnap.id}(${String(relData?.status || '?')},pair=${relPairMatch},rev=${revSnap?.exists() ?? '?'},eGet=${edenProbe},mGet=${mclimbProbe})`
+        : `${relColl}:${resolvedRel.relationshipDocId}(missing,rev=${revSnap?.exists() ?? '?'},eGet=${edenProbe},mGet=${mclimbProbe})`;
       console.error('EdenGarden create rejected:', {
         sessionId,
         hostUid,

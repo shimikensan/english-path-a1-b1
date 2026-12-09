@@ -955,6 +955,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           (err) => {
             if (isFirestoreQuotaError(err)) {
               notifyQuotaExceeded();
+            } else {
+              console.warn('EdenGarden subscription error:', err);
             }
           }
         )
