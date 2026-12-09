@@ -90,6 +90,35 @@ function serializePilotSnapshot(eq: MountainPilotSnapshot): MountainPilotSnapsho
   };
 }
 
+function isPermissionError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code;
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return (
+    code === 'permission-denied' ||
+    code === 'unauthenticated' ||
+    msg.includes('Missing or insufficient permissions') ||
+    msg.toLowerCase().includes('permission-denied')
+  );
+}
+
+async function refreshAuthTokenIfPossible(): Promise<void> {
+  if (!auth.currentUser) return;
+  await auth.currentUser.reload().catch(() => undefined);
+  await auth.currentUser.getIdToken(true).catch(() => undefined);
+}
+
+async function withPermissionRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await fn();
+  } catch (err) {
+    if (isPermissionError(err) && auth.currentUser) {
+      await refreshAuthTokenIfPossible();
+      return await fn();
+    }
+    throw err;
+  }
+}
+
 function isRecoverableTxError(err: unknown): boolean {
   const code = (err as { code?: string } | null)?.code;
   return (
@@ -110,8 +139,14 @@ export function formatEdenGardenError(err: unknown, fallback: string): string {
   const msg = err instanceof Error ? err.message : String(err ?? '');
   const lower = msg.toLowerCase();
 
-  if (code === 'permission-denied' || lower.includes('permission-denied')) {
-    return 'Chỉ hai người đã kết hôn hoặc đã cầu hôn thành công mới được mời nhau vào Vườn địa đàng.';
+  if (code === 'unauthenticated' || !auth.currentUser) {
+    return 'Phiên đăng nhập đã hết hạn. Vui lòng tải lại trang hoặc đăng nhập lại để vào Vườn địa đàng.';
+  }
+  if (auth.currentUser && !auth.currentUser.emailVerified) {
+    return 'Bạn cần xác minh email tài khoản trước khi vào Vườn địa đàng.';
+  }
+  if (code === 'permission-denied' || lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
+    return 'Không thể mở Vườn địa đàng do máy chủ từ chối quyền ghi. Hãy kiểm tra kết nối mạng, trạng thái kết hôn/đính hôn của cả hai hoặc tải lại trang để làm mới phiên đăng nhập.';
   }
   if (code === 'unavailable' || lower.includes('unavailable') || lower.includes('offline')) {
     return 'Kết nối Firestore tạm gián đoạn. Vui lòng thử lại sau vài giây.';
@@ -163,14 +198,16 @@ export async function createEdenGardenInvite(params: {
   hostName: string;
   hostEquipped: Partial<MountainPilotSnapshot>;
   partner: EligibleEdenPartner;
+  startImmediately?: boolean;
 }): Promise<EdenGardenDoc> {
-  const { hostUid, hostName, hostEquipped, partner } = params;
+  const { hostUid, hostName, hostEquipped, partner, startImmediately = true } = params;
 
   if (!auth.currentUser || auth.currentUser.uid !== hostUid) {
     throw new Error('Phiên đăng nhập không khớp. Vui lòng đăng nhập lại.');
   }
 
-  await ensureUserProfile(auth.currentUser);
+  // Non-blocking profile touch: do not abort Eden Garden entry if users/{uid} lastLogin write hits a transient hiccup
+  void ensureUserProfile(auth.currentUser).catch(() => undefined);
   const partnerEquipped = await fetchPartnerEquippedSnapshot(partner.partnerUid);
 
   const now = Date.now();
@@ -188,11 +225,11 @@ export async function createEdenGardenInvite(params: {
     partnerUid: partner.partnerUid,
     partnerName: partner.partnerName.trim().slice(0, 100) || 'Bạn đời',
     partnerEquipped: serializePilotSnapshot(partnerEquipped),
-    status: 'pending',
+    status: startImmediately ? 'active' : 'pending',
     durationMs: EDEN_GARDEN_DURATION_MS,
     invitedAtMs: now,
-    startedAtMs: 0,
-    endsAtMs: 0,
+    startedAtMs: startImmediately ? now : 0,
+    endsAtMs: startImmediately ? now + EDEN_GARDEN_DURATION_MS : 0,
     endedAtMs: 0,
     hostPosition: { x: -3.2, z: 0.4, rotY: Math.PI / 2 },
     partnerPosition: { x: 3.2, z: -0.4, rotY: -Math.PI / 2 },
@@ -204,13 +241,63 @@ export async function createEdenGardenInvite(params: {
     createdAtMs: now,
   };
 
-  await setDoc(doc(db, COLLECTION, sessionId), {
-    ...payload,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
+  await withPermissionRetry(() =>
+    setDoc(doc(db, COLLECTION, sessionId), {
+      ...payload,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    })
+  );
 
   return payload;
+}
+
+export async function activateEdenGardenSession(params: {
+  sessionId: string;
+  uid: string;
+}): Promise<void> {
+  const { sessionId, uid } = params;
+  const ref = doc(db, COLLECTION, sessionId);
+
+  const runActivateTx = () =>
+    runTransaction(db, async (tx) => {
+      const snap = await tx.get(ref);
+      if (!snap.exists()) {
+        throw new Error('Phiên Vườn địa đàng không còn tồn tại.');
+      }
+      const data = snap.data() as EdenGardenDoc;
+      if (!data.participantUids.includes(uid)) {
+        throw new Error('Bạn không phải thành viên của phòng Vườn địa đàng này.');
+      }
+      if (data.status === 'active') {
+        return;
+      }
+      if (data.status !== 'pending') {
+        throw new Error('Lời mời này đã kết thúc hoặc bị hủy trước đó.');
+      }
+      const startedAtMs = Date.now();
+      tx.update(ref, {
+        status: 'active',
+        startedAtMs,
+        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+        updatedAt: serverTimestamp(),
+      });
+    });
+
+  try {
+    await withPermissionRetry(runActivateTx);
+  } catch (err) {
+    if (!isRecoverableTxError(err)) throw err;
+    const startedAtMs = Date.now();
+    await withPermissionRetry(() =>
+      updateDoc(ref, {
+        status: 'active',
+        startedAtMs,
+        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+        updatedAt: serverTimestamp(),
+      })
+    );
+  }
 }
 
 export async function respondEdenGardenInvite(params: {
@@ -221,8 +308,8 @@ export async function respondEdenGardenInvite(params: {
   const { sessionId, partnerUid, decision } = params;
   const ref = doc(db, COLLECTION, sessionId);
 
-  try {
-    await runTransaction(db, async (tx) => {
+  const runRespondTx = () =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) {
         throw new Error('Lời mời Vườn địa đàng không còn tồn tại.');
@@ -230,6 +317,9 @@ export async function respondEdenGardenInvite(params: {
       const data = snap.data() as EdenGardenDoc;
       if (data.partnerUid !== partnerUid) {
         throw new Error('Bạn không phải người được mời trong phòng này.');
+      }
+      if (decision === 'active' && data.status === 'active') {
+        return;
       }
       if (data.status !== 'pending') {
         throw new Error('Lời mời này đã được xử lý trước đó.');
@@ -250,21 +340,28 @@ export async function respondEdenGardenInvite(params: {
         });
       }
     });
+
+  try {
+    await withPermissionRetry(runRespondTx);
   } catch (err) {
     if (!isRecoverableTxError(err)) throw err;
     if (decision === 'active') {
       const startedAtMs = Date.now();
-      await updateDoc(ref, {
-        status: 'active',
-        startedAtMs,
-        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
-        updatedAt: serverTimestamp(),
-      });
+      await withPermissionRetry(() =>
+        updateDoc(ref, {
+          status: 'active',
+          startedAtMs,
+          endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+          updatedAt: serverTimestamp(),
+        })
+      );
     } else {
-      await updateDoc(ref, {
-        status: 'declined',
-        updatedAt: serverTimestamp(),
-      });
+      await withPermissionRetry(() =>
+        updateDoc(ref, {
+          status: 'declined',
+          updatedAt: serverTimestamp(),
+        })
+      );
     }
   }
 }
@@ -279,10 +376,12 @@ export async function cancelEdenGardenInvite(params: {
   if (!snap.exists()) return;
   const data = snap.data() as EdenGardenDoc;
   if (data.hostUid !== hostUid || data.status !== 'pending') return;
-  await updateDoc(ref, {
-    status: 'cancelled',
-    updatedAt: serverTimestamp(),
-  });
+  await withPermissionRetry(() =>
+    updateDoc(ref, {
+      status: 'cancelled',
+      updatedAt: serverTimestamp(),
+    })
+  );
 }
 
 export async function endEdenGardenSession(params: {
@@ -291,8 +390,8 @@ export async function endEdenGardenSession(params: {
 }): Promise<void> {
   const { sessionId, uid } = params;
   const ref = doc(db, COLLECTION, sessionId);
-  try {
-    await runTransaction(db, async (tx) => {
+  const runEndTx = () =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(ref);
       if (!snap.exists()) return;
       const data = snap.data() as EdenGardenDoc;
@@ -303,13 +402,18 @@ export async function endEdenGardenSession(params: {
         updatedAt: serverTimestamp(),
       });
     });
+
+  try {
+    await withPermissionRetry(runEndTx);
   } catch (err) {
     if (!isRecoverableTxError(err)) throw err;
-    await updateDoc(ref, {
-      status: 'ended',
-      endedAtMs: Date.now(),
-      updatedAt: serverTimestamp(),
-    });
+    await withPermissionRetry(() =>
+      updateDoc(ref, {
+        status: 'ended',
+        endedAtMs: Date.now(),
+        updatedAt: serverTimestamp(),
+      })
+    );
   }
 }
 
@@ -417,7 +521,7 @@ export async function pickEdenGardenItemTx(params: {
     });
 
   try {
-    return await runAtomicTx();
+    return await withPermissionRetry(runAtomicTx);
   } catch (err) {
     if (!isRecoverableTxError(err)) throw err;
 
@@ -441,11 +545,13 @@ export async function pickEdenGardenItemTx(params: {
     const nextHarvested = [...garden.harvestedNodeIds, nodeId];
     const nextPickedCount = (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1;
 
-    await updateDoc(gardenRef, {
-      harvestedNodeIds: nextHarvested,
-      ...(isHost ? { hostPickedCount: nextPickedCount } : { partnerPickedCount: nextPickedCount }),
-      updatedAt: serverTimestamp(),
-    });
+    await withPermissionRetry(() =>
+      updateDoc(gardenRef, {
+        harvestedNodeIds: nextHarvested,
+        ...(isHost ? { hostPickedCount: nextPickedCount } : { partnerPickedCount: nextPickedCount }),
+        updatedAt: serverTimestamp(),
+      })
+    );
 
     const baseHangar = hangarSnap.exists()
       ? normalizeHangarState(hangarSnap.data() as Partial<PilotHangarDoc>)
@@ -459,10 +565,12 @@ export async function pickEdenGardenItemTx(params: {
     );
 
     const hangarPayload = buildCleanPilotHangarPayload(uid, safeHangar);
-    await setDoc(
-      hangarRef,
-      { ...hangarPayload, updatedAt: serverTimestamp() },
-      { merge: true }
+    await withPermissionRetry(() =>
+      setDoc(
+        hangarRef,
+        { ...hangarPayload, updatedAt: serverTimestamp() },
+        { merge: true }
+      )
     );
 
     const nextClaimedGems =

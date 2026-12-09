@@ -11,10 +11,12 @@ import { playLevelFanfare, playTileClick } from '../../utils/gameSfx';
 
 interface EdenGardenManagerProps {
   onOpenEdenRoute: () => void;
+  isOnEdenRoute?: boolean;
 }
 
 export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
   onOpenEdenRoute,
+  isOnEdenRoute = false,
 }) => {
   const { profile, firebaseUser, myEdenGardens, addToast } = useApp();
   const uid = firebaseUser?.uid || profile?.uid || '';
@@ -23,18 +25,28 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
 
   const floatingInvite: EdenGardenDoc | null = useMemo(() => {
-    if (!uid) return null;
+    if (!uid || isOnEdenRoute) return null;
+    const now = Date.now();
     return (
       myEdenGardens.find(
         (g) =>
-          g.status === 'pending' &&
           g.partnerUid === uid &&
-          !dismissedIds.has(g.sessionId)
+          !dismissedIds.has(g.sessionId) &&
+          (g.status === 'pending' ||
+            (g.status === 'active' && (!g.endsAtMs || g.endsAtMs > now)))
       ) || null
     );
-  }, [myEdenGardens, uid, dismissedIds]);
+  }, [myEdenGardens, uid, dismissedIds, isOnEdenRoute]);
 
   if (!floatingInvite) return null;
+
+  const isAlreadyActive = floatingInvite.status === 'active';
+
+  const handleEnterActive = () => {
+    playLevelFanfare();
+    openEdenGardenSession(floatingInvite.sessionId);
+    onOpenEdenRoute();
+  };
 
   const handleRespond = async (decision: 'active' | 'declined') => {
     if (!uid || busyId) return;
@@ -71,10 +83,12 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
           <div className="min-w-0">
             <div className="text-[11px] font-extrabold uppercase tracking-wider text-rose-600 dark:text-rose-400 flex items-center gap-1">
               <Heart className="w-3 h-3 fill-rose-500 text-rose-500" />
-              <span>Lời mời Vườn địa đàng 3D</span>
+              <span>{isAlreadyActive ? 'Vườn địa đàng đang mở' : 'Lời mời Vườn địa đàng 3D'}</span>
             </div>
             <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-              {floatingInvite.hostName} mời bạn dạo vườn!
+              {isAlreadyActive
+                ? `${floatingInvite.hostName} đang chờ bạn trong vườn!`
+                : `${floatingInvite.hostName} mời bạn dạo vườn!`}
             </p>
           </div>
         </div>
@@ -107,25 +121,36 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-2">
+        {isAlreadyActive ? (
           <button
             type="button"
-            disabled={busyId === floatingInvite.sessionId}
-            onClick={() => void handleRespond('active')}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+            onClick={handleEnterActive}
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-extrabold cursor-pointer"
           >
-            <Check className="w-3.5 h-3.5" />
-            <span>Chấp nhận & Vào vườn</span>
+            <Flower2 className="w-3.5 h-3.5" />
+            <span>Vào Vườn 3D cùng {floatingInvite.hostName}</span>
           </button>
-          <button
-            type="button"
-            disabled={busyId === floatingInvite.sessionId}
-            onClick={() => void handleRespond('declined')}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer disabled:opacity-60"
-          >
-            Từ chối
-          </button>
-        </div>
+        ) : (
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={busyId === floatingInvite.sessionId}
+              onClick={() => void handleRespond('active')}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+            >
+              <Check className="w-3.5 h-3.5" />
+              <span>Chấp nhận & Vào vườn</span>
+            </button>
+            <button
+              type="button"
+              disabled={busyId === floatingInvite.sessionId}
+              onClick={() => void handleRespond('declined')}
+              className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-bold cursor-pointer disabled:opacity-60"
+            >
+              Từ chối
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

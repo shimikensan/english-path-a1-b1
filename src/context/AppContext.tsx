@@ -97,12 +97,14 @@ import {
 import {
   DIVORCE_COST_GEMS,
   divorceMarriage,
+  fetchMarriageById,
   organizeWeddingCeremony,
   PROPOSAL_FEE_GEMS,
   PROPOSAL_MIN_GEMS_REQUIRED,
   respondToMarriageProposal,
   sendMarriageProposal,
   subscribeActiveMarriages,
+  subscribeMyMarriage,
   subscribeMyProposals,
   triggerMarriageCelebration,
   WEDDING_COST_GEMS,
@@ -420,6 +422,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [myMarketListings, setMyMarketListings] = useState<PilotMarketListingDoc[]>([]);
   const [myProposals, setMyProposals] = useState<PilotProposalDoc[]>([]);
   const [activeMarriages, setActiveMarriages] = useState<PilotMarriageDoc[]>([]);
+  const [myDirectMarriage, setMyDirectMarriage] = useState<PilotMarriageDoc | null>(null);
   const [myMountainClimbs, setMyMountainClimbs] = useState<MountainClimbDoc[]>([]);
   const [myEdenGardens, setMyEdenGardens] = useState<EdenGardenDoc[]>([]);
   const claimingListingIdsRef = useRef<Set<string>>(new Set());
@@ -613,6 +616,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setHangarHydrated(false);
         setMyMarketListings([]);
         setMyProposals([]);
+        setMyDirectMarriage(null);
+        setMyMountainClimbs([]);
+        setMyEdenGardens([]);
         claimingListingIdsRef.current.clear();
         autoSeededRef.current = false;
         lastLeaderboardSigRef.current = '';
@@ -653,18 +659,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   // Subscribe to public PII-free married couples so Leaderboard & Pilot 3D badges stay live
   useEffect(() => {
     if (quotaExceeded || !isOnline) return;
-    const unsub = subscribeActiveMarriages(
-      (marriages) => {
-        setActiveMarriages(marriages);
-      },
-      (err) => {
-        if (isFirestoreQuotaError(err)) {
-          notifyQuotaExceeded();
+    let cancelled = false;
+    let retryTimer: number | null = null;
+    let currentUnsub: (() => void) | null = null;
+
+    const connect = () => {
+      if (cancelled) return;
+      currentUnsub?.();
+      currentUnsub = subscribeActiveMarriages(
+        (marriages) => {
+          if (!cancelled) {
+            setActiveMarriages(marriages);
+          }
+        },
+        (err) => {
+          if (cancelled) return;
+          if (isFirestoreQuotaError(err)) {
+            notifyQuotaExceeded();
+            return;
+          }
+          // Retry on transient startup/network listener termination so marriage state never stays empty
+          retryTimer = window.setTimeout(connect, 4000);
         }
+      );
+    };
+
+    connect();
+    return () => {
+      cancelled = true;
+      if (retryTimer !== null) {
+        window.clearTimeout(retryTimer);
       }
-    );
-    return () => unsub();
-  }, [quotaExceeded, isOnline, notifyQuotaExceeded]);
+      currentUnsub?.();
+    };
+  }, [quotaExceeded, isOnline, firebaseUser?.uid, notifyQuotaExceeded]);
 
   const needsEmailVerification = Boolean(firebaseUser && !firebaseUser.emailVerified);
 
@@ -849,6 +877,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           (proposals) => {
             if (!cancelled) {
               setMyProposals(proposals);
+            }
+          },
+          (err) => {
+            if (isFirestoreQuotaError(err)) {
+              notifyQuotaExceeded();
+            }
+          }
+        )
+      );
+      unsubscribers.push(
+        subscribeMyMarriage(
+          firebaseUser.uid,
+          (marriage) => {
+            if (!cancelled) {
+              setMyDirectMarriage(marriage);
             }
           },
           (err) => {
@@ -3196,12 +3239,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const myMarriage = useMemo(() => {
     if (!currentAuthUid) return null;
-    return (
+    const fromPublic =
       activeMarriages.find(
         (m) => m.groomUid === currentAuthUid || m.brideUid === currentAuthUid
-      ) ?? null
+      ) ?? null;
+    if (fromPublic) return fromPublic;
+    if (
+      myDirectMarriage &&
+      myDirectMarriage.status === 'married' &&
+      (myDirectMarriage.groomUid === currentAuthUid ||
+        myDirectMarriage.brideUid === currentAuthUid)
+    ) {
+      return myDirectMarriage;
+    }
+    return null;
+  }, [activeMarriages, myDirectMarriage, currentAuthUid]);
+
+  // Fallback: if a proposal transitioned to 'married' with marriageId but activeMarriages/direct listener lagged or missed it, fetch directly
+  useEffect(() => {
+    if (!currentAuthUid || myMarriage || quotaExceeded || !isOnline) return;
+    const marriedProposal = myProposals.find(
+      (p) => p.status === 'married' && p.marriageId
     );
-  }, [activeMarriages, currentAuthUid]);
+    if (!marriedProposal?.marriageId) return;
+    let cancelled = false;
+    void fetchMarriageById(marriedProposal.marriageId).then((docVal) => {
+      if (!cancelled && docVal && docVal.status === 'married') {
+        setMyDirectMarriage(docVal);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentAuthUid, myMarriage, myProposals, quotaExceeded, isOnline]);
 
   const myActiveEngagement = useMemo(() => {
     if (!currentAuthUid || myMarriage) return null;
@@ -3437,6 +3507,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           availableGems: gemBreakdown.availableGems,
           localHangar: hangarStateRef.current,
         });
+        setMyDirectMarriage(res.marriage);
         setHangarState(res.hangar);
         hangarStateRef.current = res.hangar;
         try {
@@ -3505,6 +3576,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         availableGems: gemBreakdown.availableGems,
         localHangar: hangarStateRef.current,
       });
+      setMyDirectMarriage(null);
       setHangarState(res.hangar);
       hangarStateRef.current = res.hangar;
       try {

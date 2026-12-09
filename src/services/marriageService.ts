@@ -296,6 +296,53 @@ export function subscribeActiveMarriages(
   );
 }
 
+export function subscribeMyMarriage(
+  uid: string,
+  onData: (marriage: PilotMarriageDoc | null) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, 'pilot_marriages'),
+    where('coupleUids', 'array-contains', uid)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: PilotMarriageDoc[] = [];
+      snap.forEach((docSnap) => {
+        const parsed = normalizeMarriageDoc(
+          docSnap.id,
+          docSnap.data() as Record<string, unknown>
+        );
+        if (parsed && parsed.status === 'married') {
+          list.push(parsed);
+        }
+      });
+      list.sort((a, b) => b.marriedAtMs - a.marriedAtMs);
+      onData(list[0] ?? null);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
+      } else {
+        handleFirestoreError(error, OperationType.LIST, `pilot_marriages(uid=${uid})`);
+      }
+    }
+  );
+}
+
+export async function fetchMarriageById(marriageId: string): Promise<PilotMarriageDoc | null> {
+  const safeId = sanitizeId(marriageId);
+  if (!safeId) return null;
+  try {
+    const snap = await getDoc(doc(db, 'pilot_marriages', safeId));
+    if (!snap.exists()) return null;
+    return normalizeMarriageDoc(snap.id, snap.data() as Record<string, unknown>);
+  } catch {
+    return null;
+  }
+}
+
 // --- Transactional Mutations ---
 
 function isPermissionError(err: unknown): boolean {

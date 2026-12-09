@@ -1304,7 +1304,7 @@ service cloud.firestore {
         && isValidId(data.participantUids[1])
         && data.participantUids[0] != data.participantUids[1]
         && data.relationshipType is string && data.relationshipType in ['married', 'engaged']
-        && isValidId(data.relationshipDocId) && data.relationshipDocId.size() <= 100
+        && isValidId(data.relationshipDocId) && data.relationshipDocId.size() <= 128
         && isValidId(data.hostUid)
         && data.hostUid in data.participantUids
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
@@ -1337,14 +1337,38 @@ service cloud.firestore {
         relType == 'married'
         && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
         && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.status == 'married'
-        && uidA in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
-        && uidB in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+        && (
+          (
+            uidA in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+            && uidB in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
+          )
+          || (
+            get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidA
+            && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidB
+          )
+          || (
+            get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidB
+            && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidA
+          )
+        )
       ) || (
         relType == 'engaged'
         && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
         && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.status == 'accepted'
-        && uidA in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
-        && uidB in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+        && (
+          (
+            uidA in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+            && uidB in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
+          )
+          || (
+            get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidA
+            && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidB
+          )
+          || (
+            get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidB
+            && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidA
+          )
+        )
       );
     }
 
@@ -2795,9 +2819,18 @@ service cloud.firestore {
         && isValidEdenGarden(incoming())
         && incoming().sessionId == sessionId
         && incoming().hostUid == request.auth.uid
-        && incoming().status == 'pending'
-        && incoming().startedAtMs == 0
-        && incoming().endsAtMs == 0
+        && (
+          (
+            incoming().status == 'pending'
+            && incoming().startedAtMs == 0
+            && incoming().endsAtMs == 0
+          )
+          || (
+            incoming().status == 'active'
+            && incoming().startedAtMs > 0
+            && incoming().endsAtMs == incoming().startedAtMs + 1800000
+          )
+        )
         && incoming().endedAtMs == 0
         && incoming().harvestedNodeIds.size() == 0
         && incoming().hostPickedCount == 0
@@ -2833,10 +2866,10 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin()
-          // Action 1: Invited partner accepts and starts 30-minute countdown
+          // Action 1: Either partner or host opens pending garden and starts 30-minute countdown
           || (
             existing().status == 'pending'
-            && existing().partnerUid == request.auth.uid
+            && request.auth.uid in existing().participantUids
             && incoming().status == 'active'
             && incoming().startedAtMs > 0
             && incoming().endsAtMs == incoming().startedAtMs + 1800000

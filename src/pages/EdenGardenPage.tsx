@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -20,9 +20,11 @@ import {
   EDEN_GARDEN_DURATION_MS,
   EDEN_HARVEST_NODES,
   EDEN_REWARD_PER_ITEM_GEMS,
+  formatEdenCountdown,
   getEligibleEdenPartner,
 } from '../data/edenGardenCatalog';
 import {
+  activateEdenGardenSession,
   cancelEdenGardenInvite,
   consumePendingEdenSessionTarget,
   createEdenGardenInvite,
@@ -75,6 +77,13 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [pickingNodeId, setPickingNodeId] = useState<string | null>(null);
   const [summarySession, setSummarySession] = useState<EdenGardenDoc | null>(null);
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const autoClosingExpiredIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 5000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const unsub = subscribeEdenSessionOpen((sessionId) => {
@@ -83,9 +92,32 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     return unsub;
   }, []);
 
+  const expiredActiveSessions = useMemo(
+    () =>
+      myEdenGardens.filter(
+        (s) => s.status === 'active' && s.endsAtMs > 0 && s.endsAtMs <= nowMs
+      ),
+    [myEdenGardens, nowMs]
+  );
+
+  // Settle any expired 30-minute active sessions automatically so they never block creating a new visit
+  useEffect(() => {
+    if (!uid || expiredActiveSessions.length === 0) return;
+    for (const s of expiredActiveSessions) {
+      if (autoClosingExpiredIdsRef.current.has(s.sessionId)) continue;
+      autoClosingExpiredIdsRef.current.add(s.sessionId);
+      void endEdenGardenSession({ sessionId: s.sessionId, uid }).catch(() => {
+        autoClosingExpiredIdsRef.current.delete(s.sessionId);
+      });
+    }
+  }, [expiredActiveSessions, uid]);
+
   const activeSessions = useMemo(
-    () => myEdenGardens.filter((s) => s.status === 'active'),
-    [myEdenGardens]
+    () =>
+      myEdenGardens.filter(
+        (s) => s.status === 'active' && (!s.endsAtMs || s.endsAtMs > nowMs)
+      ),
+    [myEdenGardens, nowMs]
   );
   const incomingInvites = useMemo(
     () => myEdenGardens.filter((s) => s.status === 'pending' && s.partnerUid === uid),
@@ -113,16 +145,24 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     [myEdenGardens, selectedSessionId]
   );
 
-  // If the current session flips to 'ended', show completion summary modal
+  // If the current session flips to 'ended' or expired, show completion summary modal
   useEffect(() => {
-    if (currentSession && currentSession.status === 'ended') {
+    if (!currentSession) return;
+    const isExpiredActive =
+      currentSession.status === 'active' &&
+      currentSession.endsAtMs > 0 &&
+      currentSession.endsAtMs <= nowMs;
+    if (currentSession.status === 'ended' || isExpiredActive) {
+      if (isExpiredActive && uid) {
+        void endEdenGardenSession({ sessionId: currentSession.sessionId, uid }).catch(() => undefined);
+      }
       setSummarySession(currentSession);
       setSuppressEdenAutoOpen(true);
       setSelectedSessionId(null);
     }
-  }, [currentSession]);
+  }, [currentSession, nowMs, uid]);
 
-  const handleSendInvite = async () => {
+  const handleSendInvite = async (startImmediately = true) => {
     if (!uid || !eligiblePartner || sendingInvite) return;
     setSendingInvite(true);
     try {
@@ -134,12 +174,21 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
           gender: hangarState.pilotGender ?? hangarState.equipped.gender ?? 'male',
         },
         partner: eligiblePartner,
+        startImmediately,
       });
-      playTileClick();
-      addToast(
-        'success',
-        `Đã gửi lời mời vào Vườn địa đàng tới ${eligiblePartner.partnerName}!`
-      );
+      if (startImmediately) {
+        playLevelFanfare();
+        addToast(
+          'success',
+          `Vườn địa đàng đã mở (30 phút)! ${eligiblePartner.partnerName} đã nhận thông báo để vào dạo vườn cùng bạn.`
+        );
+      } else {
+        playTileClick();
+        addToast(
+          'success',
+          `Đã gửi lời mời vào Vườn địa đàng tới ${eligiblePartner.partnerName}!`
+        );
+      }
       setSuppressEdenAutoOpen(false);
       setSelectedSessionId(created.sessionId);
     } catch (err) {
@@ -149,6 +198,28 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
       );
     } finally {
       setSendingInvite(false);
+    }
+  };
+
+  const handleActivatePendingSession = async (session: EdenGardenDoc) => {
+    if (!uid || busyActionId) return;
+    setBusyActionId(session.sessionId);
+    try {
+      await activateEdenGardenSession({
+        sessionId: session.sessionId,
+        uid,
+      });
+      playLevelFanfare();
+      setSuppressEdenAutoOpen(false);
+      setSelectedSessionId(session.sessionId);
+      addToast(
+        'success',
+        `Vườn địa đàng đã mở (30 phút)! ${session.partnerName} có thể tham gia bất cứ lúc nào.`
+      );
+    } catch (err) {
+      addToast('error', formatEdenGardenError(err, 'Không thể mở cổng Vườn địa đàng.'));
+    } finally {
+      setBusyActionId(null);
     }
   };
 
@@ -233,7 +304,11 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
   }, [currentSession, uid]);
 
   // Active 3D Garden Play Mode
-  if (currentSession && currentSession.status === 'active') {
+  if (
+    currentSession &&
+    currentSession.status === 'active' &&
+    (!currentSession.endsAtMs || currentSession.endsAtMs > nowMs)
+  ) {
     return (
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -388,19 +463,30 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
               </div>
 
               {!hasOpenInviteOrActiveWithPartner && (
-                <button
-                  type="button"
-                  disabled={sendingInvite}
-                  onClick={() => void handleSendInvite()}
-                  className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                >
-                  <Send className="w-4 h-4" />
-                  <span>
-                    {sendingInvite
-                      ? 'Đang gửi lời mời...'
-                      : `Mời ${eligiblePartner.partnerName} vào Vườn`}
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={sendingInvite}
+                    onClick={() => void handleSendInvite(true)}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <Flower2 className="w-4 h-4" />
+                    <span>
+                      {sendingInvite
+                        ? 'Đang mở Vườn địa đàng...'
+                        : `Mời ${eligiblePartner.partnerName} & Vào Vườn ngay`}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={sendingInvite}
+                    onClick={() => void handleSendInvite(false)}
+                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>Gửi lời mời chờ</span>
+                  </button>
+                </div>
               )}
             </div>
 
@@ -413,7 +499,11 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
                 <div className="space-y-1">
                   <div className="text-xs font-extrabold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5">
                     <Trees className="w-4 h-4" />
-                    <span>Vườn địa đàng đang mở cửa!</span>
+                    <span>
+                      Vườn địa đàng đang mở cửa!{' '}
+                      {session.endsAtMs > 0 &&
+                        `(${formatEdenCountdown(Math.max(0, session.endsAtMs - nowMs))})`}
+                    </span>
                   </div>
                   <p className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
                     Đã hái {session.harvestedNodeIds.length}/{EDEN_HARVEST_NODES.length} hoa & quả cùng{' '}
@@ -484,17 +574,28 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
                     <span>Đang chờ {inv.partnerName} chấp nhận lời mời...</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Ngay khi {inv.partnerName} bấm Chấp nhận, hai bạn sẽ bước vào Vườn địa đàng và đồng hồ 30 phút sẽ bắt đầu chạy.
+                    Bạn có thể bấm Vào Vườn trước ngay bây giờ (bắt đầu 30 phút), hoặc chờ {inv.partnerName} bấm Chấp nhận để cùng bước vào.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  disabled={busyActionId === inv.sessionId}
-                  onClick={() => void handleCancelInvite(inv)}
-                  className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 cursor-pointer shrink-0"
-                >
-                  Hủy lời mời
-                </button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={busyActionId === inv.sessionId}
+                    onClick={() => void handleActivatePendingSession(inv)}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                  >
+                    <Flower2 className="w-3.5 h-3.5" />
+                    <span>Mở cổng & Vào Vườn ngay</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyActionId === inv.sessionId}
+                    onClick={() => void handleCancelInvite(inv)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Hủy lời mời
+                  </button>
+                </div>
               </div>
             ))}
 

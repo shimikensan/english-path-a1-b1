@@ -591,7 +591,10 @@ function AppShell() {
       />
       <DirectMessageManager />
       <MountainClimbManager onOpenMountainRoute={() => handleNavigate('mountain-climb')} />
-      <EdenGardenManager onOpenEdenRoute={() => handleNavigate('eden-garden')} />
+      <EdenGardenManager
+        onOpenEdenRoute={() => handleNavigate('eden-garden')}
+        isOnEdenRoute={route === 'eden-garden'}
+      />
       <PilotGenderSelectModal />
       <SystemAnnouncementModal onNavigate={handleNavigate} />
       <DailyCheckInPromptModal />

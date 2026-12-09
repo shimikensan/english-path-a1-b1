@@ -2300,7 +2300,7 @@
           "type": "string",
           "enum": ["married", "engaged"]
         },
-        "relationshipDocId": { "type": "string", "minLength": 4, "maxLength": 100 },
+        "relationshipDocId": { "type": "string", "minLength": 4, "maxLength": 128 },
         "hostUid": { "type": "string" },
         "hostName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "hostEquipped": { "$ref": "#/entities/MountainPilotSnapshot" },
