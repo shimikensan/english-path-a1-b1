@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   onSnapshot,
   query,
   runTransaction,
@@ -146,7 +147,10 @@ export function formatEdenGardenError(err: unknown, fallback: string): string {
     return 'Bạn cần xác minh email tài khoản trước khi vào Vườn địa đàng.';
   }
   if (code === 'permission-denied' || lower.includes('permission-denied') || lower.includes('insufficient permissions')) {
-    return 'Không thể mở Vườn địa đàng do máy chủ từ chối quyền ghi. Hãy kiểm tra kết nối mạng, trạng thái kết hôn/đính hôn của cả hai hoặc tải lại trang để làm mới phiên đăng nhập.';
+    if (msg.includes('[')) {
+      return msg;
+    }
+    return 'Không thể mở Vườn địa đàng do máy chủ từ chối quyền ghi. Hãy kiểm tra trạng thái kết hôn/đính hôn của cả hai hoặc tải lại trang để làm mới phiên đăng nhập.';
   }
   if (code === 'unavailable' || lower.includes('unavailable') || lower.includes('offline')) {
     return 'Kết nối Firestore tạm gián đoạn. Vui lòng thử lại sau vài giây.';
@@ -193,6 +197,90 @@ async function fetchPartnerEquippedSnapshot(partnerUid: string): Promise<Mountai
   return normalizeMountainPilotSnapshot(undefined);
 }
 
+async function resolveAuthoritativeRelationship(
+  hostUid: string,
+  partner: EligibleEdenPartner
+): Promise<{
+  relationshipType: EligibleEdenPartner['relationshipType'];
+  relationshipDocId: string;
+}> {
+  const partnerUid = partner.partnerUid;
+
+  const matchesPair = (raw: Record<string, unknown>, aKey: string, bKey: string, listKey: string): boolean => {
+    const a = typeof raw[aKey] === 'string' ? raw[aKey] : '';
+    const b = typeof raw[bKey] === 'string' ? raw[bKey] : '';
+    if ((a === hostUid && b === partnerUid) || (a === partnerUid && b === hostUid)) {
+      return true;
+    }
+    const arr = Array.isArray(raw[listKey]) ? raw[listKey] : [];
+    return arr.includes(hostUid) && arr.includes(partnerUid);
+  };
+
+  try {
+    if (partner.relationshipType === 'married') {
+      const directSnap = await getDoc(doc(db, 'pilot_marriages', partner.relationshipDocId));
+      if (directSnap.exists()) {
+        const raw = directSnap.data() as Record<string, unknown>;
+        if (raw.status === 'married' && matchesPair(raw, 'groomUid', 'brideUid', 'coupleUids')) {
+          return { relationshipType: 'married', relationshipDocId: directSnap.id };
+        }
+      }
+      const q = query(
+        collection(db, 'pilot_marriages'),
+        where('coupleUids', 'array-contains', hostUid)
+      );
+      const snap = await getDocs(q);
+      for (const d of snap.docs) {
+        const raw = d.data() as Record<string, unknown>;
+        if (raw.status === 'married' && matchesPair(raw, 'groomUid', 'brideUid', 'coupleUids')) {
+          return { relationshipType: 'married', relationshipDocId: d.id };
+        }
+      }
+    } else {
+      const directSnap = await getDoc(doc(db, 'pilot_proposals', partner.relationshipDocId));
+      if (directSnap.exists()) {
+        const raw = directSnap.data() as Record<string, unknown>;
+        if (raw.status === 'married' && typeof raw.marriageId === 'string' && raw.marriageId) {
+          const mSnap = await getDoc(doc(db, 'pilot_marriages', raw.marriageId));
+          if (mSnap.exists() && mSnap.data()?.status === 'married') {
+            return { relationshipType: 'married', relationshipDocId: mSnap.id };
+          }
+        }
+        if (
+          (raw.status === 'accepted' || raw.status === 'married') &&
+          matchesPair(raw, 'proposerUid', 'recipientUid', 'participantUids')
+        ) {
+          return { relationshipType: 'engaged', relationshipDocId: directSnap.id };
+        }
+      }
+      const q = query(
+        collection(db, 'pilot_proposals'),
+        where('participantUids', 'array-contains', hostUid)
+      );
+      const snap = await getDocs(q);
+      for (const d of snap.docs) {
+        const raw = d.data() as Record<string, unknown>;
+        if (
+          (raw.status === 'accepted' || raw.status === 'married') &&
+          matchesPair(raw, 'proposerUid', 'recipientUid', 'participantUids')
+        ) {
+          if (raw.status === 'married' && typeof raw.marriageId === 'string' && raw.marriageId) {
+            return { relationshipType: 'married', relationshipDocId: raw.marriageId };
+          }
+          return { relationshipType: 'engaged', relationshipDocId: d.id };
+        }
+      }
+    }
+  } catch {
+    // Fall back to client-held relationship values
+  }
+
+  return {
+    relationshipType: partner.relationshipType,
+    relationshipDocId: partner.relationshipDocId,
+  };
+}
+
 export async function createEdenGardenInvite(params: {
   hostUid: string;
   hostName: string;
@@ -208,7 +296,11 @@ export async function createEdenGardenInvite(params: {
 
   // Non-blocking profile touch: do not abort Eden Garden entry if users/{uid} lastLogin write hits a transient hiccup
   void ensureUserProfile(auth.currentUser).catch(() => undefined);
-  const partnerEquipped = await fetchPartnerEquippedSnapshot(partner.partnerUid);
+
+  const [partnerEquipped, resolvedRel] = await Promise.all([
+    fetchPartnerEquippedSnapshot(partner.partnerUid),
+    resolveAuthoritativeRelationship(hostUid, partner),
+  ]);
 
   const now = Date.now();
   const randSuffix = Math.random().toString(36).slice(2, 8);
@@ -217,8 +309,8 @@ export async function createEdenGardenInvite(params: {
   const payload: EdenGardenDoc = {
     sessionId,
     participantUids: [hostUid, partner.partnerUid],
-    relationshipType: partner.relationshipType,
-    relationshipDocId: partner.relationshipDocId,
+    relationshipType: resolvedRel.relationshipType,
+    relationshipDocId: resolvedRel.relationshipDocId,
     hostUid,
     hostName: hostName.trim().slice(0, 100) || 'Phi công',
     hostEquipped: serializePilotSnapshot(normalizeMountainPilotSnapshot(hostEquipped)),
@@ -241,13 +333,42 @@ export async function createEdenGardenInvite(params: {
     createdAtMs: now,
   };
 
-  await withPermissionRetry(() =>
-    setDoc(doc(db, COLLECTION, sessionId), {
-      ...payload,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    })
-  );
+  try {
+    await withPermissionRetry(() =>
+      setDoc(doc(db, COLLECTION, sessionId), {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      })
+    );
+  } catch (err) {
+    if (isPermissionError(err) && auth.currentUser) {
+      const tokenRes = await auth.currentUser.getIdTokenResult(true).catch(() => null);
+      const emailVerifiedClaim = tokenRes?.claims?.email_verified === true;
+      const relColl = resolvedRel.relationshipType === 'married' ? 'pilot_marriages' : 'pilot_proposals';
+      const relSnap = await getDoc(doc(db, relColl, resolvedRel.relationshipDocId)).catch(() => null);
+      const relInfo = relSnap?.exists()
+        ? `${relColl}:${relSnap.id}(${String(relSnap.data()?.status || '?')})`
+        : `${relColl}:${resolvedRel.relationshipDocId}(missing)`;
+      console.error('EdenGarden create rejected:', {
+        sessionId,
+        hostUid,
+        partnerUid: partner.partnerUid,
+        emailVerifiedClaim,
+        relInfo,
+        err,
+      });
+      if (!emailVerifiedClaim) {
+        throw new Error(
+          'Phiên đăng nhập chưa có xác nhận emailVerified trong token. Hãy đăng xuất rồi đăng nhập lại. [token_unverified]'
+        );
+      }
+      throw new Error(
+        `Không thể mở Vườn địa đàng do máy chủ từ chối quyền ghi. [${relInfo}]`
+      );
+    }
+    throw err;
+  }
 
   return payload;
 }

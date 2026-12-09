@@ -150,7 +150,7 @@ function normalizeProposalDoc(
   );
 
   return {
-    proposalId: typeof raw.proposalId === 'string' && raw.proposalId ? raw.proposalId : id,
+    proposalId: id || (typeof raw.proposalId === 'string' ? raw.proposalId : ''),
     proposerUid,
     proposerName,
     proposerGender,
@@ -200,7 +200,7 @@ function normalizeMarriageDoc(
       : undefined;
 
   return {
-    marriageId: typeof raw.marriageId === 'string' && raw.marriageId ? raw.marriageId : id,
+    marriageId: id || (typeof raw.marriageId === 'string' ? raw.marriageId : ''),
     proposalId: typeof raw.proposalId === 'string' ? raw.proposalId : '',
     groomUid,
     groomName: truncate(

@@ -1332,42 +1332,62 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isMarriedDocForPair(mData, uidA, uidB) {
+      return mData.status == 'married'
+        && (
+          (
+            'coupleUids' in mData
+            && mData.coupleUids is list
+            && uidA in mData.coupleUids
+            && uidB in mData.coupleUids
+          )
+          || (
+            'groomUid' in mData
+            && 'brideUid' in mData
+            && (
+              (mData.groomUid == uidA && mData.brideUid == uidB)
+              || (mData.groomUid == uidB && mData.brideUid == uidA)
+            )
+          )
+        );
+    }
+
+    function isEngagedDocForPair(pData, uidA, uidB) {
+      return pData.status in ['accepted', 'married']
+        && (
+          (
+            'participantUids' in pData
+            && pData.participantUids is list
+            && uidA in pData.participantUids
+            && uidB in pData.participantUids
+          )
+          || (
+            'proposerUid' in pData
+            && 'recipientUid' in pData
+            && (
+              (pData.proposerUid == uidA && pData.recipientUid == uidB)
+              || (pData.proposerUid == uidB && pData.recipientUid == uidA)
+            )
+          )
+        );
+    }
+
     function isValidEdenCoupleLink(relType, relDocId, uidA, uidB) {
       return (
         relType == 'married'
         && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
-        && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.status == 'married'
-        && (
-          (
-            uidA in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
-            && uidB in get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.coupleUids
-          )
-          || (
-            get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidA
-            && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidB
-          )
-          || (
-            get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.groomUid == uidB
-            && get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data.brideUid == uidA
-          )
+        && isMarriedDocForPair(
+          get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data,
+          uidA,
+          uidB
         )
       ) || (
         relType == 'engaged'
         && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
-        && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.status == 'accepted'
-        && (
-          (
-            uidA in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
-            && uidB in get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.participantUids
-          )
-          || (
-            get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidA
-            && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidB
-          )
-          || (
-            get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.proposerUid == uidB
-            && get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data.recipientUid == uidA
-          )
+        && isEngagedDocForPair(
+          get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data,
+          uidA,
+          uidB
         )
       );
     }
