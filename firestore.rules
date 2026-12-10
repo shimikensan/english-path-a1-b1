@@ -1308,14 +1308,12 @@ service cloud.firestore {
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
         && data.hostUid in data.participantUids
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && data.hostEquipped is map && data.hostEquipped.size() == 7
-        && 'gender' in data.hostEquipped && data.hostEquipped.gender in ['male', 'female']
+        && isValidMountainPilotSnapshot(data.hostEquipped)
         && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
         && data.partnerUid in data.participantUids
         && data.partnerUid != data.hostUid
         && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
-        && data.partnerEquipped is map && data.partnerEquipped.size() == 7
-        && 'gender' in data.partnerEquipped && data.partnerEquipped.gender in ['male', 'female']
+        && isValidMountainPilotSnapshot(data.partnerEquipped)
         && data.status is string && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
         && data.durationMs is number && data.durationMs == 1800000
         && data.invitedAtMs is number && data.invitedAtMs >= 0
@@ -1335,8 +1333,7 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isMarriedDocPairSafe(relDocId, uidA, uidB) {
-      let mData = get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data;
+    function isMarriedDataPairSafe(mData, uidA, uidB) {
       return 'status' in mData
         && mData.status == 'married'
         && (
@@ -1357,8 +1354,7 @@ service cloud.firestore {
         );
     }
 
-    function isEngagedDocPairSafe(relDocId, uidA, uidB) {
-      let pData = get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data;
+    function isEngagedDataPairSafe(pData, uidA, uidB) {
       return 'status' in pData
         && pData.status in ['accepted', 'married']
         && (
@@ -1382,13 +1378,21 @@ service cloud.firestore {
     function isValidEdenMarriedLink(relDocId, uidA, uidB) {
       return isValidId(relDocId)
         && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
-        && isMarriedDocPairSafe(relDocId, uidA, uidB);
+        && isMarriedDataPairSafe(
+          get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data,
+          uidA,
+          uidB
+        );
     }
 
     function isValidEdenEngagedLink(relDocId, uidA, uidB) {
       return isValidId(relDocId)
         && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
-        && isEngagedDocPairSafe(relDocId, uidA, uidB);
+        && isEngagedDataPairSafe(
+          get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data,
+          uidA,
+          uidB
+        );
     }
 
     // --- Collection: users (PII Isolated to Owner & Admin) ---

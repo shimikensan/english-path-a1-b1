@@ -350,7 +350,7 @@ export async function createEdenGardenInvite(params: {
     sessionId,
     participantUids: [hostUid, partner.partnerUid],
     relationshipType: resolvedRel.relationshipType,
-    relationshipDocId: resolvedRel.relationshipDocId,
+    relationshipDocId: resolvedRel.relationshipDocId.trim(),
     hostUid,
     hostName: hostName.trim().slice(0, 100) || 'Phi công',
     hostEquipped: serializePilotSnapshot(normalizeMountainPilotSnapshot(hostEquipped)),
@@ -392,12 +392,12 @@ export async function createEdenGardenInvite(params: {
       const emailVerifiedClaim = tokenRes?.claims?.email_verified === true;
       const relColl = resolvedRel.relationshipType === 'married' ? 'pilot_marriages' : 'pilot_proposals';
       const [relSnap, revSnap, edenProbe, mclimbProbe] = await Promise.all([
-        getDocPreferServer(doc(db, relColl, resolvedRel.relationshipDocId)).catch(() => null),
+        getDocPreferServer(doc(db, relColl, payload.relationshipDocId)).catch(() => null),
         getDocFromServer(doc(db, 'revoked_users', hostUid)).catch(() => null),
-        getDocFromServer(doc(db, 'eden_gardens', '__probe_nonexistent__'))
+        getDocFromServer(doc(db, 'eden_gardens', 'probe_nonexistent_check'))
           .then((s) => `ok:${s.exists()}`)
           .catch((e) => `err:${(e as { code?: string })?.code || 'unknown'}`),
-        getDocFromServer(doc(db, 'mountain_climbs', '__probe_nonexistent__'))
+        getDocFromServer(doc(db, 'mountain_climbs', 'probe_nonexistent_check'))
           .then((s) => `ok:${s.exists()}`)
           .catch((e) => `err:${(e as { code?: string })?.code || 'unknown'}`),
       ]);

@@ -613,6 +613,23 @@ export function Layout({
 
               <button
                 type="button"
+                onClick={() => handleSelectRoute('leaderboard')}
+                title="Mở Bảng xếp hạng học viên"
+                aria-label="Mở Bảng xếp hạng"
+                aria-current={currentRoute === 'leaderboard' ? 'page' : undefined}
+                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                  currentRoute === 'leaderboard'
+                    ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] shadow-[0_0_14px_rgba(255,107,0,0.2)]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
+                }`}
+              >
+                <Trophy className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline font-semibold">Bảng xếp hạng</span>
+                <span className="hidden sm:inline xl:hidden font-semibold">BXH</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => openDirectMessageInbox()}
                 title={
                   dmUnreadCount > 0
