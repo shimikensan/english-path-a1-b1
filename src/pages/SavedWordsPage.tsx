@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { CheckCircle2, CloudOff, HardDriveDownload, Heart, Search, Volume2 } from 'lucide-react';
+import { CheckCircle2, CloudOff, HardDriveDownload, Heart, Search, Volume2, Printer } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { UserVocabularyDoc } from '../types';
 import { formatTimestampVi } from '../utils/helpers';
 import { speakEnglish } from '../utils/speech';
+import { ExportPdfModal } from '../components/ExportPdfModal';
 
 interface SavedWordsPageProps {
   onOpenLesson: (lessonId: string) => void;
@@ -15,6 +16,7 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const learnedCount = useMemo(
     () => Object.values(vocabMap).filter((v) => v.isLearned).length,
@@ -79,6 +81,8 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
 
   return (
     <div className="space-y-6">
+      <ExportPdfModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
+
       <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
@@ -90,7 +94,17 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start shrink-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowExportModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-[#FF6B00] hover:bg-[#E55900] text-white rounded-xl text-xs font-bold transition-colors shadow-xs whitespace-nowrap"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Xuất PDF
+            </button>
+
+            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start shrink-0">
             <button
               type="button"
               onClick={() => setTab('learned')}
@@ -117,6 +131,7 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
             </button>
           </div>
         </div>
+      </div>
 
         {/* Offline cache readiness strip */}
         <div

@@ -44,6 +44,7 @@ import {
   type PilotGender,
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
+import { syncUserNameAcrossRelationships } from '../services/marriageService';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -3241,21 +3242,37 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const myMarriage = useMemo(() => {
     if (!currentAuthUid) return null;
-    const fromPublic =
+    const raw =
       activeMarriages.find(
         (m) => m.groomUid === currentAuthUid || m.brideUid === currentAuthUid
-      ) ?? null;
-    if (fromPublic) return fromPublic;
-    if (
-      myDirectMarriage &&
+      ) ??
+      (myDirectMarriage &&
       myDirectMarriage.status === 'married' &&
       (myDirectMarriage.groomUid === currentAuthUid ||
         myDirectMarriage.brideUid === currentAuthUid)
-    ) {
-      return myDirectMarriage;
+        ? myDirectMarriage
+        : null);
+    if (!raw) return null;
+
+    let groomName = raw.groomName;
+    let brideName = raw.brideName;
+
+    if (raw.groomUid === profile?.uid && profile?.fullName) {
+      groomName = profile.fullName;
+    } else {
+      const gEntry = leaderboard.find((e) => e.uid === raw.groomUid);
+      if (gEntry?.displayName) groomName = gEntry.displayName;
     }
-    return null;
-  }, [activeMarriages, myDirectMarriage, currentAuthUid]);
+
+    if (raw.brideUid === profile?.uid && profile?.fullName) {
+      brideName = profile.fullName;
+    } else {
+      const bEntry = leaderboard.find((e) => e.uid === raw.brideUid);
+      if (bEntry?.displayName) brideName = bEntry.displayName;
+    }
+
+    return { ...raw, groomName, brideName };
+  }, [activeMarriages, myDirectMarriage, currentAuthUid, profile, leaderboard]);
 
   // Fallback: if a proposal transitioned to 'married' with marriageId but activeMarriages/direct listener lagged or missed it, fetch directly
   useEffect(() => {
@@ -3275,10 +3292,59 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [currentAuthUid, myMarriage, myProposals, quotaExceeded, isOnline]);
 
+  // Self-healing sync check: ensure Firestore marriage doc matches current profile name
+  useEffect(() => {
+    if (!currentAuthUid || !profile?.fullName) return;
+    if (myMarriage) {
+      const isGroom = myMarriage.groomUid === currentAuthUid;
+      const isBride = myMarriage.brideUid === currentAuthUid;
+      const currentStoredName = isGroom ? myMarriage.groomName : isBride ? myMarriage.brideName : '';
+      if (currentStoredName && currentStoredName !== profile.fullName) {
+        void syncUserNameAcrossRelationships(currentAuthUid, profile.fullName).catch(() => undefined);
+      }
+    }
+  }, [currentAuthUid, myMarriage, profile?.fullName]);
+
   const myActiveEngagement = useMemo(() => {
     if (!currentAuthUid || myMarriage) return null;
-    return myProposals.find((p) => p.status === 'accepted') ?? null;
-  }, [myProposals, currentAuthUid, myMarriage]);
+    const raw = myProposals.find((p) => p.status === 'accepted') ?? null;
+    if (!raw) return null;
+
+    let proposerName = raw.proposerName;
+    let recipientName = raw.recipientName;
+    let groomName = raw.groomName;
+    let brideName = raw.brideName;
+
+    if (raw.proposerUid === profile?.uid && profile?.fullName) {
+      proposerName = profile.fullName;
+    } else {
+      const pEntry = leaderboard.find((e) => e.uid === raw.proposerUid);
+      if (pEntry?.displayName) proposerName = pEntry.displayName;
+    }
+
+    if (raw.recipientUid === profile?.uid && profile?.fullName) {
+      recipientName = profile.fullName;
+    } else {
+      const rEntry = leaderboard.find((e) => e.uid === raw.recipientUid);
+      if (rEntry?.displayName) recipientName = rEntry.displayName;
+    }
+
+    if (raw.groomUid === profile?.uid && profile?.fullName) {
+      groomName = profile.fullName;
+    } else {
+      const gEntry = leaderboard.find((e) => e.uid === raw.groomUid);
+      if (gEntry?.displayName) groomName = gEntry.displayName;
+    }
+
+    if (raw.brideUid === profile?.uid && profile?.fullName) {
+      brideName = profile.fullName;
+    } else {
+      const bEntry = leaderboard.find((e) => e.uid === raw.brideUid);
+      if (bEntry?.displayName) brideName = bEntry.displayName;
+    }
+
+    return { ...raw, proposerName, recipientName, groomName, brideName };
+  }, [myProposals, currentAuthUid, myMarriage, profile, leaderboard]);
 
   const pendingIncomingProposalsCount = useMemo(() => {
     if (!currentAuthUid) return 0;

@@ -1,5 +1,5 @@
-import { useMemo } from 'react';
-import { Award, CheckCircle2, Flame } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Award, CheckCircle2, Flame, Printer } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -12,6 +12,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatTimestampVi, getQuizRatingVi } from '../utils/helpers';
+import { ExportPdfModal } from '../components/ExportPdfModal';
 
 interface ProgressPageProps {
   onOpenLesson: (lessonId: string) => void;
@@ -21,6 +22,7 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
   const { profile, levels, lessons, progressMap, quizResults, vocabMap } = useApp();
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const [showExportModal, setShowExportModal] = useState(false);
 
   const levelBreakdown = useMemo(() => {
     return levels.map((lvl) => {
@@ -53,6 +55,28 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
 
   return (
     <div className="space-y-8">
+      {/* Top Export Banner */}
+      <div className="bg-white dark:bg-slate-950 cockpit-radar-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h2 className="text-base font-bold text-slate-900 dark:text-white">
+            Báo cáo Tiến độ & Sổ tay Từ vựng Học tập
+          </h2>
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Xem tổng kết chi tiết tiến độ các cấp độ A1–C1 và xuất toàn bộ ra file PDF để lưu trữ hoặc in ấn.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowExportModal(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#FF6B00] hover:bg-[#E55900] text-white rounded-xl text-xs font-bold transition-colors shadow-sm self-start whitespace-nowrap"
+        >
+          <Printer className="w-4 h-4" />
+          Xuất Báo cáo PDF
+        </button>
+      </div>
+
+      <ExportPdfModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
+
       {/* Level Mastery Cards */}
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
         {levelBreakdown.map((item) => (
