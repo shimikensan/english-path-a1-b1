@@ -1267,11 +1267,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         await updateUserAccessTime(uid, nextTotal);
         lastSyncedAccessSecondsRef.current = Math.max(lastSyncedAccessSecondsRef.current, nextTotal);
         hasFlushedAccessOnceRef.current = true;
+        const flushedAt = new Date();
         setProfile((prev) =>
           prev && prev.uid === uid
             ? {
                 ...prev,
                 totalAccessSeconds: Math.max(prev.totalAccessSeconds ?? 0, nextTotal),
+                lastLogin: flushedAt,
               }
             : prev
         );
@@ -1498,6 +1500,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     })
       .then((resolvedWeekly) => {
         // Optimistically update local leaderboard state without re-reading the entire collection
+        const syncedAt = new Date();
         setLeaderboard((prev) => {
           const nextEntry: LeaderboardEntryDoc = {
             uid: profile.uid,
@@ -1519,6 +1522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             weeklyGemsBaseline: resolvedWeekly?.weeklyGemsBaseline,
             firstLoginAt,
             lastLoginAt,
+            updatedAt: syncedAt,
             pilotEquipped,
             isPublic: true,
           };
@@ -1539,6 +1543,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       weeklyGemsBaseline: resolvedWeekly?.weeklyGemsBaseline ?? e.weeklyGemsBaseline,
                       firstLoginAt: e.firstLoginAt ?? firstLoginAt,
                       lastLoginAt: lastLoginAt ?? e.lastLoginAt,
+                      updatedAt: syncedAt,
                       pilotEquipped,
                     }
                   : e

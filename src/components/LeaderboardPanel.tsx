@@ -72,6 +72,84 @@ type LevelFilter = 'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
 type LeaderboardSortBy = 'completion' | 'gems';
 
 const NEW_LEARNER_WINDOW_MS = 24 * 60 * 60 * 1000;
+const ONLINE_THRESHOLD_MS = 5 * 60 * 1000;
+
+interface OnlinePresenceStatus {
+  isOnline: boolean;
+  label: string;
+  detail: string;
+  lastActiveMs: number | null;
+}
+
+function getOnlinePresenceStatus(
+  entry: { updatedAt?: unknown; lastLoginAt?: unknown },
+  isMe: boolean,
+  nowMs: number
+): OnlinePresenceStatus {
+  const updatedMs = toTimestampMillis(entry.updatedAt);
+  const lastLoginMs = toTimestampMillis(entry.lastLoginAt);
+  const lastActiveMs =
+    updatedMs !== null && lastLoginMs !== null
+      ? Math.max(updatedMs, lastLoginMs)
+      : updatedMs ?? lastLoginMs;
+
+  if (isMe) {
+    return {
+      isOnline: true,
+      label: 'Đang online',
+      detail: 'Đang hoạt động',
+      lastActiveMs: lastActiveMs ?? nowMs,
+    };
+  }
+
+  if (lastActiveMs === null) {
+    return {
+      isOnline: false,
+      label: 'Ngoại tuyến',
+      detail: 'Chưa ghi nhận',
+      lastActiveMs: null,
+    };
+  }
+
+  const diffMs = Math.max(0, nowMs - lastActiveMs);
+  if (diffMs <= ONLINE_THRESHOLD_MS) {
+    const mins = Math.floor(diffMs / 60_000);
+    return {
+      isOnline: true,
+      label: 'Đang online',
+      detail: mins < 1 ? 'Vừa hoạt động' : `Hoạt động ${mins} phút trước`,
+      lastActiveMs,
+    };
+  }
+
+  if (diffMs < 60 * 60 * 1000) {
+    const mins = Math.max(1, Math.floor(diffMs / 60_000));
+    return {
+      isOnline: false,
+      label: 'Ngoại tuyến',
+      detail: `${mins} phút trước`,
+      lastActiveMs,
+    };
+  }
+
+  if (diffMs < 24 * 60 * 60 * 1000) {
+    const hours = Math.max(1, Math.floor(diffMs / (60 * 60 * 1000)));
+    return {
+      isOnline: false,
+      label: 'Ngoại tuyến',
+      detail: `${hours} giờ trước`,
+      lastActiveMs,
+    };
+  }
+
+  const days = Math.max(1, Math.floor(diffMs / (24 * 60 * 60 * 1000)));
+  return {
+    isOnline: false,
+    label: 'Ngoại tuyến',
+    detail: `${days} ngày trước`,
+    lastActiveMs,
+  };
+}
 
 function getNewLearnerStatus(
   firstLoginAt: unknown,
@@ -105,6 +183,7 @@ interface LeaderboardAvatarProps {
   avatarBg: string;
   size: 'sm' | 'md';
   spouseName?: string | null;
+  isOnline?: boolean;
 }
 
 function LeaderboardAvatar({
@@ -113,6 +192,7 @@ function LeaderboardAvatar({
   avatarBg,
   size,
   spouseName,
+  isOnline = false,
 }: LeaderboardAvatarProps) {
   const gradId = useId();
   const [imgFailed, setImgFailed] = useState(false);
@@ -238,6 +318,15 @@ function LeaderboardAvatar({
           getInitials(displayName)
         )}
       </div>
+      {isOnline && (
+        <span
+          aria-label="Đang online"
+          title="Đang online"
+          className={`absolute -bottom-0.5 -right-0.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900 ${
+            size === 'md' ? 'w-3 h-3' : 'w-2.5 h-2.5'
+          }`}
+        />
+      )}
     </div>
   );
 }
@@ -315,8 +404,10 @@ export function LeaderboardPanel({
     updateUserAvatar,
   } = useApp();
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('ALL');
+  const [onlineOnly, setOnlineOnly] = useState(false);
   const [sortBy, setSortBy] = useState<LeaderboardSortBy>('completion');
   const [searchQuery, setSearchQuery] = useState('');
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [selectedPilotEntry, setSelectedPilotEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [selectedStallEntry, setSelectedStallEntry] = useState<RankedLeaderboardEntry | null>(null);
   const [selectedFarmTarget, setSelectedFarmTarget] = useState<FarmVisitTarget | null>(null);
@@ -324,6 +415,22 @@ export function LeaderboardPanel({
   const [savingPresetAvatarUrl, setSavingPresetAvatarUrl] = useState<string | null>(null);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (compact) return;
+    void refreshLeaderboard(false);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void refreshLeaderboard(false);
+      }
+    }, 3 * 60 * 1000);
+    return () => window.clearInterval(interval);
+  }, [compact, refreshLeaderboard]);
 
   const handleSelectPresetAvatar = async (preset: PilotAvatarPreset) => {
     if (savingPresetAvatarUrl) return;
@@ -617,20 +724,38 @@ export function LeaderboardPanel({
     };
   }, [normalizedEntries]);
 
+  const presenceByUid = useMemo(() => {
+    const map = new Map<string, OnlinePresenceStatus>();
+    rankedAll.forEach((entry) => {
+      const isMe = Boolean(profile?.uid && entry.uid === profile.uid);
+      map.set(entry.uid, getOnlinePresenceStatus(entry, isMe, nowMs));
+    });
+    return map;
+  }, [rankedAll, profile?.uid, nowMs]);
+
+  const onlineCount = useMemo(() => {
+    let count = 0;
+    presenceByUid.forEach((status) => {
+      if (status.isOnline) count += 1;
+    });
+    return count;
+  }, [presenceByUid]);
+
   const filteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = rankedAll.filter((entry) => {
       if (levelFilter !== 'ALL' && entry.currentLevel !== levelFilter) return false;
+      if (onlineOnly && !presenceByUid.get(entry.uid)?.isOnline) return false;
       if (q && !entry.displayName.toLowerCase().includes(q)) return false;
       return true;
     });
     return maxRows ? list.slice(0, maxRows) : list;
-  }, [rankedAll, levelFilter, searchQuery, maxRows]);
+  }, [rankedAll, levelFilter, onlineOnly, presenceByUid, searchQuery, maxRows]);
 
   const topThree = useMemo(() => {
-    if (compact || searchQuery.trim() !== '') return [];
+    if (compact || onlineOnly || searchQuery.trim() !== '') return [];
     return filteredList.slice(0, 3);
-  }, [compact, searchQuery, filteredList]);
+  }, [compact, onlineOnly, searchQuery, filteredList]);
 
   // --- Compact Dashboard Widget ---
   if (compact) {
@@ -726,6 +851,7 @@ export function LeaderboardPanel({
               const RankIcon = visual.icon;
               const isMe = profile?.uid === entry.uid;
               const pilotRank = PILOT_RANKS[entry.currentLevel] || PILOT_RANKS.A1;
+              const presence = presenceByUid.get(entry.uid) ?? getOnlinePresenceStatus(entry, isMe, nowMs);
               return (
                 <div
                   key={entry.uid}
@@ -749,6 +875,7 @@ export function LeaderboardPanel({
                     avatarBg={visual.avatarBg}
                     size="sm"
                     spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                    isOnline={presence.isOnline}
                   />
 
                   <div className="min-w-0 flex-1">
@@ -759,6 +886,12 @@ export function LeaderboardPanel({
                       {isMe && (
                         <span className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] shrink-0">
                           (Bạn)
+                        </span>
+                      )}
+                      {presence.isOnline && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 shrink-0">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                          <span>Đang online</span>
                         </span>
                       )}
                       {(() => {
@@ -995,7 +1128,13 @@ export function LeaderboardPanel({
                 <Users className="w-3.5 h-3.5" />
                 <span>Học viên tham gia</span>
               </div>
-              <div className="text-2xl font-extrabold text-white">{rankedAll.length}</div>
+              <div className="flex items-baseline gap-2.5 flex-wrap">
+                <span className="text-2xl font-extrabold text-white">{rankedAll.length}</span>
+                <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-400">
+                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <span>{onlineCount} đang online</span>
+                </span>
+              </div>
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-1">
@@ -1044,6 +1183,7 @@ export function LeaderboardPanel({
             const RankIcon = visual.icon;
             const isMe = profile?.uid === entry.uid;
             const pilotRank = PILOT_RANKS[entry.currentLevel] || PILOT_RANKS.A1;
+            const presence = presenceByUid.get(entry.uid) ?? getOnlinePresenceStatus(entry, isMe, nowMs);
             return (
               <div
                 key={entry.uid}
@@ -1058,9 +1198,26 @@ export function LeaderboardPanel({
                         avatarBg={visual.avatarBg}
                         size="md"
                         spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                        isOnline={presence.isOnline}
                       />
                       <div className="min-w-0">
-                        <p className={`text-xs font-bold ${visual.numberColor}`}>{visual.label}</p>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <p className={`text-xs font-bold ${visual.numberColor}`}>{visual.label}</p>
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                              presence.isOnline
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-slate-400 dark:text-slate-500'
+                            }`}
+                          >
+                            <span
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                presence.isOnline ? 'bg-emerald-500' : 'bg-slate-300 dark:bg-slate-600'
+                              }`}
+                            />
+                            <span>{presence.label}</span>
+                          </span>
+                        </div>
                         <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
                           {entry.displayName}
                           {isMe && (
@@ -1268,25 +1425,45 @@ export function LeaderboardPanel({
       {/* Filter Toolbar & Full Ranking Table */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
         <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          {/* Segmented Level Filter */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 rounded-xl self-start">
-            {(['ALL', 'A1', 'A2', 'B1', 'B2', 'C1'] as const).map((lvl) => {
-              const active = levelFilter === lvl;
-              return (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => setLevelFilter(lvl)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap tabular-nums ${
-                    active
-                      ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  {lvl === 'ALL' ? 'Tất cả' : lvl} ({levelCounts[lvl]})
-                </button>
-              );
-            })}
+          {/* Segmented Level Filter + Online Filter */}
+          <div className="flex flex-wrap items-center gap-2 self-start">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
+              {(['ALL', 'A1', 'A2', 'B1', 'B2', 'C1'] as const).map((lvl) => {
+                const active = levelFilter === lvl;
+                return (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setLevelFilter(lvl)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                      active
+                        ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    {lvl === 'ALL' ? 'Tất cả' : lvl} ({levelCounts[lvl]})
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              onClick={() => setOnlineOnly((prev) => !prev)}
+              aria-pressed={onlineOnly}
+              title="Lọc chỉ hiển thị các học viên đang online"
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                onlineOnly
+                  ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  onlineOnly ? 'bg-white' : 'bg-emerald-500'
+                }`}
+              />
+              <span>Đang online ({onlineCount})</span>
+            </button>
           </div>
 
           {/* Search input, Sort Toggle & Manual Refresh */}
@@ -1537,7 +1714,9 @@ export function LeaderboardPanel({
             <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
               {rankedAll.length === 0
                 ? 'Hãy đăng nhập và bắt đầu học từ vựng hoặc làm bài kiểm tra để trở thành phi công đầu tiên dẫn đầu bảng xếp hạng!'
-                : 'Thử chọn lại cấp độ "Tất cả" hoặc xóa từ khóa tìm kiếm.'}
+                : onlineOnly
+                  ? 'Hiện không có học viên nào khớp bộ lọc đang online. Thử tắt bộ lọc "Đang online" để xem toàn bộ danh sách.'
+                  : 'Thử chọn lại cấp độ "Tất cả" hoặc xóa từ khóa tìm kiếm.'}
             </p>
           </div>
         ) : (
@@ -1547,6 +1726,7 @@ export function LeaderboardPanel({
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4 w-16">Hạng</th>
                   <th className="py-3 px-4 min-w-[240px]">Học viên</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Tình trạng</th>
                   <th className="py-3 px-4 whitespace-nowrap">Học viên mới</th>
                   <th className="py-3 px-4 min-w-[210px]">Hoàn thành, Ngọc & Bài học</th>
                   <th className="py-3 px-4 whitespace-nowrap">Hoạt động & Thời gian</th>
@@ -1554,12 +1734,17 @@ export function LeaderboardPanel({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
                 {filteredList.map((entry, idx) => {
-                  const displayRank = levelFilter === 'ALL' && !searchQuery.trim() ? entry.globalRank : idx + 1;
+                  const displayRank =
+                    levelFilter === 'ALL' && !onlineOnly && !searchQuery.trim()
+                      ? entry.globalRank
+                      : idx + 1;
                   const visual = getRankVisual(displayRank);
                   const RankIcon = visual.icon;
                   const isMe = profile?.uid === entry.uid;
                   const pilotRank = PILOT_RANKS[entry.currentLevel] || PILOT_RANKS.A1;
-                  const newLearnerStatus = getNewLearnerStatus(entry.firstLoginAt, Date.now());
+                  const newLearnerStatus = getNewLearnerStatus(entry.firstLoginAt, nowMs);
+                  const presence =
+                    presenceByUid.get(entry.uid) ?? getOnlinePresenceStatus(entry, isMe, nowMs);
 
                   return (
                     <tr
@@ -1589,6 +1774,7 @@ export function LeaderboardPanel({
                             avatarBg={visual.avatarBg}
                             size="sm"
                             spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                            isOnline={presence.isOnline}
                           />
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -1722,6 +1908,28 @@ export function LeaderboardPanel({
                               </button>
                             </div>
                           </div>
+                        </div>
+                      </td>
+
+                      <td className="py-3.5 px-4 whitespace-nowrap">
+                        <div className="flex flex-col gap-0.5">
+                          {presence.isOnline ? (
+                            <span className="inline-flex items-center gap-2 text-xs font-bold text-emerald-600 dark:text-emerald-400">
+                              <span className="relative flex h-2.5 w-2.5 shrink-0">
+                                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                                <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-emerald-500" />
+                              </span>
+                              <span>{presence.label}</span>
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
+                              <span className="w-2 h-2 rounded-full bg-slate-300 dark:bg-slate-600 shrink-0 ml-[1px]" />
+                              <span>{presence.label}</span>
+                            </span>
+                          )}
+                          <span className="text-[11px] text-slate-400 dark:text-slate-500 pl-[18px] tabular-nums">
+                            {presence.detail}
+                          </span>
                         </div>
                       </td>
 
