@@ -3,7 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
+  BookOpen,
   Camera,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Clock,
@@ -11,7 +13,10 @@ import {
   Gem,
   Heart,
   LogOut,
+  RefreshCw,
   Sparkles,
+  X,
+  XCircle,
 } from 'lucide-react';
 import {
   clampEdenWalkPosition,
@@ -21,10 +26,22 @@ import {
   formatEdenCountdown,
   getEdenWalkY,
 } from '../../data/edenGardenCatalog';
+import { buildEnglishQuizPool } from '../../data/mountainClimb';
 import { DEFAULT_EQUIPPED_GEAR, type EquippedPilotGear } from '../../data/pilotGearCatalog';
 import { updateEdenAvatarPosition } from '../../services/edenGardenService';
-import type { EdenAvatarPos, EdenGardenDoc, MountainPilotSnapshot } from '../../types';
-import { playCorrectChime, playTileClick } from '../../utils/gameSfx';
+import type {
+  EdenAvatarPos,
+  EdenGardenDoc,
+  LessonDoc,
+  MountainClimbQuestion,
+  MountainPilotSnapshot,
+} from '../../types';
+import {
+  playCorrectChime,
+  playGoldClink,
+  playTileClick,
+  playWrongBuzz,
+} from '../../utils/gameSfx';
 import { buildPilotAvatar, type PilotRigHandles } from '../pilot3d/buildPilotAvatar';
 import {
   animateEdenHarvestWithGsap,
@@ -45,9 +62,20 @@ import {
 
 type EdenCameraPreset = 'follow' | 'overview' | 'ruins';
 
+interface ActiveHarvestQuiz {
+  nodeId: string;
+  nodeNameVi: string;
+  category: 'flower' | 'fruit';
+  question: MountainClimbQuestion;
+  selectedIndex: number | null;
+  status: 'answering' | 'submitting' | 'correct' | 'wrong' | 'save_error';
+  errorMsg?: string;
+}
+
 interface EdenGarden3DSceneProps {
   session: EdenGardenDoc;
   currentUid: string;
+  lessons: LessonDoc[];
   pickingNodeId: string | null;
   onPickNode: (nodeId: string) => Promise<boolean>;
   onTimeExpired: () => void;
@@ -136,6 +164,7 @@ function createEdenNameplateTexture(
 export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
   session,
   currentUid,
+  lessons,
   pickingNodeId,
   onPickNode,
   onTimeExpired,
@@ -156,6 +185,15 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
   } | null>(null);
   const [hoveredNodeName, setHoveredNodeName] = useState<string | null>(null);
   const [nearestNodeId, setNearestNodeId] = useState<string | null>(null);
+  const [webglError, setWebglError] = useState<string | null>(null);
+
+  // English MCQ gate for harvesting every flower or fruit
+  const questionPool = useMemo(() => buildEnglishQuizPool(lessons, 120), [lessons]);
+  const usedQuestionIdsRef = useRef<Set<string>>(new Set());
+  const [activeQuiz, setActiveQuiz] = useState<ActiveHarvestQuiz | null>(null);
+  const activeQuizRef = useRef<ActiveHarvestQuiz | null>(null);
+  activeQuizRef.current = activeQuiz;
+  const quizAutoCloseTimerRef = useRef<number | null>(null);
 
   const isHostViewer = session.hostUid === currentUid;
   const sessionRef = useRef<EdenGardenDoc>(session);
@@ -168,6 +206,27 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
   pickingNodeRef.current = pickingNodeId;
 
   const expiredCalledRef = useRef(false);
+
+  const drawNextEnglishQuestion = (excludeId?: string): MountainClimbQuestion => {
+    const pool = questionPool;
+    let next = pool.find(
+      (q) => !usedQuestionIdsRef.current.has(q.id) && q.id !== excludeId
+    );
+    if (!next) {
+      usedQuestionIdsRef.current.clear();
+      next = pool.find((q) => q.id !== excludeId) || pool[0];
+    }
+    usedQuestionIdsRef.current.add(next.id);
+    return next;
+  };
+
+  useEffect(() => {
+    return () => {
+      if (quizAutoCloseTimerRef.current) {
+        window.clearTimeout(quizAutoCloseTimerRef.current);
+      }
+    };
+  }, []);
 
   const remainingMs = useMemo(() => {
     if (session.status !== 'active' || !session.endsAtMs) return 0;
@@ -233,12 +292,155 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
     sceneActionsRef.current?.triggerCameraPreset(cameraPreset);
   }, [cameraPreset]);
 
-  // Keyboard listener (WASD / Arrow keys + E/Space quick pick)
+  const closeActiveQuiz = () => {
+    if (quizAutoCloseTimerRef.current) {
+      window.clearTimeout(quizAutoCloseTimerRef.current);
+      quizAutoCloseTimerRef.current = null;
+    }
+    setActiveQuiz(null);
+  };
+
+  const handleSelectQuizOption = async (optionIdx: number) => {
+    const quiz = activeQuizRef.current;
+    if (!quiz || quiz.status !== 'answering') return;
+
+    if (quiz.question.correctIndex !== optionIdx) {
+      playWrongBuzz();
+      setActiveQuiz({
+        ...quiz,
+        selectedIndex: optionIdx,
+        status: 'wrong',
+        errorMsg: undefined,
+      });
+      return;
+    }
+
+    // Correct answer! Check if item is still available and harvest atomically
+    if (pickedLocalSetRef.current.has(quiz.nodeId)) {
+      setActiveQuiz({
+        ...quiz,
+        selectedIndex: optionIdx,
+        status: 'wrong',
+        errorMsg: 'Bạn đời vừa hái bông hoa / trái cây này trước đó rồi! Hãy chọn bông khác nhé.',
+      });
+      return;
+    }
+
+    playCorrectChime();
+    setActiveQuiz({
+      ...quiz,
+      selectedIndex: optionIdx,
+      status: 'submitting',
+      errorMsg: undefined,
+    });
+
+    const ok = await onPickNodeRef.current(quiz.nodeId);
+    if (ok) {
+      pickedLocalSetRef.current.add(quiz.nodeId);
+      sceneActionsRef.current?.playPickAnimation(quiz.nodeId);
+      playGoldClink();
+      setFloatingReward({
+        key: Date.now(),
+        label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc · ${quiz.nodeNameVi}`,
+      });
+      setActiveQuiz({
+        ...quiz,
+        selectedIndex: optionIdx,
+        status: 'correct',
+        errorMsg: undefined,
+      });
+      if (quizAutoCloseTimerRef.current) {
+        window.clearTimeout(quizAutoCloseTimerRef.current);
+      }
+      quizAutoCloseTimerRef.current = window.setTimeout(() => {
+        setActiveQuiz((curr) => (curr?.nodeId === quiz.nodeId ? null : curr));
+      }, 1700);
+    } else {
+      setActiveQuiz({
+        ...quiz,
+        selectedIndex: optionIdx,
+        status: 'save_error',
+        errorMsg: 'Bạn đã trả lời đúng nhưng chưa lưu được thưởng lúc này. Hãy bấm thử thu hoạch lại!',
+      });
+    }
+  };
+
+  const handleRetrySaveCorrectHarvest = async () => {
+    const quiz = activeQuizRef.current;
+    if (!quiz || quiz.status !== 'save_error' || quiz.selectedIndex === null) return;
+    if (pickedLocalSetRef.current.has(quiz.nodeId)) {
+      closeActiveQuiz();
+      return;
+    }
+    setActiveQuiz({ ...quiz, status: 'submitting', errorMsg: undefined });
+    const ok = await onPickNodeRef.current(quiz.nodeId);
+    if (ok) {
+      pickedLocalSetRef.current.add(quiz.nodeId);
+      sceneActionsRef.current?.playPickAnimation(quiz.nodeId);
+      playGoldClink();
+      setFloatingReward({
+        key: Date.now(),
+        label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc · ${quiz.nodeNameVi}`,
+      });
+      setActiveQuiz({ ...quiz, status: 'correct', errorMsg: undefined });
+      if (quizAutoCloseTimerRef.current) {
+        window.clearTimeout(quizAutoCloseTimerRef.current);
+      }
+      quizAutoCloseTimerRef.current = window.setTimeout(() => {
+        setActiveQuiz((curr) => (curr?.nodeId === quiz.nodeId ? null : curr));
+      }, 1700);
+    } else {
+      setActiveQuiz({
+        ...quiz,
+        status: 'save_error',
+        errorMsg: 'Vẫn chưa thể lưu thưởng. Hãy tải lại trang hoặc chọn vật phẩm khác nhé.',
+      });
+    }
+  };
+
+  const handleRetryWithNewQuestion = () => {
+    const quiz = activeQuizRef.current;
+    if (!quiz) return;
+    if (pickedLocalSetRef.current.has(quiz.nodeId)) {
+      closeActiveQuiz();
+      return;
+    }
+    playTileClick();
+    const freshQuestion = drawNextEnglishQuestion(quiz.question.id);
+    setActiveQuiz({
+      nodeId: quiz.nodeId,
+      nodeNameVi: quiz.nodeNameVi,
+      category: quiz.category,
+      question: freshQuestion,
+      selectedIndex: null,
+      status: 'answering',
+    });
+  };
+
+  const handleSelectQuizOptionRef = useRef(handleSelectQuizOption);
+  handleSelectQuizOptionRef.current = handleSelectQuizOption;
+
+  // Keyboard listener (WASD / Arrow keys when walking; 1-4 & Esc when answering quiz)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
       const k = e.key.toLowerCase();
+
+      if (activeQuizRef.current) {
+        if (k === 'escape' && activeQuizRef.current.status !== 'submitting') {
+          closeActiveQuiz();
+          return;
+        }
+        if (activeQuizRef.current.status === 'answering') {
+          if (k === '1' || k === 'a') void handleSelectQuizOptionRef.current(0);
+          else if (k === '2' || k === 'b') void handleSelectQuizOptionRef.current(1);
+          else if (k === '3' || k === 'c') void handleSelectQuizOptionRef.current(2);
+          else if (k === '4' || k === 'd') void handleSelectQuizOptionRef.current(3);
+        }
+        return;
+      }
+
       keysPressedRef.current.add(k);
     };
     const onKeyUp = (e: KeyboardEvent) => {
@@ -252,26 +454,33 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
     };
   }, []);
 
-  const handleRequestPickNode = async (nodeId: string) => {
+  const handleRequestPickNode = (nodeId: string) => {
     if (sessionRef.current.status !== 'active') return;
-    if (pickedLocalSetRef.current.has(nodeId) || pickingNodeRef.current) return;
+    if (pickedLocalSetRef.current.has(nodeId) || pickingNodeRef.current || activeQuizRef.current) {
+      return;
+    }
 
     const spec = EDEN_HARVEST_NODE_BY_ID[nodeId];
     if (!spec) return;
 
-    pickedLocalSetRef.current.add(nodeId);
-    sceneActionsRef.current?.playPickAnimation(nodeId);
-    playCorrectChime();
-    setFloatingReward({
-      key: Date.now(),
-      label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc · ${spec.nameVi}`,
-    });
+    targetDestinationRef.current = null;
+    keysPressedRef.current.clear();
+    virtualMoveRef.current = { x: 0, z: 0 };
+    playTileClick();
 
-    const ok = await onPickNodeRef.current(nodeId);
-    if (!ok) {
-      pickedLocalSetRef.current.delete(nodeId);
-    }
+    const question = drawNextEnglishQuestion();
+    setActiveQuiz({
+      nodeId: spec.nodeId,
+      nodeNameVi: spec.nameVi,
+      category: spec.category,
+      question,
+      selectedIndex: null,
+      status: 'answering',
+    });
   };
+
+  const handleRequestPickNodeRef = useRef(handleRequestPickNode);
+  handleRequestPickNodeRef.current = handleRequestPickNode;
 
   // Main Three.js + GSAP Scene Initialization
   useEffect(() => {
@@ -282,11 +491,20 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
     const width = Math.max(320, container.clientWidth);
     const height = Math.max(300, container.clientHeight);
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: !isSoftwareGl,
-      powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
-      alpha: false,
-    });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        antialias: !isSoftwareGl,
+        powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
+        alpha: false,
+      });
+      setWebglError(null);
+    } catch {
+      setWebglError(
+        'Trình duyệt hiện chưa bật WebGL để hiển thị khung cảnh 3D. Vui lòng bật tăng tốc phần cứng (Hardware Acceleration) hoặc thử lại bằng Chrome/Edge.'
+      );
+      return;
+    }
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, isSoftwareGl ? 1.25 : 2));
     renderer.setSize(width, height);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -548,6 +766,10 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
     };
 
     const handlePointerMove = (e: PointerEvent) => {
+      if (activeQuizRef.current) {
+        setHoveredNodeName(null);
+        return;
+      }
       updatePointerNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(pickables, true);
@@ -570,7 +792,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       const dragDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
       if (dragDist > 8) return; // Ignore camera orbit drags
 
-      if (sessionRef.current.status !== 'active') return;
+      if (sessionRef.current.status !== 'active' || activeQuizRef.current) return;
       updatePointerNdc(e.clientX, e.clientY);
       raycaster.setFromCamera(pointerNdc, camera);
 
@@ -584,7 +806,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
           const me = localPosRef.current;
           const dist = Math.hypot(me.x - spec.x, me.z - spec.z);
           if (dist <= 3.6) {
-            void handleRequestPickNode(id);
+            handleRequestPickNodeRef.current(id);
           } else {
             targetDestinationRef.current = { x: spec.x, z: spec.z, pickNodeId: id };
             walkMarker.position.set(spec.x, getEdenWalkY(spec.x, spec.z) + 0.06, spec.z);
@@ -692,7 +914,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       let localWalking = false;
       const speed = 5.4;
 
-      if (sessionRef.current.status === 'active') {
+      if (sessionRef.current.status === 'active' && !activeQuizRef.current) {
         if (Math.abs(moveX) > 0.05 || Math.abs(moveZ) > 0.05) {
           targetDestinationRef.current = null;
           walkMarker.visible = false;
@@ -746,7 +968,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
             targetDestinationRef.current = null;
             walkMarker.visible = false;
             if (pickId && !pickedLocalSetRef.current.has(pickId)) {
-              void handleRequestPickNode(pickId);
+              handleRequestPickNodeRef.current(pickId);
             }
           }
         }
@@ -889,6 +1111,23 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       {/* Isolated WebGL Canvas Container */}
       <div ref={containerRef} className="w-full h-full" />
 
+      {webglError && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/90 p-6 text-center">
+          <div className="max-w-md rounded-2xl border border-amber-400/50 bg-slate-900 p-6 space-y-3 text-white shadow-2xl">
+            <Flower2 className="w-8 h-8 text-rose-400 mx-auto" />
+            <div className="text-base font-extrabold">Không thể khởi tạo đồ họa 3D</div>
+            <p className="text-xs text-slate-300 leading-relaxed">{webglError}</p>
+            <button
+              type="button"
+              onClick={onLeaveGarden}
+              className="px-4 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold cursor-pointer"
+            >
+              Quay lại sảnh
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Top-Left HUD: Countdown Timer + Gem Counter + Partner Status */}
       <div className="pointer-events-none absolute top-3 left-3 z-20 flex flex-col gap-2 max-w-[330px]">
         <div className="pointer-events-auto rounded-2xl bg-slate-950/90 border border-sky-400/40 px-3.5 py-2.5 text-white shadow-xl space-y-2">
@@ -944,7 +1183,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       <div className="absolute top-3 right-3 z-20 flex items-center gap-2">
         <div className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-950/90 border border-emerald-400/40 text-emerald-200 text-xs font-bold tabular-nums shadow-lg">
           <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-          <span>Còn {remainingNodes} hoa & quả (+50 Ngọc/món)</span>
+          <span>Còn {remainingNodes} hoa & quả (+50 Ngọc/câu đúng)</span>
         </div>
         <button
           type="button"
@@ -960,9 +1199,9 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       </div>
 
       {/* Hover Tooltip & +50 Ngọc Floating Pop */}
-      {hoveredNodeName && (
+      {hoveredNodeName && !activeQuiz && (
         <div className="pointer-events-none absolute top-16 left-1/2 -translate-x-1/2 z-20 px-3.5 py-1.5 rounded-xl bg-slate-950/92 border border-amber-400/60 text-amber-200 text-xs font-bold shadow-xl">
-          Nhấn để hái: {hoveredNodeName}
+          Nhấn & trả lời tiếng Anh để hái: {hoveredNodeName}
         </div>
       )}
 
@@ -976,26 +1215,227 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
         </div>
       )}
 
+      {/* English Multiple-Choice Quiz Modal Gate for Every Flower / Fruit */}
+      {activeQuiz && (
+        <div
+          className="absolute inset-0 z-40 flex items-center justify-center bg-slate-950/72 backdrop-blur-[2px] p-3 sm:p-5 select-text"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Câu hỏi trắc nghiệm tiếng Anh để hái hoa quả"
+        >
+          <div className="w-full max-w-lg rounded-2xl border border-amber-400/45 bg-slate-950/96 text-white shadow-2xl overflow-hidden">
+            {/* Modal Header */}
+            <div className="px-4 sm:px-5 py-3.5 border-b border-white/10 bg-gradient-to-r from-rose-500/20 via-amber-500/15 to-sky-500/20 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-amber-400 flex items-center justify-center shrink-0 shadow-md">
+                  <Flower2 className="w-5 h-5 text-white" />
+                </div>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">
+                      {activeQuiz.category === 'fruit' ? 'Bứt quả nhận thưởng' : 'Hái hoa nhận thưởng'}
+                    </span>
+                    <span className="px-1.5 py-0.5 rounded bg-sky-500/25 border border-sky-400/40 text-[10px] font-extrabold text-sky-200">
+                      {activeQuiz.question.levelId}
+                    </span>
+                  </div>
+                  <div className="text-sm font-extrabold text-white truncate">
+                    {activeQuiz.nodeNameVi} ·{' '}
+                    <span className="text-amber-300">+{EDEN_REWARD_PER_ITEM_GEMS} Ngọc</span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                disabled={activeQuiz.status === 'submitting'}
+                onClick={closeActiveQuiz}
+                className="p-1.5 rounded-lg border border-white/15 hover:bg-white/10 text-slate-300 hover:text-white cursor-pointer disabled:opacity-40"
+                aria-label="Đóng câu hỏi"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            {/* Question Body */}
+            <div className="p-4 sm:p-5 space-y-4 max-h-[74vh] overflow-y-auto">
+              <div className="rounded-xl border border-slate-800 bg-slate-900/90 p-3.5 sm:p-4 space-y-1.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-sky-300">
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Trả lời đúng câu hỏi tiếng Anh sau để thu hoạch:</span>
+                </div>
+                <p className="text-sm sm:text-base font-bold text-white leading-snug">
+                  {activeQuiz.question.prompt}
+                </p>
+              </div>
+
+              {/* 4 Answer Options */}
+              <div className="grid grid-cols-1 gap-2">
+                {activeQuiz.question.options.map((opt, idx) => {
+                  const letter = ['A', 'B', 'C', 'D'][idx] || String(idx + 1);
+                  const isSelected = activeQuiz.selectedIndex === idx;
+                  const isCorrectOpt = idx === activeQuiz.question.correctIndex;
+                  const revealed =
+                    activeQuiz.status === 'correct' ||
+                    activeQuiz.status === 'wrong' ||
+                    activeQuiz.status === 'save_error';
+
+                  let btnClass =
+                    'border-slate-700/90 bg-slate-900/80 hover:border-amber-400/70 hover:bg-slate-800/90 text-slate-100';
+                  if (revealed) {
+                    if (isCorrectOpt) {
+                      btnClass =
+                        'border-emerald-400 bg-emerald-500/20 text-emerald-100';
+                    } else if (isSelected && !isCorrectOpt) {
+                      btnClass = 'border-rose-400 bg-rose-500/20 text-rose-100';
+                    } else {
+                      btnClass = 'border-slate-800 bg-slate-900/40 text-slate-400 opacity-75';
+                    }
+                  } else if (isSelected && activeQuiz.status === 'submitting') {
+                    btnClass = 'border-amber-400 bg-amber-500/20 text-amber-100';
+                  }
+
+                  return (
+                    <button
+                      key={idx}
+                      type="button"
+                      disabled={activeQuiz.status !== 'answering'}
+                      onClick={() => void handleSelectQuizOption(idx)}
+                      className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all flex items-center gap-3 cursor-pointer disabled:cursor-default ${btnClass}`}
+                    >
+                      <span className="w-7 h-7 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center text-xs font-extrabold shrink-0">
+                        {letter}
+                      </span>
+                      <span className="text-xs sm:text-sm font-semibold flex-1 leading-snug">
+                        {opt}
+                      </span>
+                      {revealed && isCorrectOpt && (
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                      )}
+                      {revealed && isSelected && !isCorrectOpt && (
+                        <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Submitting Status */}
+              {activeQuiz.status === 'submitting' && (
+                <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-200 flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 animate-spin shrink-0" />
+                  <span>Chính xác! Đang thu hoạch {activeQuiz.nodeNameVi} và cộng +50 Ngọc...</span>
+                </div>
+              )}
+
+              {/* Correct Feedback */}
+              {activeQuiz.status === 'correct' && (
+                <div className="rounded-xl border border-emerald-400/50 bg-emerald-500/15 p-3.5 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-emerald-300">
+                      <CheckCircle2 className="w-4 h-4 shrink-0" />
+                      <span>Chính xác! Bạn nhận ngay +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc</span>
+                    </div>
+                  </div>
+                  <p className="text-xs text-emerald-100/90 leading-relaxed">
+                    {activeQuiz.question.explanationVi}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={closeActiveQuiz}
+                    className="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                  >
+                    Tiếp tục dạo vườn
+                  </button>
+                </div>
+              )}
+
+              {/* Save Error After Correct Answer */}
+              {activeQuiz.status === 'save_error' && (
+                <div className="rounded-xl border border-amber-400/50 bg-amber-500/15 p-3.5 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-amber-200">
+                    <XCircle className="w-4 h-4 shrink-0" />
+                    <span>{activeQuiz.errorMsg}</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleRetrySaveCorrectHarvest()}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-emerald-400 hover:from-amber-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Thử thu hoạch lại (+50 Ngọc)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={closeActiveQuiz}
+                      className="px-3.5 py-2 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer"
+                    >
+                      Đóng
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Wrong Feedback */}
+              {activeQuiz.status === 'wrong' && (
+                <div className="rounded-xl border border-rose-400/50 bg-rose-500/15 p-3.5 space-y-2.5">
+                  <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-rose-300">
+                    <XCircle className="w-4 h-4 shrink-0" />
+                    <span>
+                      {activeQuiz.errorMsg || 'Chưa chính xác — chưa nhận được Ngọc!'}
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-200 leading-relaxed">
+                    <strong className="text-emerald-300">Giải thích: </strong>
+                    {activeQuiz.question.explanationVi}
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                    {!pickedLocalSetRef.current.has(activeQuiz.nodeId) && (
+                      <button
+                        type="button"
+                        onClick={handleRetryWithNewQuestion}
+                        className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 hover:from-amber-300 hover:to-rose-400 text-slate-950 text-xs font-extrabold cursor-pointer"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" />
+                        <span>Đổi câu hỏi thử lại</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={closeActiveQuiz}
+                      className="px-3.5 py-2 rounded-xl border border-white/20 bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-200 cursor-pointer"
+                    >
+                      Quay lại vườn
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bottom Collapsible Control Dock */}
       <div className="absolute bottom-3 left-3 right-3 z-20 flex flex-col items-center pointer-events-none">
         <div className="pointer-events-auto w-full max-w-3xl rounded-2xl bg-slate-950/92 border border-slate-700/80 text-white shadow-2xl overflow-hidden">
           <div className="px-3.5 py-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-[11px] sm:text-xs font-semibold text-slate-300 truncate">
-                Di chuyển: phím WASD / Mũi tên hoặc chạm mặt đất · Chạm vào hoa hoặc quả trên cây để hái (+50 Ngọc)
+                Di chuyển: WASD / Mũi tên hoặc chạm đất · Chạm hoa/quả & trả lời 1 câu tiếng Anh để nhận +50 Ngọc
               </span>
             </div>
 
             <div className="flex items-center gap-2 shrink-0">
-              {nearestNodeSpec && session.status === 'active' && (
+              {nearestNodeSpec && session.status === 'active' && !activeQuiz && (
                 <button
                   type="button"
                   disabled={Boolean(pickingNodeId)}
-                  onClick={() => void handleRequestPickNode(nearestNodeSpec.nodeId)}
+                  onClick={() => handleRequestPickNode(nearestNodeSpec.nodeId)}
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 to-rose-500 hover:from-amber-300 hover:to-rose-400 text-slate-950 font-extrabold text-xs cursor-pointer disabled:opacity-60"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
-                  <span>Hái {nearestNodeSpec.nameVi} (+50 Ngọc)</span>
+                  <span>Trả lời & hái {nearestNodeSpec.nameVi} (+50 Ngọc)</span>
                 </button>
               )}
               <button

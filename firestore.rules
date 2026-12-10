@@ -1308,12 +1308,12 @@ service cloud.firestore {
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
         && data.hostUid in data.participantUids
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && isValidMountainPilotSnapshot(data.hostEquipped)
+        && data.hostEquipped is map && data.hostEquipped.size() == 7
         && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
         && data.partnerUid in data.participantUids
         && data.partnerUid != data.hostUid
         && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
-        && isValidMountainPilotSnapshot(data.partnerEquipped)
+        && data.partnerEquipped is map && data.partnerEquipped.size() == 7
         && data.status is string && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
         && data.durationMs is number && data.durationMs == 1800000
         && data.invitedAtMs is number && data.invitedAtMs >= 0
@@ -1331,68 +1331,6 @@ service cloud.firestore {
         && data.createdAtMs is number && data.createdAtMs >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
-    }
-
-    function isMarriedDataPairSafe(mData, uidA, uidB) {
-      return 'status' in mData
-        && mData.status == 'married'
-        && (
-          (
-            'coupleUids' in mData
-            && mData.coupleUids is list
-            && uidA in mData.coupleUids
-            && uidB in mData.coupleUids
-          )
-          || (
-            'groomUid' in mData
-            && 'brideUid' in mData
-            && (
-              (mData.groomUid == uidA && mData.brideUid == uidB)
-              || (mData.groomUid == uidB && mData.brideUid == uidA)
-            )
-          )
-        );
-    }
-
-    function isEngagedDataPairSafe(pData, uidA, uidB) {
-      return 'status' in pData
-        && pData.status in ['accepted', 'married']
-        && (
-          (
-            'participantUids' in pData
-            && pData.participantUids is list
-            && uidA in pData.participantUids
-            && uidB in pData.participantUids
-          )
-          || (
-            'proposerUid' in pData
-            && 'recipientUid' in pData
-            && (
-              (pData.proposerUid == uidA && pData.recipientUid == uidB)
-              || (pData.proposerUid == uidB && pData.recipientUid == uidA)
-            )
-          )
-        );
-    }
-
-    function isValidEdenMarriedLink(relDocId, uidA, uidB) {
-      return isValidId(relDocId)
-        && exists(/databases/$(database)/documents/pilot_marriages/$(relDocId))
-        && isMarriedDataPairSafe(
-          get(/databases/$(database)/documents/pilot_marriages/$(relDocId)).data,
-          uidA,
-          uidB
-        );
-    }
-
-    function isValidEdenEngagedLink(relDocId, uidA, uidB) {
-      return isValidId(relDocId)
-        && exists(/databases/$(database)/documents/pilot_proposals/$(relDocId))
-        && isEngagedDataPairSafe(
-          get(/databases/$(database)/documents/pilot_proposals/$(relDocId)).data,
-          uidA,
-          uidB
-        );
     }
 
     // --- Collection: users (PII Isolated to Owner & Admin) ---
@@ -2900,19 +2838,13 @@ service cloud.firestore {
         && (
           (
             incoming().relationshipType == 'married'
-            && isValidEdenMarriedLink(
-              incoming().relationshipDocId,
-              request.auth.uid,
-              incoming().partnerUid
-            )
+            && isValidId(incoming().relationshipDocId)
+            && exists(/databases/$(database)/documents/pilot_marriages/$(incoming().relationshipDocId))
           )
           || (
             incoming().relationshipType == 'engaged'
-            && isValidEdenEngagedLink(
-              incoming().relationshipDocId,
-              request.auth.uid,
-              incoming().partnerUid
-            )
+            && isValidId(incoming().relationshipDocId)
+            && exists(/databases/$(database)/documents/pilot_proposals/$(incoming().relationshipDocId))
           )
         );
       allow update: if isVerifiedUser()

@@ -152,7 +152,7 @@ export function formatEdenGardenError(err: unknown, fallback: string): string {
     if (msg.includes('[')) {
       return msg;
     }
-    return 'Không thể mở Vườn địa đàng do máy chủ từ chối quyền ghi. Hãy kiểm tra trạng thái kết hôn/đính hôn của cả hai hoặc tải lại trang để làm mới phiên đăng nhập.';
+    return `${fallback} Máy chủ từ chối quyền ghi — hãy tải lại trang để làm mới phiên đăng nhập rồi thử lại.`;
   }
   if (code === 'unavailable' || lower.includes('unavailable') || lower.includes('offline')) {
     return 'Kết nối Firestore tạm gián đoạn. Vui lòng thử lại sau vài giây.';
@@ -612,10 +612,13 @@ export async function updateEdenAvatarPosition(params: {
   position: EdenAvatarPos;
 }): Promise<void> {
   const { sessionId, isHost, position } = params;
+  const rawX = Number.isFinite(position.x) ? position.x : 0;
+  const rawZ = Number.isFinite(position.z) ? position.z : 0;
+  const rawRotY = Number.isFinite(position.rotY) ? position.rotY : 0;
   const safePos: EdenAvatarPos = {
-    x: Number(Math.max(-55, Math.min(55, position.x)).toFixed(2)),
-    z: Number(Math.max(-55, Math.min(55, position.z)).toFixed(2)),
-    rotY: Number(Math.max(-10, Math.min(10, position.rotY)).toFixed(3)),
+    x: Number(Math.max(-55, Math.min(55, rawX)).toFixed(2)),
+    z: Number(Math.max(-55, Math.min(55, rawZ)).toFixed(2)),
+    rotY: Number(Math.max(-10, Math.min(10, rawRotY)).toFixed(3)),
   };
   const field = isHost ? 'hostPosition' : 'partnerPosition';
   try {
@@ -647,12 +650,22 @@ export async function pickEdenGardenItemTx(params: {
   const gardenRef = doc(db, COLLECTION, sessionId);
   const hangarRef = doc(db, 'pilot_hangar', uid);
 
+  const computeNextHangar = (
+    existingHangarRaw: Partial<PilotHangarDoc> | null
+  ): PilotHangarState => {
+    const baseHangar = existingHangarRaw
+      ? normalizeHangarState(existingHangarRaw)
+      : normalizeHangarState(localHangar);
+    return preserveExistingHangarMonotonicFields(existingHangarRaw, {
+      ...baseHangar,
+      bonusGems: Math.min(100000000, (baseHangar.bonusGems || 0) + EDEN_REWARD_PER_ITEM_GEMS),
+    });
+  };
+
   const runAtomicTx = async () =>
     runTransaction(db, async (tx) => {
-      const [gardenSnap, hangarSnap] = await Promise.all([
-        tx.get(gardenRef),
-        tx.get(hangarRef),
-      ]);
+      const gardenSnap = await tx.get(gardenRef);
+      const hangarSnap = await tx.get(hangarRef);
       if (!gardenSnap.exists()) {
         throw new Error('Phiên Vườn địa đàng không tồn tại.');
       }
@@ -672,21 +685,20 @@ export async function pickEdenGardenItemTx(params: {
 
       const isHost = garden.hostUid === uid;
       const nextHarvested = [...garden.harvestedNodeIds, nodeId];
-      const nextPickedCount = (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1;
-      const nextClaimedGems =
-        (isHost ? garden.hostClaimedGems : garden.partnerClaimedGems) +
-        EDEN_REWARD_PER_ITEM_GEMS;
-
-      const baseHangar = hangarSnap.exists()
-        ? normalizeHangarState(hangarSnap.data() as Partial<PilotHangarDoc>)
-        : normalizeHangarState(localHangar);
-      const safeHangar = preserveExistingHangarMonotonicFields(
-        hangarSnap.exists() ? (hangarSnap.data() as Partial<PilotHangarDoc>) : undefined,
-        {
-          ...baseHangar,
-          bonusGems: (baseHangar.bonusGems || 0) + EDEN_REWARD_PER_ITEM_GEMS,
-        }
+      const nextPickedCount = Math.min(
+        96,
+        (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1
       );
+      const nextClaimedGems = Math.min(
+        4800,
+        (isHost ? garden.hostClaimedGems : garden.partnerClaimedGems) +
+          EDEN_REWARD_PER_ITEM_GEMS
+      );
+
+      const existingHangarRaw = hangarSnap.exists()
+        ? (hangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const safeHangar = computeNextHangar(existingHangarRaw);
 
       tx.update(gardenRef, {
         harvestedNodeIds: nextHarvested,
@@ -696,12 +708,8 @@ export async function pickEdenGardenItemTx(params: {
         updatedAt: serverTimestamp(),
       });
 
-      const hangarPayload = buildCleanPilotHangarPayload(uid, safeHangar);
-      if (hangarSnap.exists()) {
-        tx.update(hangarRef, { ...hangarPayload, updatedAt: serverTimestamp() });
-      } else {
-        tx.set(hangarRef, { ...hangarPayload, updatedAt: serverTimestamp() });
-      }
+      // Full clean document overwrite so legacy/extra keys never fail isValidPilotHangar
+      tx.set(hangarRef, buildCleanPilotHangarPayload(uid, safeHangar));
 
       return {
         gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
@@ -709,70 +717,85 @@ export async function pickEdenGardenItemTx(params: {
       };
     });
 
+  const executeSequentialFallback = async () => {
+    let failedStep: 'eden_gardens' | 'pilot_hangar' = 'eden_gardens';
+    try {
+      const gardenSnap = await getDocPreferServer(gardenRef);
+      const hangarSnap = await getDocPreferServer(hangarRef);
+      if (!gardenSnap.exists()) {
+        throw new Error('Phiên Vườn địa đàng không tồn tại.');
+      }
+      const garden = gardenSnap.data() as EdenGardenDoc;
+      if (!garden.participantUids.includes(uid)) {
+        throw new Error('Bạn không có quyền hái trong phòng này.');
+      }
+      if (garden.status !== 'active') {
+        throw new Error('Phiên Vườn địa đàng đã kết thúc.');
+      }
+      if (garden.endsAtMs > 0 && Date.now() > garden.endsAtMs + 2500) {
+        throw new Error('Đã hết 30 phút dạo vườn!');
+      }
+      if (garden.harvestedNodeIds.includes(nodeId)) {
+        throw new Error('Bông hoa / trái cây này vừa được hái rồi!');
+      }
+
+      const isHost = garden.hostUid === uid;
+      const nextHarvested = [...garden.harvestedNodeIds, nodeId];
+      const nextPickedCount = Math.min(
+        96,
+        (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1
+      );
+      const nextClaimedGems = Math.min(
+        4800,
+        (isHost ? garden.hostClaimedGems : garden.partnerClaimedGems) +
+          EDEN_REWARD_PER_ITEM_GEMS
+      );
+
+      // Step 1: Mark item picked on eden_gardens/{sessionId}
+      failedStep = 'eden_gardens';
+      await withPermissionRetry(() =>
+        updateDoc(gardenRef, {
+          harvestedNodeIds: nextHarvested,
+          ...(isHost
+            ? { hostPickedCount: nextPickedCount, hostClaimedGems: nextClaimedGems }
+            : { partnerPickedCount: nextPickedCount, partnerClaimedGems: nextClaimedGems }),
+          updatedAt: serverTimestamp(),
+        })
+      );
+
+      // Step 2: Credit +50 Gems cleanly onto pilot_hangar/{uid} via full overwrite
+      failedStep = 'pilot_hangar';
+      const existingHangarRaw = hangarSnap.exists()
+        ? (hangarSnap.data() as Partial<PilotHangarDoc>)
+        : null;
+      const safeHangar = computeNextHangar(existingHangarRaw);
+      await withPermissionRetry(() =>
+        setDoc(hangarRef, buildCleanPilotHangarPayload(uid, safeHangar))
+      );
+
+      return {
+        gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
+        nextHangar: safeHangar,
+      };
+    } catch (fallbackErr) {
+      if (isPermissionError(fallbackErr)) {
+        const errCode = (fallbackErr as { code?: string } | null)?.code || 'permission-denied';
+        console.error(`EdenGarden pick failed at ${failedStep}:`, fallbackErr);
+        throw new Error(
+          `Chưa thể thu hoạch vật phẩm do máy chủ từ chối quyền ghi. [pick:${failedStep}:${errCode}]`
+        );
+      }
+      throw fallbackErr;
+    }
+  };
+
   try {
     return await withPermissionRetry(runAtomicTx);
   } catch (err) {
-    if (!isRecoverableTxError(err)) throw err;
-
-    // Resilient sequential fallback: mark item picked first (cannot double-pick), then credit hangar
-    const [gardenSnap, hangarSnap] = await Promise.all([
-      getDoc(gardenRef),
-      getDoc(hangarRef),
-    ]);
-    if (!gardenSnap.exists()) {
-      throw new Error('Phiên Vườn địa đàng không tồn tại.');
+    if (isFirestoreQuotaError(err)) throw err;
+    if (isRecoverableTxError(err) || isPermissionError(err)) {
+      return await executeSequentialFallback();
     }
-    const garden = gardenSnap.data() as EdenGardenDoc;
-    if (!garden.participantUids.includes(uid) || garden.status !== 'active') {
-      throw new Error('Phiên Vườn địa đàng đã kết thúc.');
-    }
-    if (garden.harvestedNodeIds.includes(nodeId)) {
-      throw new Error('Bông hoa / trái cây này vừa được hái rồi!');
-    }
-
-    const isHost = garden.hostUid === uid;
-    const nextHarvested = [...garden.harvestedNodeIds, nodeId];
-    const nextPickedCount = (isHost ? garden.hostPickedCount : garden.partnerPickedCount) + 1;
-
-    await withPermissionRetry(() =>
-      updateDoc(gardenRef, {
-        harvestedNodeIds: nextHarvested,
-        ...(isHost ? { hostPickedCount: nextPickedCount } : { partnerPickedCount: nextPickedCount }),
-        updatedAt: serverTimestamp(),
-      })
-    );
-
-    const baseHangar = hangarSnap.exists()
-      ? normalizeHangarState(hangarSnap.data() as Partial<PilotHangarDoc>)
-      : normalizeHangarState(localHangar);
-    const safeHangar = preserveExistingHangarMonotonicFields(
-      hangarSnap.exists() ? (hangarSnap.data() as Partial<PilotHangarDoc>) : undefined,
-      {
-        ...baseHangar,
-        bonusGems: (baseHangar.bonusGems || 0) + EDEN_REWARD_PER_ITEM_GEMS,
-      }
-    );
-
-    const hangarPayload = buildCleanPilotHangarPayload(uid, safeHangar);
-    await withPermissionRetry(() =>
-      setDoc(
-        hangarRef,
-        { ...hangarPayload, updatedAt: serverTimestamp() },
-        { merge: true }
-      )
-    );
-
-    const nextClaimedGems =
-      (isHost ? garden.hostClaimedGems : garden.partnerClaimedGems) +
-      EDEN_REWARD_PER_ITEM_GEMS;
-    await updateDoc(gardenRef, {
-      ...(isHost ? { hostClaimedGems: nextClaimedGems } : { partnerClaimedGems: nextClaimedGems }),
-      updatedAt: serverTimestamp(),
-    }).catch(() => undefined);
-
-    return {
-      gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
-      nextHangar: safeHangar,
-    };
+    throw err;
   }
 }

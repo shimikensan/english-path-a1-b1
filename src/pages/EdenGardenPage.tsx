@@ -51,6 +51,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     profile,
     firebaseUser,
     hangarState,
+    lessons,
     myMarriage,
     myActiveEngagement,
     myEdenGardens,
@@ -73,6 +74,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     const initial = consumePendingEdenSessionTarget();
     return initial ?? null;
   });
+  const [optimisticSession, setOptimisticSession] = useState<EdenGardenDoc | null>(null);
   const [sendingInvite, setSendingInvite] = useState(false);
   const [busyActionId, setBusyActionId] = useState<string | null>(null);
   const [pickingNodeId, setPickingNodeId] = useState<string | null>(null);
@@ -140,10 +142,31 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     }
   }, [activeSessions, selectedSessionId]);
 
-  const currentSession: EdenGardenDoc | null = useMemo(
+  const liveSelectedSession: EdenGardenDoc | null = useMemo(
     () => myEdenGardens.find((s) => s.sessionId === selectedSessionId) || null,
     [myEdenGardens, selectedSessionId]
   );
+
+  // Clear optimistic fallback once Firestore live listener catches up or user returns to lobby
+  useEffect(() => {
+    if (!selectedSessionId) {
+      setOptimisticSession(null);
+      return;
+    }
+    if (liveSelectedSession && optimisticSession?.sessionId === liveSelectedSession.sessionId) {
+      if (liveSelectedSession.status === 'active' || liveSelectedSession.status === 'ended') {
+        setOptimisticSession(null);
+      }
+    }
+  }, [liveSelectedSession, optimisticSession, selectedSessionId]);
+
+  const currentSession: EdenGardenDoc | null = useMemo(() => {
+    if (liveSelectedSession) return liveSelectedSession;
+    if (optimisticSession && optimisticSession.sessionId === selectedSessionId) {
+      return optimisticSession;
+    }
+    return null;
+  }, [liveSelectedSession, optimisticSession, selectedSessionId]);
 
   // If the current session flips to 'ended' or expired, show completion summary modal
   useEffect(() => {
@@ -159,6 +182,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
       setSummarySession(currentSession);
       setSuppressEdenAutoOpen(true);
       setSelectedSessionId(null);
+      setOptimisticSession(null);
     }
   }, [currentSession, nowMs, uid]);
 
@@ -178,6 +202,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
       });
       if (startImmediately) {
         playLevelFanfare();
+        setOptimisticSession(created);
         addToast(
           'success',
           `Vườn địa đàng đã mở (30 phút)! ${eligiblePartner.partnerName} đã nhận thông báo để vào dạo vườn cùng bạn.`
@@ -209,7 +234,14 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
         sessionId: session.sessionId,
         uid,
       });
+      const startedAtMs = Date.now();
       playLevelFanfare();
+      setOptimisticSession({
+        ...session,
+        status: 'active',
+        startedAtMs,
+        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+      });
       setSuppressEdenAutoOpen(false);
       setSelectedSessionId(session.sessionId);
       addToast(
@@ -236,7 +268,14 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
         decision,
       });
       if (decision === 'active') {
+        const startedAtMs = Date.now();
         playLevelFanfare();
+        setOptimisticSession({
+          ...session,
+          status: 'active',
+          startedAtMs,
+          endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
+        });
         setSuppressEdenAutoOpen(false);
         setSelectedSessionId(session.sessionId);
         addToast('success', `Chào mừng hai bạn vào Vườn địa đàng (30 phút)!`);
@@ -279,6 +318,23 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
           nodeId,
           localHangar: hangarState,
         });
+        setOptimisticSession((prev) => {
+          if (!prev || prev.sessionId !== currentSession.sessionId) return prev;
+          if (prev.harvestedNodeIds.includes(nodeId)) return prev;
+          const isHost = prev.hostUid === uid;
+          return {
+            ...prev,
+            harvestedNodeIds: [...prev.harvestedNodeIds, nodeId],
+            hostPickedCount: isHost ? prev.hostPickedCount + 1 : prev.hostPickedCount,
+            partnerPickedCount: isHost ? prev.partnerPickedCount : prev.partnerPickedCount + 1,
+            hostClaimedGems: isHost
+              ? prev.hostClaimedGems + EDEN_REWARD_PER_ITEM_GEMS
+              : prev.hostClaimedGems,
+            partnerClaimedGems: isHost
+              ? prev.partnerClaimedGems
+              : prev.partnerClaimedGems + EDEN_REWARD_PER_ITEM_GEMS,
+          };
+        });
         return true;
       } catch (err) {
         addToast('error', formatEdenGardenError(err, 'Chưa thể hái vật phẩm này.'));
@@ -292,13 +348,17 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
 
   const handleEndSession = useCallback(async () => {
     if (!currentSession || !uid) {
+      setOptimisticSession(null);
       openEdenGardenLobby();
       return;
     }
     try {
       await endEdenGardenSession({ sessionId: currentSession.sessionId, uid });
       setSummarySession(currentSession);
+      setOptimisticSession(null);
+      setSelectedSessionId(null);
     } catch {
+      setOptimisticSession(null);
       openEdenGardenLobby();
     }
   }, [currentSession, uid]);
@@ -317,6 +377,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
               type="button"
               onClick={() => {
                 playTileClick();
+                setOptimisticSession(null);
                 openEdenGardenLobby();
               }}
               className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
@@ -331,7 +392,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
           </div>
 
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-            Mỗi bông hoa hoặc trái cây được hái tặng ngay{' '}
+            Trả lời đúng 1 câu trắc nghiệm tiếng Anh cho mỗi hoa/quả để nhận ngay{' '}
             <strong className="text-amber-600 dark:text-amber-400">
               +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc
             </strong>
@@ -341,6 +402,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
         <EdenGarden3DScene
           session={currentSession}
           currentUid={uid}
+          lessons={lessons}
           pickingNodeId={pickingNodeId}
           onPickNode={handlePickNode}
           onTimeExpired={() => {
@@ -372,7 +434,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
               <span>Vườn địa đàng</span>
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Dạo bước bên nhau giữa thảm hoa rực rỡ, cây ăn trái sum suê, dòng suối xanh mát bắc cầu gỗ, cột đá thành cổ châu Âu và ánh nắng chan hòa. Hái hoa hoặc bứt quả nhận ngay{' '}
+              Dạo bước bên nhau giữa thảm hoa rực rỡ, cây ăn trái sum suê, dòng suối xanh mát bắc cầu gỗ, cột đá thành cổ châu Âu và ánh nắng chan hòa. Chạm vào mỗi bông hoa hoặc trái cây và trả lời đúng 1 câu trắc nghiệm tiếng Anh để nhận ngay{' '}
               <strong className="text-amber-600 dark:text-amber-300">+50 Ngọc/món</strong> trong tối đa{' '}
               <strong className="text-sky-600 dark:text-sky-300">
                 {Math.round(EDEN_GARDEN_DURATION_MS / 60000)} phút
@@ -611,10 +673,10 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-1">
                 <div className="font-bold text-slate-900 dark:text-white">
-                  Hái hoa & bứt quả nhận +50 Ngọc
+                  Trả lời tiếng Anh · Hái hoa & bứt quả +50 Ngọc
                 </div>
                 <p>
-                  Nhấn vào hoa hồng, tulip, hướng dương, bách hợp, oải hương hoặc các loại trái cây trên cây để nhận ngay +50 Ngọc mỗi món trong 30 phút.
+                  Nhấn vào hoa hồng, tulip, hướng dương, bách hợp, oải hương hoặc trái cây trên cây và vượt qua 1 câu trắc nghiệm tiếng Anh để thu hoạch +50 Ngọc mỗi món trong 30 phút.
                 </p>
               </div>
             </div>

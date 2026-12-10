@@ -388,9 +388,9 @@ const FALLBACK_MOUNTAIN_QUESTIONS: MountainClimbQuestion[] = [
   },
 ];
 
-export function buildMountainQuestionDeck(
+export function buildEnglishQuizPool(
   sourceLessons: LessonDoc[],
-  count: MountainPeakTier
+  count = 120
 ): MountainClimbQuestion[] {
   const lessonsPool = sourceLessons.length > 0 ? sourceLessons : ALL_DEFAULT_LESSONS;
   const activeLessons = lessonsPool.filter((l) => l && l.isPublished !== false);
@@ -455,7 +455,7 @@ export function buildMountainQuestionDeck(
   );
 
   if (uniqueMeaningPool.length >= 8 && uniqueWordPool.length >= 8) {
-    const shuffledVocab = shuffleArray(allVocab).slice(0, 120);
+    const shuffledVocab = shuffleArray(allVocab).slice(0, 140);
     for (let i = 0; i < shuffledVocab.length; i++) {
       const v = shuffledVocab[i];
       const word = clampText(v.word || '', 120);
@@ -538,4 +538,11 @@ export function buildMountainQuestionDeck(
     }
   }
   return picked.slice(0, count);
+}
+
+export function buildMountainQuestionDeck(
+  sourceLessons: LessonDoc[],
+  count: MountainPeakTier
+): MountainClimbQuestion[] {
+  return buildEnglishQuizPool(sourceLessons, count);
 }
