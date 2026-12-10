@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   BarChart3,
@@ -68,6 +68,9 @@ import type { AppRoute } from '../types';
 import { forceAppUpdateAndReload } from '../utils/appReload';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { useCockpitAudio } from '../utils/cockpitAudio';
+import { toTimestampMillis } from '../utils/helpers';
+
+const HEADER_ONLINE_THRESHOLD_MS = 5 * 60 * 1000;
 
 interface LayoutProps {
   currentRoute: AppRoute;
@@ -133,6 +136,7 @@ export function Layout({
     claimDailyCheckIn,
     pendingMountainInvitesCount,
     pendingEdenInvitesCount,
+    leaderboard,
     addToast,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
@@ -141,10 +145,46 @@ export function Layout({
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [claimingCheckIn, setClaimingCheckIn] = useState(false);
   const [reloadingApp, setReloadingApp] = useState(false);
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   const [leaderboardImpact, setLeaderboardImpact] = useState<{
     key: number;
     amount: number;
   } | null>(null);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  const onlineUsersCount = useMemo(() => {
+    let count = 0;
+    let countedMe = false;
+    const myUid = profile?.uid;
+
+    for (const entry of leaderboard) {
+      if (myUid && entry.uid === myUid) {
+        countedMe = true;
+        count += 1;
+        continue;
+      }
+      const updatedMs = toTimestampMillis(entry.updatedAt);
+      const lastLoginMs = toTimestampMillis(entry.lastLoginAt);
+      const lastActiveMs =
+        updatedMs !== null && lastLoginMs !== null
+          ? Math.max(updatedMs, lastLoginMs)
+          : updatedMs ?? lastLoginMs;
+      if (lastActiveMs !== null && Math.max(0, presenceNowMs - lastActiveMs) <= HEADER_ONLINE_THRESHOLD_MS) {
+        count += 1;
+      }
+    }
+
+    if (myUid && !countedMe) {
+      count += 1;
+    }
+    return count;
+  }, [leaderboard, profile?.uid, presenceNowMs]);
 
   const checkedInToday = hasCheckedInToday(hangarState.dailyCheckIn);
 
@@ -609,6 +649,22 @@ export function Layout({
                     <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-amber-200 ring-1 ring-[#FF6B00]" />
                   </span>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectRoute('leaderboard')}
+                title={`${onlineUsersCount} học viên đang online — nhấn để xem trên Bảng xếp hạng`}
+                aria-label={`${onlineUsersCount} người đang online`}
+                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <span className="relative flex h-2 w-2 shrink-0">
+                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
+                  <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
+                </span>
+                <span>{onlineUsersCount}</span>
+                <span className="hidden xl:inline font-semibold">đang online</span>
+                <span className="hidden sm:inline xl:hidden font-semibold">online</span>
               </button>
 
               <button
