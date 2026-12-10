@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import confetti from 'canvas-confetti';
+import confetti from '../../utils/safeConfetti';
 import {
   AlertTriangle,
   Camera,

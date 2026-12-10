@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import confetti from 'canvas-confetti';
+import confetti, { type ConfettiOptions } from '../utils/safeConfetti';
 import {
   BellRing,
   CheckCircle2,
@@ -123,7 +123,7 @@ function scheduleRpsVictoryFireworks(
 
   const isHighStakesWin = betGems >= 200;
 
-  const queueBurst = (delayMs: number, options: confetti.Options) => {
+  const queueBurst = (delayMs: number, options: ConfettiOptions) => {
     const id = window.setTimeout(() => {
       try {
         void confetti({

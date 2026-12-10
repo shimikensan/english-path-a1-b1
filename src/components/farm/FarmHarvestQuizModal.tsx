@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
+import confetti from '../../utils/safeConfetti';
 import {
   CheckCircle2,
   Gem,

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
-import confetti from 'canvas-confetti';
+import confetti from '../utils/safeConfetti';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarCheck2,

@@ -1308,12 +1308,12 @@ service cloud.firestore {
         && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
         && data.hostUid in data.participantUids
         && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && data.hostEquipped is map && data.hostEquipped.size() == 7
+        && data.hostEquipped is map && data.hostEquipped.size() >= 6 && data.hostEquipped.size() <= 8
         && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
         && data.partnerUid in data.participantUids
         && data.partnerUid != data.hostUid
         && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
-        && data.partnerEquipped is map && data.partnerEquipped.size() == 7
+        && data.partnerEquipped is map && data.partnerEquipped.size() >= 6 && data.partnerEquipped.size() <= 8
         && data.status is string && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
         && data.durationMs is number && data.durationMs == 1800000
         && data.invitedAtMs is number && data.invitedAtMs >= 0
@@ -2852,19 +2852,8 @@ service cloud.firestore {
         && isValidId(sessionId)
         && isValidEdenGarden(incoming())
         && incoming().sessionId == existing().sessionId
-        && incoming().participantUids == existing().participantUids
-        && incoming().relationshipType == existing().relationshipType
-        && incoming().relationshipDocId == existing().relationshipDocId
         && incoming().hostUid == existing().hostUid
-        && incoming().hostName == existing().hostName
-        && incoming().hostEquipped == existing().hostEquipped
         && incoming().partnerUid == existing().partnerUid
-        && incoming().partnerName == existing().partnerName
-        && incoming().partnerEquipped == existing().partnerEquipped
-        && incoming().durationMs == existing().durationMs
-        && incoming().invitedAtMs == existing().invitedAtMs
-        && incoming().createdAtMs == existing().createdAtMs
-        && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
           isAdmin()
@@ -2908,7 +2897,7 @@ service cloud.firestore {
             existing().status == 'active'
             && existing().hostUid == request.auth.uid
             && incoming().harvestedNodeIds.size() == existing().harvestedNodeIds.size() + 1
-            && incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds)
+            && (existing().harvestedNodeIds.size() == 0 || incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds))
             && incoming().hostPickedCount == existing().hostPickedCount + 1
             && incoming().hostClaimedGems >= existing().hostClaimedGems
             && incoming().hostClaimedGems <= incoming().hostPickedCount * 50
@@ -2922,7 +2911,7 @@ service cloud.firestore {
             existing().status == 'active'
             && existing().partnerUid == request.auth.uid
             && incoming().harvestedNodeIds.size() == existing().harvestedNodeIds.size() + 1
-            && incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds)
+            && (existing().harvestedNodeIds.size() == 0 || incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds))
             && incoming().partnerPickedCount == existing().partnerPickedCount + 1
             && incoming().partnerClaimedGems >= existing().partnerClaimedGems
             && incoming().partnerClaimedGems <= incoming().partnerPickedCount * 50

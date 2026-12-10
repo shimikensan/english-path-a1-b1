@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import confetti from 'canvas-confetti';
+import confetti, { type ConfettiOptions } from '../utils/safeConfetti';
 import {
   ArrowRight,
   Award,
@@ -84,7 +84,7 @@ export function DashboardPage({
       ? ['#F59E0B', '#FDE047', '#FF6B00', '#38BDF8', '#FFFFFF', '#F43F5E']
       : ['#FF6B00', '#F59E0B', '#38BDF8', '#10B981', '#A855F7'];
 
-    const queueBurst = (delayMs: number, options: confetti.Options) => {
+    const queueBurst = (delayMs: number, options: ConfettiOptions) => {
       const id = window.setTimeout(() => {
         void confetti({
           disableForReducedMotion: true,

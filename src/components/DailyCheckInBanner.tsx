@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import confetti from 'canvas-confetti';
+import confetti from '../utils/safeConfetti';
 import { CalendarCheck2, Check, CheckCircle2, Flame, Gem, Loader2, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
