@@ -90,6 +90,7 @@ const MAIN_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Trang chủ', icon: Home },
   { id: 'pilot-hangar', label: 'Phi công 3D', icon: Gem },
   { id: 'roadmap', label: 'Lộ trình học', icon: Compass },
+  { id: 'ipa-chart', label: 'Bảng phiên âm IPA', icon: Volume2 },
   { id: 'specialized', label: 'Chuyên ngành', icon: Radar },
   { id: 'toeic', label: 'Tiếng Anh TOEIC', icon: Briefcase },
   { id: 'ielts', label: 'Tiếng Anh IELTS', icon: GraduationCap },

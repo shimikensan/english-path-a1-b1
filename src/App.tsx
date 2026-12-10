@@ -59,6 +59,7 @@ import { ToeicHubPage } from './pages/ToeicHubPage';
 import { IeltsHubPage } from './pages/IeltsHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
 import { VocabularyHubPage } from './pages/VocabularyHubPage';
+import { IpaChartPage } from './pages/IpaChartPage';
 import type { AppRoute, LessonTab } from './types';
 import {
   buildStudyReminderCopy,
@@ -79,6 +80,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'ai-tutor': 'Nhắn tin tiếng Anh với AI',
   'english-club': 'Câu lạc bộ Tiếng Anh 3D',
   vocabulary: 'Kho từ vựng',
+  'ipa-chart': 'Bảng phiên âm IPA · 44 Âm chuẩn',
   patterns: 'Mẫu câu giao tiếp',
   reading: 'Bài viết cuộc sống · Thẻ lật song ngữ',
   stories: 'Học tiếng Anh qua truyện',
@@ -198,7 +200,8 @@ function AppShell() {
         nextRoute === 'mountain-climb' ||
         nextRoute === 'eden-garden' ||
         nextRoute === 'toeic' ||
-        nextRoute === 'ielts'
+        nextRoute === 'ielts' ||
+        nextRoute === 'ipa-chart'
       ) {
         recordStudyActivity();
       }
@@ -243,6 +246,7 @@ function AppShell() {
       'eden-garden',
       'toeic',
       'ielts',
+      'ipa-chart',
     ]);
 
     const checkAndNotifyInactivity = () => {
@@ -486,6 +490,7 @@ function AppShell() {
             {route === 'vocabulary' && (
               <VocabularyHubPage onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')} />
             )}
+            {route === 'ipa-chart' && <IpaChartPage />}
             {route === 'patterns' && (
               <PatternsHubPage onOpenLesson={(id) => handleOpenLesson(id, 'patterns')} />
             )}

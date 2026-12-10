@@ -884,6 +884,7 @@ export type AppRoute =
   | 'mountain-climb'
   | 'eden-garden'
   | 'vocabulary'
+  | 'ipa-chart'
   | 'patterns'
   | 'reading'
   | 'stories'
