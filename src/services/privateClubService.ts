@@ -363,11 +363,21 @@ export async function deletePrivateClub(params: {
   const annSnap = await getDocs(
     query(collection(db, PRIVATE_CLUBS_COLLECTION, params.clubId, 'announcements'), limit(50))
   );
+
+  const normalizedCode = normalizePrivateClubCode(params.inviteCode);
+  let codeExists = false;
+  if (normalizedCode.length >= 6) {
+    const codeSnap = await getDoc(doc(db, PRIVATE_CLUB_CODES_COLLECTION, normalizedCode));
+    codeExists = codeSnap.exists();
+  }
+
   const batch = writeBatch(db);
   for (const d of annSnap.docs) {
     batch.delete(d.ref);
   }
-  batch.delete(doc(db, PRIVATE_CLUB_CODES_COLLECTION, params.inviteCode));
+  if (codeExists) {
+    batch.delete(doc(db, PRIVATE_CLUB_CODES_COLLECTION, normalizedCode));
+  }
   batch.delete(doc(db, PRIVATE_CLUBS_COLLECTION, params.clubId));
   await batch.commit();
 }

@@ -3111,7 +3111,7 @@ service cloud.firestore {
         );
       allow delete: if isValidPrivateClubCode(code) && (
         isAdmin()
-        || (isVerifiedUser() && !isRevokedUser() && existing().leaderUid == request.auth.uid)
+        || (isVerifiedUser() && !isRevokedUser() && resource != null && existing().leaderUid == request.auth.uid)
       );
     }
 
@@ -3212,7 +3212,11 @@ service cloud.firestore {
 
       // --- Subcollection: announcements (Group Announcements gated by Master Club Membership) ---
       match /announcements/{announcementId} {
-        allow get, list: if isValidId(clubId) && isValidId(announcementId) && (
+        allow get: if isValidId(clubId) && isValidId(announcementId) && (
+          isAdmin()
+          || isPrivateClubMember(clubId)
+        );
+        allow list: if isValidId(clubId) && (
           isAdmin()
           || isPrivateClubMember(clubId)
         );
