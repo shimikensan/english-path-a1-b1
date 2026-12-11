@@ -2951,9 +2951,8 @@ service cloud.firestore {
         && incoming().partnerUid == existing().partnerUid
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
           // Action 1: Only the invited partner may accept a pending invite and start the 30-minute session for both
-          || (
+          (
             existing().status == 'pending'
             && existing().partnerUid == request.auth.uid
             && incoming().status == 'active'
@@ -2992,28 +2991,22 @@ service cloud.firestore {
             existing().status == 'active'
             && existing().hostUid == request.auth.uid
             && incoming().harvestedNodeIds.size() == existing().harvestedNodeIds.size() + 1
-            && (existing().harvestedNodeIds.size() == 0 || incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds))
             && incoming().hostPickedCount == existing().hostPickedCount + 1
             && incoming().hostClaimedGems >= existing().hostClaimedGems
+            && incoming().hostClaimedGems <= existing().hostClaimedGems + 50
             && incoming().hostClaimedGems <= incoming().hostPickedCount * 50
-            && (
-              incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'hostPickedCount', 'hostClaimedGems', 'updatedAt'])
-              || incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'hostPickedCount', 'updatedAt'])
-            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'hostPickedCount', 'hostClaimedGems', 'updatedAt'])
           )
           // Action 5b: Partner picks 1 flower/fruit (+50 Gems)
           || (
             existing().status == 'active'
             && existing().partnerUid == request.auth.uid
             && incoming().harvestedNodeIds.size() == existing().harvestedNodeIds.size() + 1
-            && (existing().harvestedNodeIds.size() == 0 || incoming().harvestedNodeIds.hasAll(existing().harvestedNodeIds))
             && incoming().partnerPickedCount == existing().partnerPickedCount + 1
             && incoming().partnerClaimedGems >= existing().partnerClaimedGems
+            && incoming().partnerClaimedGems <= existing().partnerClaimedGems + 50
             && incoming().partnerClaimedGems <= incoming().partnerPickedCount * 50
-            && (
-              incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'partnerPickedCount', 'partnerClaimedGems', 'updatedAt'])
-              || incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'partnerPickedCount', 'updatedAt'])
-            )
+            && incoming().diff(existing()).affectedKeys().hasOnly(['harvestedNodeIds', 'partnerPickedCount', 'partnerClaimedGems', 'updatedAt'])
           )
           // Action 6: Host syncs claimed gems monotonically
           || (
@@ -3039,6 +3032,7 @@ service cloud.firestore {
             && incoming().endedAtMs > 0
             && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'endedAtMs', 'updatedAt'])
           )
+          || isAdmin()
         );
       allow delete: if isValidId(sessionId) && isAdmin();
     }

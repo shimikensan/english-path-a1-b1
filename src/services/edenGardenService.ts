@@ -1,10 +1,12 @@
 import {
+  arrayUnion,
   collection,
   doc,
   getDoc,
   getDocFromServer,
   getDocs,
   getDocsFromServer,
+  increment,
   onSnapshot,
   query,
   runTransaction,
@@ -739,14 +741,47 @@ export async function pickEdenGardenItemTx(params: {
         throw new Error('Bông hoa / trái cây này vừa được hái rồi!');
       }
 
-      const { isHost, nextPickedCount, nextClaimedGems, patch } = buildGardenPickPatch(garden);
-      lastGardenDiag = `host=${isHost},status=${garden.status},len=${Array.isArray(garden.harvestedNodeIds) ? garden.harvestedNodeIds.length : -1},pc=${nextPickedCount},cg=${nextClaimedGems}`;
+      const { isHost, nextPickedCount, nextClaimedGems } = buildGardenPickPatch(garden);
+      const atomicFallbackPatch = {
+        harvestedNodeIds: arrayUnion(nodeId),
+        ...(isHost
+          ? {
+              hostPickedCount: increment(1),
+              hostClaimedGems: increment(EDEN_REWARD_PER_ITEM_GEMS),
+            }
+          : {
+              partnerPickedCount: increment(1),
+              partnerClaimedGems: increment(EDEN_REWARD_PER_ITEM_GEMS),
+            }),
+        updatedAt: serverTimestamp(),
+      };
+      lastGardenDiag = `host=${isHost},pMatch=${garden.partnerUid === uid},authMatch=${auth.currentUser?.uid === uid},status=${garden.status},len=${Array.isArray(garden.harvestedNodeIds) ? garden.harvestedNodeIds.length : -1},pc=${nextPickedCount},cg=${nextClaimedGems}`;
 
-      // Step 1: Mark item picked on eden_gardens/{sessionId}
+      // Step 1: Mark item picked atomically on eden_gardens/{sessionId}
       failedStep = 'eden_gardens';
-      await withPermissionRetry(() => updateDoc(gardenRef, patch));
+      try {
+        await withPermissionRetry(() => updateDoc(gardenRef, atomicFallbackPatch));
+      } catch (step1Err) {
+        if (isPermissionError(step1Err)) {
+          // Re-check latest server state: if spouse just harvested this exact node milliseconds ago,
+          // arrayUnion does not increase size() and rules rightly reject double-harvesting.
+          const latestSnap = await getDocFromServer(gardenRef).catch(() => null);
+          const latestGarden = latestSnap?.exists() ? (latestSnap.data() as EdenGardenDoc) : null;
+          if (
+            latestGarden &&
+            Array.isArray(latestGarden.harvestedNodeIds) &&
+            latestGarden.harvestedNodeIds.includes(nodeId)
+          ) {
+            throw new Error('Bông hoa / trái cây này vừa được hái rồi!');
+          }
+          if (latestGarden && latestGarden.status !== 'active') {
+            throw new Error('Phiên Vườn địa đàng đã kết thúc.');
+          }
+        }
+        throw step1Err;
+      }
 
-      // Step 2: Credit +50 Gems cleanly onto pilot_hangar/{uid} via full overwrite
+      // Step 2: Credit +50 Gems & +15 Exp cleanly onto pilot_hangar/{uid} via full overwrite
       failedStep = 'pilot_hangar';
       const existingHangarRaw = hangarSnap.exists()
         ? (hangarSnap.data() as Partial<PilotHangarDoc>)
