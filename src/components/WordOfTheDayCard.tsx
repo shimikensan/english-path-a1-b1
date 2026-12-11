@@ -175,11 +175,11 @@ export function WordOfTheDayCard({ onOpenLesson }: WordOfTheDayCardProps) {
   return (
     <section
       aria-label="Từ vựng của ngày"
-      className="bg-white dark:bg-slate-900 cockpit-radar-panel p-5 sm:p-6 space-y-5"
+      className="bg-white dark:bg-slate-900 cockpit-radar-panel p-4 sm:p-6 space-y-4 sm:space-y-5"
     >
       {/* Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-2.5 min-w-0 flex-1">
           <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/12 border border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center shrink-0">
             <Sparkles className="w-4 h-4" />
           </div>
@@ -198,7 +198,7 @@ export function WordOfTheDayCard({ onOpenLesson }: WordOfTheDayCardProps) {
               </span>
             </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
-              Gợi ý theo trình độ {currentLevel} giúp nạp từ vựng thụ động mỗi ngày · Nguồn: {lesson.title}
+              Gợi ý theo trình độ {currentLevel} · Nguồn: {lesson.title}
             </p>
           </div>
         </div>
@@ -208,7 +208,7 @@ export function WordOfTheDayCard({ onOpenLesson }: WordOfTheDayCardProps) {
           onClick={handleShuffleWord}
           disabled={candidates.length <= 1}
           title="Gợi ý một từ vựng ngẫu nhiên khác ở trình độ hiện tại"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-[#FF6B00]/50 hover:text-[#D94E00] dark:hover:text-[#FF8524] text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap"
+          className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 hover:border-[#FF6B00]/50 hover:text-[#D94E00] dark:hover:text-[#FF8524] text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors disabled:opacity-50 whitespace-nowrap"
         >
           <Shuffle className="w-3.5 h-3.5" />
           Đổi từ khác
@@ -216,7 +216,7 @@ export function WordOfTheDayCard({ onOpenLesson }: WordOfTheDayCardProps) {
       </div>
 
       {/* Main Word Content Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 sm:gap-5 items-stretch">
         {/* Left: Core Word, IPA, Meaning */}
         <div className="lg:col-span-5 flex flex-col justify-between gap-4 p-4 sm:p-5 rounded-xl bg-slate-50/90 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
           <div className="space-y-2.5">
@@ -267,7 +267,7 @@ export function WordOfTheDayCard({ onOpenLesson }: WordOfTheDayCardProps) {
               type="button"
               onClick={() => void handleToggleLearned()}
               disabled={savingAction !== null}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
                 isLearned
                   ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-emerald-400'
@@ -281,7 +281,7 @@ export function WordOfTheDayCard({ onOpenLesson }: WordOfTheDayCardProps) {
               type="button"
               onClick={() => void handleToggleFavorite()}
               disabled={savingAction !== null}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
                 isFavorite
                   ? 'border-[#FF6B00]/45 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524]'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-[#FF6B00]/40'

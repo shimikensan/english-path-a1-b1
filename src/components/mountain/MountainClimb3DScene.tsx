@@ -1131,11 +1131,11 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
       </div>
 
       {/* Collapsible Floating Camera Dock */}
-      <div className="absolute bottom-3 right-3 z-10 flex flex-col items-end">
+      <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-auto right-2.5 sm:right-3 z-10 flex flex-col items-end pointer-events-none">
         <button
           type="button"
           onClick={() => setDockExpanded((v) => !v)}
-          className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/20 bg-slate-950/90 px-3 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-slate-900"
+          className="pointer-events-auto inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-white/20 bg-slate-950/90 px-3 py-1.5 text-xs font-semibold text-white shadow-lg hover:bg-slate-900 cursor-pointer"
         >
           <Camera className="h-3.5 w-3.5 text-sky-400" />
           <span>Góc nhìn 3D</span>
@@ -1147,7 +1147,7 @@ export const MountainClimb3DScene: React.FC<MountainClimb3DSceneProps> = ({
         </button>
 
         {dockExpanded && (
-          <div className="mt-2 flex flex-wrap justify-end gap-1.5 rounded-2xl border border-white/15 bg-slate-950/90 p-2 shadow-xl">
+          <div className="pointer-events-auto mt-2 flex items-center sm:flex-wrap justify-start sm:justify-end gap-1.5 max-w-full overflow-x-auto no-scrollbar flex-nowrap rounded-2xl border border-white/15 bg-slate-950/90 p-2 shadow-xl">
             <button
               type="button"
               onClick={() => setCameraPreset('follow')}

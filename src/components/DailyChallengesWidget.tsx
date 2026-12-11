@@ -133,16 +133,16 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
   return (
     <section
       aria-label="Thử thách hàng ngày"
-      className="bg-white dark:bg-slate-900 cockpit-radar-panel p-5 sm:p-6"
+      className="bg-white dark:bg-slate-900 cockpit-radar-panel p-4 sm:p-6"
     >
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3.5 sm:pb-4 border-b border-slate-100 dark:border-slate-800">
         <div className="flex items-start gap-3">
           <div className="w-10 h-10 rounded-xl bg-orange-50 dark:bg-orange-500/10 flex items-center justify-center shrink-0">
             <Target className="w-5 h-5 text-[#FF6B00] dark:text-[#FF8524]" />
           </div>
           <div>
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white tracking-tight">
+            <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white tracking-tight">
               Thử thách hàng ngày
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
@@ -175,9 +175,9 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
           return (
             <div
               key={item.id}
-              className="py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+              className="py-3.5 sm:py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4"
             >
-              <div className="flex items-start gap-3.5 min-w-0 flex-1">
+              <div className="flex items-start gap-3 sm:gap-3.5 min-w-0 flex-1">
                 <div
                   className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 mt-0.5 transition-colors ${
                     item.claimed
@@ -246,7 +246,7 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
                     type="button"
                     disabled={isClaiming}
                     onClick={() => void handleClaimChallenge(item)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#D94E00] disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[40px] rounded-xl bg-[#FF6B00] hover:bg-[#D94E00] disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                   >
                     <Gem className="w-3.5 h-3.5" />
                     {isClaiming ? 'Đang nhận...' : `Nhận +${item.rewardGems} Ngọc`}
@@ -255,7 +255,7 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
                   <button
                     type="button"
                     onClick={() => onNavigate(item.route)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#FF6B00]/50 dark:hover:border-[#FF8524]/50 text-slate-700 dark:text-slate-200 hover:text-[#D94E00] dark:hover:text-[#FF8524] bg-white dark:bg-slate-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 hover:border-[#FF6B00]/50 dark:hover:border-[#FF8524]/50 text-slate-700 dark:text-slate-200 hover:text-[#D94E00] dark:hover:text-[#FF8524] bg-white dark:bg-slate-900 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {item.actionLabelVi}
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -305,7 +305,7 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
             type="button"
             disabled={claimingId === DAILY_ALL_CLEAR_BONUS_ID}
             onClick={() => void handleClaimAllClearBonus()}
-            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-[#FF6B00] hover:bg-[#D94E00] disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 min-h-[40px] rounded-xl bg-[#FF6B00] hover:bg-[#D94E00] disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
           >
             <Gift className="w-3.5 h-3.5" />
             {claimingId === DAILY_ALL_CLEAR_BONUS_ID

@@ -145,7 +145,7 @@ export function HangarLofiPlayer() {
     muted || volume <= 0.01 ? VolumeX : volume < 0.5 ? Volume1 : Volume2;
 
   return (
-    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 space-y-3.5">
+    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-3.5 sm:p-4 space-y-3 sm:space-y-3.5">
       {/* Top Row: Play Controls + Track Info + Volume Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -231,7 +231,7 @@ export function HangarLofiPlayer() {
         </div>
 
         {/* Volume Controls */}
-        <div className="flex items-center gap-2 shrink-0 sm:pl-2">
+        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0 sm:pl-2">
           <button
             type="button"
             onClick={handleToggleMute}
@@ -250,10 +250,10 @@ export function HangarLofiPlayer() {
             value={effectivePercent}
             onChange={(e) => handleVolumeChange(Number(e.target.value) / 100)}
             aria-label="Âm lượng nhạc nền Lo-Fi"
-            className="w-24 sm:w-28 h-1.5 rounded-full accent-[#FF6B00] bg-slate-200 dark:bg-slate-700 cursor-pointer"
+            className="flex-1 sm:flex-none sm:w-28 h-2 sm:h-1.5 rounded-full accent-[#FF6B00] bg-slate-200 dark:bg-slate-700 cursor-pointer"
           />
 
-          <span className="w-9 text-right text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
+          <span className="w-9 text-right text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
             {effectivePercent}%
           </span>
         </div>

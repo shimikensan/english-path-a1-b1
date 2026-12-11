@@ -583,7 +583,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     return (
       <div
         key={item.id}
-        className={`rounded-xl border p-3.5 transition-all ${
+        className={`rounded-xl border p-3 sm:p-3.5 transition-all ${
           isEquipped
             ? 'border-emerald-500/60 bg-emerald-500/5 dark:bg-emerald-500/10'
             : activeListing
@@ -593,10 +593,10 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
         }`}
       >
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-2.5 sm:gap-3">
           {/* Dual-tone PBR material swatch */}
           <div
-            className="w-11 h-11 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700 relative overflow-hidden flex items-center justify-center"
+            className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl shrink-0 border border-slate-200 dark:border-slate-700 relative overflow-hidden flex items-center justify-center"
             style={{
               background: `linear-gradient(135deg, ${item.swatchHex} 0%, ${item.swatchHex} 58%, ${item.accentHex} 58%, ${item.accentHex} 100%)`,
             }}
@@ -673,7 +673,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                     <button
                       type="button"
                       onClick={() => void handleEquipOwned(item)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-bold transition-opacity whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-bold transition-opacity whitespace-nowrap cursor-pointer"
                     >
                       <Check className="w-3.5 h-3.5" />
                       {isAircraft
@@ -693,7 +693,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                           setPendingQuickSellItem(item);
                         }}
                         title={`Bán nhanh nhận 50% giá gốc (+${quickSellGems.toLocaleString('vi-VN')} Ngọc)`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                        className="inline-flex items-center gap-1 px-2.5 py-2 sm:py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50/80 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/50 text-amber-800 dark:text-amber-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer tabular-nums"
                       >
                         <Coins className="w-3.5 h-3.5" />
                         <span>Bán 50% (+{quickSellGems.toLocaleString('vi-VN')})</span>
@@ -702,7 +702,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                         type="button"
                         onClick={() => openListOnStallModal(item)}
                         title="Đăng lên Gian hàng riêng với giá bán tự chọn"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/80 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1 px-2.5 py-2 sm:py-1.5 rounded-lg border border-emerald-300 dark:border-emerald-700/80 bg-emerald-50/80 dark:bg-emerald-950/40 hover:bg-emerald-100 dark:hover:bg-emerald-900/50 text-emerald-700 dark:text-emerald-300 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
                       >
                         <Store className="w-3.5 h-3.5" />
                         <span>Đăng gian hàng</span>
@@ -733,7 +733,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   <button
                     type="button"
                     onClick={() => handlePreviewItem(item)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                       isPreviewing
                         ? 'border-[#FF6B00] bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524]'
                         : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -748,7 +748,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                     whileTap={canAfford ? { scale: 0.96 } : undefined}
                     disabled={!canAfford || purchasingId === item.id}
                     onClick={() => void handlePurchase(item)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap tabular-nums ${
+                    className={`inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap tabular-nums ${
                       canAfford
                         ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white cursor-pointer'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed'
@@ -778,15 +778,15 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       <AircraftPurchaseAnimation
         purchaseEvent={purchasedAircraftEvent}
         onComplete={clearPurchaseAnimation}
       />
 
       {/* Top Gem Vault Header */}
-      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-slate-700/80 p-5 sm:p-7 text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+      <section className="overflow-hidden rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-slate-700/80 p-4 sm:p-7 text-white">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">
           <div className="space-y-2 max-w-2xl min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#FF8524]">
               <Sparkles className="w-4 h-4 shrink-0" />
@@ -804,22 +804,22 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 Máy bay: {unlockedAircraftCount}/{totalAircraftCount}
               </span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
               Phi Công 3D & Gian hàng Phi đội
             </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               Tích lũy Ngọc kiến thức qua thời gian học và từng bài học A1–C1 để nâng cấp Phi công, nhận thú cưng đồng hành 3D và sở hữu phi đội máy bay chiến đấu huyền thoại từ Mỹ – Nga như UAV MQ-9 Reaper, B-2 Spirit, Su-57, Tu-160 đến tàu vũ trụ liên sao.
             </p>
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full lg:w-auto min-w-0 shrink-0">
-            <div className="w-full sm:w-auto sm:min-w-[210px] rounded-xl bg-slate-900/80 border border-sky-500/35 px-4 sm:px-5 py-3.5">
+            <div className="w-full sm:w-auto sm:min-w-[210px] rounded-xl bg-slate-900/80 border border-sky-500/35 px-4 sm:px-5 py-3 sm:py-3.5">
               <div className="text-[11px] font-semibold uppercase tracking-wider text-sky-300">
                 Ngọc hiện có
               </div>
               <div className="mt-1 flex items-baseline gap-2 tabular-nums">
                 <Gem className="w-5 h-5 text-sky-400 self-center shrink-0" />
-                <span className="text-3xl font-extrabold text-white">
+                <span className="text-2xl sm:text-3xl font-extrabold text-white">
                   {gemBreakdown.availableGems.toLocaleString('vi-VN')}
                 </span>
                 <span className="text-xs font-semibold text-sky-300">Ngọc</span>
@@ -1097,7 +1097,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
             celebrateTrigger={celebrateCounter}
             requestedPreset={requestedPreset}
             previewBadgeText={previewBannerText}
-            className="h-[460px] sm:h-[540px] xl:h-[580px]"
+            className="h-[310px] sm:h-[480px] xl:h-[580px]"
           />
 
           {/* Preview Action Strip OR Current Loadout Bar */}
@@ -1298,7 +1298,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 })}
               </div>
 
-              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 sm:space-y-3 max-h-[380px] sm:max-h-[520px] overflow-y-auto pr-1">
                 {itemsInSlot.map(renderShopCard)}
               </div>
             </>
@@ -1315,11 +1315,11 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
               </div>
 
               {/* Aircraft Tier Filter Tabs */}
-              <div className="flex flex-wrap items-center gap-1.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap pb-0.5">
                 <button
                   type="button"
                   onClick={() => setAircraftFilter('ALL')}
-                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                     aircraftFilter === 'ALL'
                       ? 'border-[#FF6B00] bg-[#FF6B00] text-white'
                       : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/40'
@@ -1334,7 +1334,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                       key={cat}
                       type="button"
                       onClick={() => setAircraftFilter(cat)}
-                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                      className={`px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                         isSelected
                           ? 'border-[#FF6B00] bg-[#FF6B00] text-white'
                           : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/40'
@@ -1346,7 +1346,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 })}
               </div>
 
-              <div className="space-y-3 max-h-[520px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 sm:space-y-3 max-h-[380px] sm:max-h-[520px] overflow-y-auto pr-1">
                 {filteredAircrafts.map(renderShopCard)}
               </div>
             </>
@@ -1390,7 +1390,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   <button
                     type="button"
                     onClick={() => setStallSubTab('active')}
-                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                    className={`px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
                       stallSubTab === 'active'
                         ? 'border-emerald-600 bg-emerald-600 text-white'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40'
@@ -1401,7 +1401,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   <button
                     type="button"
                     onClick={() => setStallSubTab('inventory')}
-                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                    className={`px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
                       stallSubTab === 'inventory'
                         ? 'border-[#FF6B00] bg-[#FF6B00] text-white'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/40'
@@ -1412,7 +1412,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   <button
                     type="button"
                     onClick={() => setStallSubTab('sold')}
-                    className={`px-2.5 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                    className={`px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
                       stallSubTab === 'sold'
                         ? 'border-sky-600 bg-sky-600 text-white'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-sky-500/40'
@@ -1423,7 +1423,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 </div>
               </div>
 
-              <div className="space-y-3 max-h-[450px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 sm:space-y-3 max-h-[360px] sm:max-h-[450px] overflow-y-auto pr-1">
                 {stallSubTab === 'active' ? (
                   myActiveListings.length === 0 ? (
                     <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
@@ -1684,9 +1684,9 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
       </section>
 
       {/* Bottom Split: Gem Breakdown Ledger + Lesson-by-Lesson Gem Rewards */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6">
         {/* Left: Transparent Knowledge-to-Gems Breakdown */}
-        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-5">
+        <div className="lg:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4 sm:space-y-5">
           <div>
             <h3 className="text-base font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
               <Gem className="w-4 h-4 text-sky-500" />
@@ -1751,9 +1751,9 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
         </div>
 
         {/* Right: Lesson-Dependent Gem Rewards Picker */}
-        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-5 sm:p-6 space-y-4">
+        <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
+            <div className="min-w-0">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
                 Nhiệm vụ bài học kiếm nhiều Ngọc
               </h3>
@@ -1761,13 +1761,13 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 Bài cấp độ càng cao (B1, B2, C1, Chuyên ngành) và nhiều từ vựng sẽ thưởng số Ngọc càng lớn.
               </p>
             </div>
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 self-start">
+            <div className="w-full sm:w-auto flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 self-start overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap">
               {['ALL', 'A1', 'A2', 'B1', 'B2', 'C1', 'ESP'].map((lvl) => (
                 <button
                   key={lvl}
                   type="button"
                   onClick={() => setQuestLevelFilter(lvl)}
-                  className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  className={`px-2.5 sm:px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer shrink-0 whitespace-nowrap ${
                     questLevelFilter === lvl
                       ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                       : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'

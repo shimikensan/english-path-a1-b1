@@ -468,7 +468,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 p-4 sm:p-7 items-center">
           {/* Left Column: Interactive 10-Segment Wheel Stage */}
           <div className="lg:col-span-7 flex flex-col items-center">
-            <div className="relative w-full max-w-[390px] sm:max-w-[420px] aspect-square flex items-center justify-center select-none">
+            <div className="relative w-full max-w-[264px] sm:max-w-[400px] aspect-square flex items-center justify-center select-none">
               {/* Ambient aura & dramatic tension / impact shockwave behind wheel */}
               <div
                 aria-hidden="true"
@@ -531,7 +531,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                 className="absolute -top-2.5 left-1/2 -translate-x-1/2 z-20 origin-[50%_14px] transition-transform duration-75"
                 style={{ transform: `translateX(-50%) rotate(${clackerKick}deg)` }}
               >
-                <svg width="44" height="52" viewBox="0 0 44 52" className="drop-shadow-[0_6px_10px_rgba(0,0,0,0.65)]">
+                <svg viewBox="0 0 44 52" className="w-9 h-[42px] sm:w-11 sm:h-[52px] drop-shadow-[0_6px_10px_rgba(0,0,0,0.65)]">
                   <defs>
                     <linearGradient id="lwPointerGold" x1="0%" y1="0%" x2="0%" y2="100%">
                       <stop offset="0%" stopColor="#FDE68A" />
@@ -728,7 +728,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                     ? 'Quay vòng quay may mắn ngay'
                     : `Đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc và quay tiếp ngay`
                 }
-                className={`absolute z-20 w-[88px] h-[88px] rounded-full flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
+                className={`absolute z-20 w-[66px] h-[66px] sm:w-[88px] sm:h-[88px] rounded-full flex flex-col items-center justify-center border-2 transition-all tabular-nums ${
                   canSpin
                     ? 'bg-gradient-to-b from-[#FF8524] to-[#D94E00] border-amber-200 text-white shadow-[0_0_26px_rgba(255,107,0,0.55)] hover:scale-105 active:scale-95 cursor-pointer'
                     : isOutOfSpins && canAffordExtraSpin
@@ -738,25 +738,25 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               >
                 {isOutOfSpins && canAffordExtraSpin ? (
                   <>
-                    <Gem className="w-4 h-4 mb-0.5 text-amber-200" />
-                    <span className="text-[11px] font-black tracking-wide leading-none">
+                    <Gem className="w-3.5 h-3.5 sm:w-4 sm:h-4 mb-0.5 text-amber-200" />
+                    <span className="text-[10px] sm:text-[11px] font-black tracking-wide leading-none">
                       ĐỔI {LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS}
                     </span>
-                    <span className="text-[10px] font-bold text-sky-100 mt-0.5">QUAY NGAY</span>
+                    <span className="text-[9px] sm:text-[10px] font-bold text-sky-100 mt-0.5">QUAY NGAY</span>
                   </>
                 ) : (
                   <>
-                    <RotateCw className={`w-5 h-5 mb-0.5 ${isSpinning ? 'animate-spin text-amber-300' : ''}`} />
-                    <span className="text-xs font-black tracking-wide leading-none">
+                    <RotateCw className={`w-4 h-4 sm:w-5 sm:h-5 mb-0.5 ${isSpinning ? 'animate-spin text-amber-300' : ''}`} />
+                    <span className="text-[10px] sm:text-xs font-black tracking-wide leading-none">
                       {isSpinning ? 'ĐANG QUAY' : canSpin ? 'QUAY' : 'HẾT LƯỢT'}
                     </span>
                     {!isSpinning && canSpin && (
-                      <span className="text-[10px] font-bold text-amber-100 mt-0.5">
+                      <span className="text-[9px] sm:text-[10px] font-bold text-amber-100 mt-0.5">
                         Còn {availability.totalAvailableSpins}
                       </span>
                     )}
                     {isOutOfSpins && !canAffordExtraSpin && (
-                      <span className="text-[9px] font-semibold text-slate-400 mt-0.5">
+                      <span className="text-[8px] sm:text-[9px] font-semibold text-slate-400 mt-0.5">
                         Cần {LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc
                       </span>
                     )}
@@ -1150,7 +1150,7 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
   return (
     <section
       aria-label="Vòng quay may mắn nhận Ngọc mỗi ngày"
-      className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 transition-colors ${
+      className={`relative overflow-hidden rounded-2xl border p-4 sm:p-6 transition-colors ${
         hasSpins
           ? 'border-[#FF6B00]/45 bg-gradient-to-r from-[#07111F] via-[#0F1E36] to-[#1A1A2E] text-white'
           : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-white'
@@ -1224,11 +1224,11 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
           </div>
         </div>
 
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-3 w-full md:w-auto shrink-0">
           <button
             type="button"
             onClick={onOpenWheel}
-            className={`inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer tabular-nums ${
+            className={`w-full md:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-sm font-extrabold transition-all whitespace-nowrap cursor-pointer tabular-nums ${
               hasSpins
                 ? 'bg-[#FF6B00] hover:bg-[#FF7E1F] text-white shadow-[0_0_22px_rgba(255,107,0,0.4)]'
                 : canExchangeWithGems
@@ -1279,7 +1279,7 @@ export function LuckyWheelFloatingButton({
 
   const floatingDock = (
     <div
-      className="fixed bottom-5 right-4 sm:bottom-7 sm:right-7 z-40 flex items-end gap-2.5 pointer-events-none"
+      className="fixed bottom-[max(0.875rem,env(safe-area-inset-bottom))] right-3 sm:bottom-7 sm:right-7 z-40 flex items-end gap-2.5 pointer-events-none"
       aria-label="Truy cập nhanh Vòng quay May mắn"
     >
       {/* Compact quick-notice card next to floating icon when spins are available */}
@@ -1328,7 +1328,7 @@ export function LuckyWheelFloatingButton({
             ? `Mở Vòng quay May mắn, còn ${availability.totalAvailableSpins} lượt quay`
             : 'Mở Vòng quay May mắn'
         }
-        className={`pointer-events-auto group relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${
+        className={`pointer-events-auto group relative w-12 h-12 sm:w-16 sm:h-16 rounded-full flex items-center justify-center transition-transform hover:scale-105 active:scale-95 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 ${
           hasSpins
             ? 'bg-[#07111F] border-2 border-amber-400/90 shadow-[0_10px_28px_rgba(255,107,0,0.48)] lucky-wheel-fab-float'
             : 'bg-white/95 dark:bg-[#0B172A]/95 border border-slate-300 dark:border-slate-700 shadow-lg'
@@ -1345,7 +1345,7 @@ export function LuckyWheelFloatingButton({
         {/* Crisp 10-segment miniature spinning wheel SVG */}
         <svg
           viewBox="0 0 64 64"
-          className={`relative z-10 w-11 h-11 sm:w-12 sm:h-12 ${
+          className={`relative z-10 w-9 h-9 sm:w-12 sm:h-12 ${
             hasSpins ? 'lucky-wheel-fab-spin' : 'opacity-85 group-hover:opacity-100 transition-opacity'
           }`}
           aria-hidden="true"

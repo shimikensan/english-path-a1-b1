@@ -272,11 +272,71 @@ export function Layout({
         <button
           type="button"
           onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+          className="lg:hidden p-2.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           aria-label="Đóng thanh điều hướng"
         >
           <X className="w-5 h-5" />
         </button>
+      </div>
+
+      {/* Mobile Quick Cockpit Controls Strip inside Drawer */}
+      <div className="lg:hidden px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 space-y-2">
+        <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+          <span>Tiện ích buồng lái</span>
+          <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 tabular-nums normal-case">
+            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+            {onlineUsersCount} online
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleSelectRoute('leaderboard')}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200"
+          >
+            <Trophy className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+            <span>BXH</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleAudio}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
+              audioEnabled
+                ? 'border-[#FF6B00]/45 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524]'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-500 dark:text-slate-400'
+            }`}
+          >
+            {audioEnabled ? <Volume2 className="w-3.5 h-3.5 shrink-0" /> : <VolumeX className="w-3.5 h-3.5 shrink-0" />}
+            <span>{audioEnabled ? 'Bíp: Bật' : 'Bíp: Tắt'}</span>
+          </button>
+
+          {onToggleFocusMode && (currentRoute === 'dashboard' || currentRoute === 'lesson') && (
+            <button
+              type="button"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                onToggleFocusMode();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] text-xs font-bold"
+            >
+              <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Tập trung</span>
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => void handleAppReload()}
+            disabled={reloadingApp}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold disabled:opacity-60"
+          >
+            <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
+            <span>{reloadingApp ? 'Đang tải...' : 'Cập nhật'}</span>
+          </button>
+
+          <PWAInstallButton compact />
+        </div>
       </div>
 
       {/* Navigation items */}
@@ -507,11 +567,12 @@ export function Layout({
       <div className={`flex-1 flex flex-col min-w-0 ${focusMode ? '' : 'lg:pl-64'}`}>
         {/* Top Bar: Minimal Focus Header vs Standard Workspace Header */}
         {focusMode ? (
-          <header className="sticky top-0 z-20 min-h-14 py-2 sm:py-0 sm:h-14 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30 px-3 sm:px-6 lg:px-10 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 sm:gap-4">
-            <div className="flex items-center gap-2 min-w-0 flex-1">
+          <header className="sticky top-0 z-20 h-14 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30 px-2.5 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-4">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <Focus className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
               <span className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] whitespace-nowrap shrink-0">
-                Focus Mode
+                Focus
+                <span className="hidden sm:inline"> Mode</span>
               </span>
               <span className="text-slate-300 dark:text-slate-700 hidden sm:inline" aria-hidden="true">
                 ·
@@ -528,7 +589,7 @@ export function Layout({
                   onClick={() => openDirectMessageInbox()}
                   title={`Bạn có ${dmUnreadCount} cuộc trò chuyện có tin nhắn mới`}
                   aria-label={`Mở hộp thư tin nhắn (${dmUnreadCount} tin chưa đọc)`}
-                  className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-extrabold transition-colors cursor-pointer"
+                  className="relative inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-extrabold transition-colors cursor-pointer"
                 >
                   <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                   <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
@@ -542,7 +603,7 @@ export function Layout({
                   onClick={() => openRpsDuelHub()}
                   title={`Bạn có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
                   aria-label={`Mở hộp kèo Oẳn Tù Tì (${rpsPendingCount} lời mời mới)`}
-                  className="relative inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/25 text-xs font-extrabold transition-colors cursor-pointer"
+                  className="relative inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/25 text-xs font-extrabold transition-colors cursor-pointer"
                 >
                   <Swords className="w-3.5 h-3.5 shrink-0" />
                   <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
@@ -572,10 +633,10 @@ export function Layout({
                 disabled={reloadingApp}
                 title="Tải lại ứng dụng & cập nhật phiên bản mới"
                 aria-label="Tải lại để cập nhật phiên bản mới"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                className="inline-flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
               >
                 <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
-                <span>{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
+                <span className="hidden sm:inline">{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
               </button>
 
               {onExitFocusMode && (
@@ -592,22 +653,22 @@ export function Layout({
             </div>
           </header>
         ) : (
-          <header className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 lg:px-8 py-2 sm:py-0 sm:h-16 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+          <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
+            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden shrink-0 p-2 -ml-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="lg:hidden shrink-0 w-10 h-10 -ml-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center justify-center"
                 aria-label="Mở menu điều hướng"
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <h1 className="text-sm sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white truncate">
+              <h1 className="text-[13px] sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white truncate">
                 {pageTitle}
               </h1>
             </div>
 
-            <div className="flex flex-wrap sm:flex-nowrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleQuickCheckIn()}
@@ -622,10 +683,10 @@ export function Layout({
                     ? 'Đã điểm danh hôm nay'
                     : `Điểm danh hôm nay nhận ${DAILY_CHECKIN_REWARD_GEMS} Ngọc`
                 }
-                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap ${
+                className={`relative items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
                   checkedInToday
-                    ? 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default'
-                    : 'border-amber-500/60 bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white hover:from-[#FF7A1A] hover:to-amber-400 shadow-[0_0_14px_rgba(255,107,0,0.3)] cursor-pointer disabled:opacity-60'
+                    ? 'hidden sm:inline-flex border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default'
+                    : 'inline-flex border-amber-500/60 bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white hover:from-[#FF7A1A] hover:to-amber-400 shadow-[0_0_14px_rgba(255,107,0,0.3)] cursor-pointer disabled:opacity-60'
                 }`}
               >
                 {claimingCheckIn ? (
@@ -656,7 +717,7 @@ export function Layout({
                 onClick={() => handleSelectRoute('leaderboard')}
                 title={`${onlineUsersCount} học viên đang online — nhấn để xem trên Bảng xếp hạng`}
                 aria-label={`${onlineUsersCount} người đang online`}
-                className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-[11px] sm:text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -673,7 +734,7 @@ export function Layout({
                 title="Mở Bảng xếp hạng học viên"
                 aria-label="Mở Bảng xếp hạng"
                 aria-current={currentRoute === 'leaderboard' ? 'page' : undefined}
-                className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   currentRoute === 'leaderboard'
                     ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] shadow-[0_0_14px_rgba(255,107,0,0.2)]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
@@ -697,7 +758,7 @@ export function Layout({
                     ? `Hộp thư tin nhắn: ${dmUnreadCount} chưa đọc`
                     : 'Mở hộp thư tin nhắn'
                 }
-                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative inline-flex items-center justify-center gap-1 sm:gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   dmUnreadCount > 0
                     ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
@@ -706,7 +767,7 @@ export function Layout({
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden xl:inline font-semibold">Tin nhắn</span>
                 {dmUnreadCount > 0 && (
-                  <span className="relative inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold tabular-nums shadow-xs">
+                  <span className="relative inline-flex items-center justify-center min-w-[18px] sm:min-w-[20px] h-[18px] sm:h-5 px-1 sm:px-1.5 rounded-full bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold tabular-nums shadow-xs">
                     <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
                     <span className="relative">
                       {dmUnreadCount > 99 ? '99+' : dmUnreadCount}
@@ -730,7 +791,7 @@ export function Layout({
                 }
                 animate={rpsPendingCount > 0 ? { scale: [1, 1.06, 1] } : { scale: 1 }}
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className={`relative inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative inline-flex items-center justify-center gap-1 sm:gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   rpsPendingCount > 0
                     ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] hover:bg-[#FF6B00]/25 shadow-[0_0_14px_rgba(255,107,0,0.22)]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
@@ -739,7 +800,7 @@ export function Layout({
                 <Swords className="w-3.5 h-3.5 shrink-0" />
                 <span className="hidden xl:inline font-semibold">Oẳn Tù Tì</span>
                 {rpsPendingCount > 0 && (
-                  <span className="relative inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold tabular-nums shadow-xs">
+                  <span className="relative inline-flex items-center justify-center min-w-[18px] sm:min-w-[20px] h-[18px] sm:h-5 px-1 sm:px-1.5 rounded-full bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold tabular-nums shadow-xs">
                     <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
                     <span className="relative">
                       {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
@@ -758,7 +819,7 @@ export function Layout({
                     : { scale: 1 }
                 }
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/10 text-sky-700 dark:text-sky-300 hover:bg-sky-500/15 text-[11px] sm:text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
               >
                 <Gem className="w-3.5 h-3.5 text-sky-500 dark:text-sky-400 shrink-0" />
                 <span>{gemBreakdown.availableGems.toLocaleString('vi-VN')}</span>
@@ -776,60 +837,62 @@ export function Layout({
                 </span>
               </div>
 
-              <PWAInstallButton />
+              <div className="hidden sm:flex items-center gap-1.5 sm:gap-2">
+                <PWAInstallButton />
 
-              <button
-                type="button"
-                onClick={() => void handleAppReload()}
-                disabled={reloadingApp}
-                title="Tải lại ứng dụng & cập nhật phiên bản mới nhất"
-                aria-label="Tải lại để cập nhật phiên bản mới"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
-              >
-                <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
-                <span>{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
-              </button>
-
-              {onToggleFocusMode && (currentRoute === 'dashboard' || currentRoute === 'lesson') && (
                 <button
                   type="button"
-                  onClick={onToggleFocusMode}
-                  title="Bật chế độ Focus Mode (ẩn thanh điều hướng và mở bài học hiện tại toàn màn hình)"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15 text-xs font-semibold transition-colors whitespace-nowrap"
+                  onClick={() => void handleAppReload()}
+                  disabled={reloadingApp}
+                  title="Tải lại ứng dụng & cập nhật phiên bản mới nhất"
+                  aria-label="Tải lại để cập nhật phiên bản mới"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
-                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden xl:inline">Focus Mode</span>
+                  <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
+                  <span className="hidden md:inline">{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
                 </button>
-              )}
 
-              <button
-                type="button"
-                onClick={toggleAudio}
-                title={
-                  audioEnabled
-                    ? 'Đang bật tiếng bíp buồng lái (nhấn để tắt)'
-                    : 'Đang tắt tiếng bíp buồng lái (nhấn để bật)'
-                }
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
-                  audioEnabled
-                    ? 'border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                }`}
-                aria-label={audioEnabled ? 'Tắt âm thanh phản hồi buồng lái' : 'Bật âm thanh phản hồi buồng lái'}
-                aria-pressed={audioEnabled}
-              >
-                {audioEnabled ? (
-                  <>
-                    <Volume2 className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
-                    <span className="hidden xl:inline">Bíp buồng lái</span>
-                  </>
-                ) : (
-                  <>
-                    <VolumeX className="w-4 h-4 shrink-0" />
-                    <span className="hidden xl:inline">Tắt bíp</span>
-                  </>
+                {onToggleFocusMode && (currentRoute === 'dashboard' || currentRoute === 'lesson') && (
+                  <button
+                    type="button"
+                    onClick={onToggleFocusMode}
+                    title="Bật chế độ Focus Mode (ẩn thanh điều hướng và mở bài học hiện tại toàn màn hình)"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15 text-xs font-semibold transition-colors whitespace-nowrap"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden xl:inline">Focus Mode</span>
+                  </button>
                 )}
-              </button>
+
+                <button
+                  type="button"
+                  onClick={toggleAudio}
+                  title={
+                    audioEnabled
+                      ? 'Đang bật tiếng bíp buồng lái (nhấn để tắt)'
+                      : 'Đang tắt tiếng bíp buồng lái (nhấn để bật)'
+                  }
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                    audioEnabled
+                      ? 'border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  }`}
+                  aria-label={audioEnabled ? 'Tắt âm thanh phản hồi buồng lái' : 'Bật âm thanh phản hồi buồng lái'}
+                  aria-pressed={audioEnabled}
+                >
+                  {audioEnabled ? (
+                    <>
+                      <Volume2 className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
+                      <span className="hidden xl:inline">Bíp buồng lái</span>
+                    </>
+                  ) : (
+                    <>
+                      <VolumeX className="w-4 h-4 shrink-0" />
+                      <span className="hidden xl:inline">Tắt bíp</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </header>
         )}
@@ -839,8 +902,8 @@ export function Layout({
 
         {/* Main Workspace Canvas */}
         <main
-          className={`relative z-10 flex-1 w-full mx-auto px-4 sm:px-6 lg:px-8 ${
-            focusMode ? 'max-w-5xl pt-6 sm:pt-8 pb-24' : 'max-w-7xl py-6 sm:py-8'
+          className={`relative z-10 flex-1 w-full mx-auto px-3 sm:px-6 lg:px-8 ${
+            focusMode ? 'max-w-5xl pt-4 sm:pt-8 pb-24' : 'max-w-7xl py-4 pb-24 sm:py-8'
           }`}
         >
           {children}

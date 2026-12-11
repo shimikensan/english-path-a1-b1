@@ -62,6 +62,12 @@
     font-family: var(--font-sans);
     scroll-behavior: smooth;
     accent-color: #ff6b00;
+    overscroll-behavior-x: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body {
+    overscroll-behavior-x: none;
   }
 
   html.dark {
@@ -76,10 +82,29 @@
     text-wrap: balance;
   }
 
+  button,
+  a,
+  [role="button"],
+  input,
+  select,
+  textarea {
+    touch-action: manipulation;
+  }
+
   :focus-visible {
     outline: 2px solid #ff6b00;
     outline-offset: 2px;
   }
+}
+
+/* Hide scrollbars cleanly for horizontal swipe filter strips on mobile */
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 /* Subtle Cockpit Instrument Grid Backdrop for Dark Navy Hero & Auth Panels */
@@ -634,6 +659,65 @@
   transform-origin: center;
   will-change: transform, opacity;
   animation: married-ring-glint 2.6s ease-in-out infinite;
+}
+
+/* Mobile-first HUD scaling & lighter GPU composite shadows on small screens (< 640px) */
+@media (max-width: 639px) {
+  .hud-corner {
+    width: 14px;
+    height: 14px;
+  }
+  .hud-corner::after {
+    width: 5px;
+    height: 5px;
+  }
+  .hud-corner-tl {
+    top: 6px;
+    left: 6px;
+  }
+  .hud-corner-tl::after {
+    top: 2px;
+    left: 2px;
+  }
+  .hud-corner-tr {
+    top: 6px;
+    right: 6px;
+  }
+  .hud-corner-tr::after {
+    top: 2px;
+    right: 2px;
+  }
+  .hud-corner-bl {
+    bottom: 6px;
+    left: 6px;
+  }
+  .hud-corner-bl::after {
+    bottom: 2px;
+    left: 2px;
+  }
+  .hud-corner-br {
+    bottom: 6px;
+    right: 6px;
+  }
+  .hud-corner-br::after {
+    bottom: 2px;
+    right: 2px;
+  }
+  .cockpit-radar-panel {
+    border-radius: 16px;
+    box-shadow: 0 4px 14px -10px rgba(224, 86, 0, 0.22);
+  }
+  .dark .cockpit-radar-panel {
+    box-shadow: 0 0 12px -6px rgba(255, 107, 0, 0.24);
+  }
+  .hof-card-gold,
+  .hof-card-silver,
+  .hof-card-bronze,
+  .dark .hof-card-gold,
+  .dark .hof-card-silver,
+  .dark .hof-card-bronze {
+    box-shadow: 0 8px 20px -12px rgba(245, 158, 11, 0.3);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

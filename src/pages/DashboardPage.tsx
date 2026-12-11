@@ -251,12 +251,12 @@ export function DashboardPage({
   }, [lessons, activeLevelFilter]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Pilot Cockpit Hero Greeting & Flight Progress */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] cockpit-grid border border-slate-700/80 rounded-2xl p-6 sm:p-8 text-white">
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
-          <div className="flex items-start gap-4 sm:gap-5 max-w-2xl">
-            <div className="hidden sm:flex w-16 h-16 rounded-xl overflow-hidden border border-[#FF6B00]/50 shrink-0 bg-gradient-to-br from-[#132B4D] to-[#07111F] items-center justify-center shadow-[0_0_18px_rgba(255,107,0,0.2)]">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] cockpit-grid border border-slate-700/80 rounded-2xl p-4 sm:p-8 text-white">
+        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-6">
+          <div className="flex items-start gap-3 sm:gap-5 max-w-2xl">
+            <div className="flex w-11 h-11 sm:w-16 sm:h-16 rounded-xl overflow-hidden border border-[#FF6B00]/50 shrink-0 bg-gradient-to-br from-[#132B4D] to-[#07111F] items-center justify-center shadow-[0_0_18px_rgba(255,107,0,0.2)]">
               {!pilotAvatarFailed ? (
                 <img
                   src={AUTH_HERO_IMAGE}
@@ -266,28 +266,30 @@ export function DashboardPage({
                   className="w-full h-full object-cover object-top"
                 />
               ) : (
-                <Plane className="w-7 h-7 text-[#FF8524]" />
+                <Plane className="w-6 h-6 sm:w-7 sm:h-7 text-[#FF8524]" />
               )}
             </div>
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#FF8524]">
-                <Plane className="w-3.5 h-3.5 shrink-0" />
-                <span>
-                  {currentRank.rankVi} ({currentRank.callsign})
+            <div className="space-y-1.5 sm:space-y-2 min-w-0">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-semibold text-[#FF8524]">
+                <span className="inline-flex items-center gap-1.5">
+                  <Plane className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {currentRank.rankVi} ({currentRank.callsign})
+                  </span>
                 </span>
                 <span className="text-slate-500" aria-hidden="true">
                   ·
                 </span>
                 <span>CEFR {profile?.currentLevel || 'A1'}</span>
-                <span className="text-slate-500" aria-hidden="true">
+                <span className="text-slate-500 hidden sm:inline" aria-hidden="true">
                   ·
                 </span>
-                <span>Mục tiêu {profile?.dailyGoalMinutes ?? 20} phút/ngày</span>
+                <span className="hidden sm:inline">Mục tiêu {profile?.dailyGoalMinutes ?? 20} phút/ngày</span>
               </div>
-              <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight text-balance">
+              <h2 className="text-xl sm:text-3xl font-extrabold text-white tracking-tight text-balance">
                 Xin chào phi công {profile?.fullName || 'bạn'}!
               </h2>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-base text-slate-300 leading-relaxed">
                 {studiedToday
                   ? `Hành trình bay hôm nay đã được ghi nhận! Bạn đang giữ chuỗi ${profile?.streakDays ?? 1} ngày học liên tiếp cùng Cậu bé Pilot.`
                   : `Đường băng đã sẵn sàng. Chỉ cần học 5 từ vựng hoặc hoàn thành 1 bài kiểm tra hôm nay để giữ vững chuỗi ${profile?.streakDays ?? 1} ngày học liên tiếp.`}
@@ -295,49 +297,55 @@ export function DashboardPage({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 shrink-0">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-3 shrink-0">
             {stats.activeLesson && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onOpenLesson(stats.activeLesson!.lessonId)}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap shadow-[0_0_20px_rgba(255,107,0,0.3)]"
-                >
-                  <PlayCircle className="w-4 h-4" />
-                  Tiếp tục học ngay
-                </button>
+              <button
+                type="button"
+                onClick={() => onOpenLesson(stats.activeLesson!.lessonId)}
+                className="inline-flex items-center justify-center gap-2 px-4 sm:px-5 py-2.5 sm:py-3 min-h-[44px] rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap shadow-[0_0_20px_rgba(255,107,0,0.3)]"
+              >
+                <PlayCircle className="w-4 h-4 shrink-0" />
+                Tiếp tục học ngay
+              </button>
+            )}
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap gap-2 sm:gap-3">
+              {stats.activeLesson && (
                 <button
                   type="button"
                   onClick={() => onEnterFocusMode(stats.activeLesson!.lessonId)}
                   title="Ẩn thanh điều hướng phụ và học bài hiện tại toàn màn hình"
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-[#FF6B00]/55 bg-[#FF6B00]/15 text-sm font-bold text-[#FF9A3C] hover:bg-[#FF6B00]/25 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-3 min-h-[44px] rounded-xl border border-[#FF6B00]/55 bg-[#FF6B00]/15 text-xs sm:text-sm font-bold text-[#FF9A3C] hover:bg-[#FF6B00]/25 transition-colors whitespace-nowrap"
                 >
-                  <Maximize2 className="w-4 h-4" />
-                  Chế độ Tập trung
+                  <Maximize2 className="w-4 h-4 shrink-0" />
+                  <span className="sm:hidden">Tập trung</span>
+                  <span className="hidden sm:inline">Chế độ Tập trung</span>
                 </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={() => onNavigate('pilot-hangar')}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-sky-400/55 bg-sky-500/15 text-sm font-bold text-sky-200 hover:bg-sky-500/25 transition-colors whitespace-nowrap cursor-pointer tabular-nums"
-            >
-              <Gem className="w-4 h-4 text-sky-300" />
-              Phi công 3D · {gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('roadmap')}
-              className="inline-flex items-center gap-2 px-4 py-3 rounded-xl border border-slate-600/80 bg-slate-800/50 text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap"
-            >
-              Xem đường bay A1–C1
-            </button>
+              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('pilot-hangar')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-3 min-h-[44px] rounded-xl border border-sky-400/55 bg-sky-500/15 text-xs sm:text-sm font-bold text-sky-200 hover:bg-sky-500/25 transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+              >
+                <Gem className="w-4 h-4 text-sky-300 shrink-0" />
+                <span className="truncate">
+                  <span className="sm:hidden">{gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc</span>
+                  <span className="hidden sm:inline">Phi công 3D · {gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('roadmap')}
+                className={`${stats.activeLesson ? 'col-span-2 sm:col-span-1' : ''} inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 min-h-[44px] rounded-xl border border-slate-600/80 bg-slate-800/50 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap`}
+              >
+                Xem đường bay A1–C1
+              </button>
+            </div>
           </div>
         </div>
 
         {/* Runway Flight Plan Bar */}
-        <div className="relative z-10 mt-6 pt-5 border-t border-slate-700/70 space-y-2">
-          <div className="flex items-center justify-between text-xs text-slate-300 tabular-nums">
+        <div className="relative z-10 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-slate-700/70 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-300 tabular-nums">
             <span>Hành trình chinh phục A1 → A2 → B1 → B2 → C1 → Chuyên ngành</span>
             <span className="font-semibold text-[#FF8524]">
               {stats.completedCount}/{stats.totalLessons} chặng bài ({overallFlightPct}%)
@@ -360,7 +368,7 @@ export function DashboardPage({
 
       {/* Daily Study Reminder Banner (only if enabled & not yet studied today) */}
       {profile?.reminderEnabled && !studiedToday && (
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 px-5 py-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70">
           <div className="flex items-start gap-3">
             <Bell className="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
             <div>
@@ -375,72 +383,72 @@ export function DashboardPage({
           <button
             type="button"
             onClick={() => onNavigate('practice')}
-            className="px-4 py-2 rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition-colors whitespace-nowrap self-start sm:self-center"
+            className="w-full sm:w-auto px-4 py-2.5 sm:py-2 min-h-[40px] rounded-lg bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition-colors whitespace-nowrap"
           >
             Ôn tập nhanh 5 phút
           </button>
         </div>
       )}
 
-      {/* 4-Column KPI Strip */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-3">
-            <span>Từ vựng đã học</span>
-            <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+      {/* 4-Column KPI Strip (2x2 instrument grid on mobile) */}
+      <section className="grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 sm:mb-3">
+            <span className="truncate">Từ vựng đã học</span>
+            <BookOpen className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
           </div>
-          <div className="text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
             {stats.learnedVocabCount}
-            <span className="text-sm font-medium text-slate-400 dark:text-slate-500 ml-1">
+            <span className="text-xs sm:text-sm font-medium text-slate-400 dark:text-slate-500 ml-1">
               / {lessons.reduce((sum, l) => sum + l.vocabulary.length, 0)}
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Đồng bộ tự động theo tài khoản
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 sm:mt-1.5 leading-snug">
+            Đồng bộ theo tài khoản
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-3">
-            <span>Bài học đã hoàn thành</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 sm:mb-3">
+            <span className="truncate">Bài đã xong</span>
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
           </div>
-          <div className="text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+          <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
             {stats.completedCount}
-            <span className="text-sm font-medium text-slate-400 dark:text-slate-500 ml-1">
+            <span className="text-xs sm:text-sm font-medium text-slate-400 dark:text-slate-500 ml-1">
               / {stats.totalLessons}
             </span>
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Hoàn thành sau khi nộp bài kiểm tra
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 sm:mt-1.5 leading-snug">
+            Sau khi nộp kiểm tra
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-3">
-            <span>Điểm kiểm tra trung bình</span>
-            <Award className="w-4 h-4 text-amber-500" />
-          </div>
-          <div className="text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
-            {quizResults.length > 0 ? `${stats.avgScore}%` : '—'}
-          </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            {quizResults.length > 0
-              ? `Dựa trên ${quizResults.length} lượt kiểm tra`
-              : 'Chưa có lượt kiểm tra nào'}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500 dark:text-slate-400 mb-3">
-            <span>Tổng thời gian truy cập</span>
-            <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 sm:mb-3">
+            <span className="truncate">Điểm TB kiểm tra</span>
+            <Award className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
           <div className="text-2xl sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums">
+            {quizResults.length > 0 ? `${stats.avgScore}%` : '—'}
+          </div>
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 sm:mt-1.5 leading-snug">
+            {quizResults.length > 0
+              ? `${quizResults.length} lượt kiểm tra`
+              : 'Chưa có lượt nào'}
+          </p>
+        </div>
+
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5">
+          <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 sm:mb-3">
+            <span className="truncate">Thời gian học</span>
+            <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+          </div>
+          <div className="text-lg sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums truncate">
             {formatAccessDurationVi(profile?.totalAccessSeconds)}
           </div>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1.5">
-            Trình độ mục tiêu: CEFR {profile?.currentLevel || 'A1'}
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 sm:mt-1.5 leading-snug">
+            Mục tiêu: CEFR {profile?.currentLevel || 'A1'}
           </p>
         </div>
       </section>
@@ -470,25 +478,25 @@ export function DashboardPage({
       <WordOfTheDayCard onOpenLesson={onOpenLesson} />
 
       {/* Active Lesson & Recommended Next Lesson */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         {stats.activeLesson && (
-          <div className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-3">
+          <div className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-4 sm:p-6 flex flex-col justify-between gap-4 sm:gap-5">
+            <div className="space-y-2.5 sm:space-y-3">
               <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-[#D94E00] dark:text-[#FF8524]">
+                <span className="font-semibold text-[#D94E00] dark:text-[#FF8524] shrink-0">
                   Bài học đang học · {stats.activeLesson.levelId}
                 </span>
                 <span className="truncate">{stats.activeLesson.topic}</span>
               </div>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                 {stats.activeLesson.title}
               </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                 {stats.activeLesson.description}
               </p>
 
               {/* Lesson completion mini progress bar */}
-              <div className="pt-2">
+              <div className="pt-1 sm:pt-2">
                 <LessonMiniProgress
                   lesson={stats.activeLesson}
                   progress={progressMap[stats.activeLesson.lessonId]}
@@ -497,22 +505,22 @@ export function DashboardPage({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-2.5">
               <button
                 type="button"
                 onClick={() => onOpenLesson(stats.activeLesson!.lessonId)}
-                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap"
+                className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap"
               >
                 Tiếp tục bài học này
-                <ArrowRight className="w-4 h-4" />
+                <ArrowRight className="w-4 h-4 shrink-0" />
               </button>
               <button
                 type="button"
                 onClick={() => onEnterFocusMode(stats.activeLesson!.lessonId)}
                 title="Mở toàn màn hình ở chế độ Tập trung (Focus Mode)"
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-[#FF6B00]/45 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/18 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap"
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-[#FF6B00]/45 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/18 text-xs sm:text-sm font-bold transition-colors whitespace-nowrap"
               >
-                <Maximize2 className="w-4 h-4" />
+                <Maximize2 className="w-4 h-4 shrink-0" />
                 Focus Mode
               </button>
             </div>
@@ -520,21 +528,21 @@ export function DashboardPage({
         )}
 
         {stats.recommendedLesson && (
-          <div className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-6 flex flex-col justify-between gap-5">
-            <div className="space-y-3">
+          <div className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-4 sm:p-6 flex flex-col justify-between gap-4 sm:gap-5">
+            <div className="space-y-2.5 sm:space-y-3">
               <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                <span className="font-semibold text-amber-600 dark:text-amber-400">
+                <span className="font-semibold text-amber-600 dark:text-amber-400 shrink-0">
                   Đề xuất tiếp theo · {stats.recommendedLesson.levelId}
                 </span>
                 <span className="truncate">{stats.recommendedLesson.topic}</span>
               </div>
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white">
+              <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
                 {stats.recommendedLesson.title}
               </h3>
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
                 {stats.recommendedLesson.description}
               </p>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400 pt-1 tabular-nums">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400 pt-1 tabular-nums">
                 <span>{stats.recommendedLesson.vocabulary.length} từ vựng</span>
                 <span aria-hidden="true">·</span>
                 <span>{stats.recommendedLesson.sentencePatterns.length} mẫu câu</span>
@@ -557,18 +565,18 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onOpenLesson(stats.recommendedLesson!.lessonId)}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               Mở bài học đề xuất
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
         )}
       </section>
 
       {/* Current Level Lesson Cards Grid with Mini Progress Bars */}
-      <section className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <section className="space-y-3.5 sm:space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 sm:gap-3">
           <div>
             <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
               Tiến độ từng bài học · Chặng {activeLevelFilter === 'ESP' ? 'Chuyên ngành' : activeLevelFilter}
@@ -578,8 +586,8 @@ export function DashboardPage({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
+            <div className="w-full sm:w-auto flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap">
               {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP', 'TOEIC', 'IELTS'] as const).map((lvl) => {
                 const isSelected = activeLevelFilter === lvl;
                 return (
@@ -587,7 +595,7 @@ export function DashboardPage({
                     key={lvl}
                     type="button"
                     onClick={() => setSelectedCardLevel(lvl)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`shrink-0 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       isSelected
                         ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -602,7 +610,7 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onNavigate('roadmap')}
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap"
+              className="inline-flex items-center gap-1 self-end sm:self-auto text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap"
             >
               Tất cả {stats.totalLessons} bài
               <ArrowRight className="w-3.5 h-3.5" />
@@ -610,7 +618,7 @@ export function DashboardPage({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
           {dashboardLevelLessons.map((lesson, idx) => {
             const prog = progressMap[lesson.lessonId];
             const completion = calculateLessonCompletion(lesson, prog, vocabMap);
@@ -619,7 +627,7 @@ export function DashboardPage({
                 key={lesson.lessonId}
                 type="button"
                 onClick={() => onOpenLesson(lesson.lessonId)}
-                className="group text-left bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-5 flex flex-col justify-between gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+                className="group text-left bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-4 sm:p-5 flex flex-col justify-between gap-3.5 sm:gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
               >
                 <div className="space-y-2 w-full">
                   <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
@@ -672,13 +680,13 @@ export function DashboardPage({
       </section>
 
       {/* AI English Messaging Coach Quick Entry */}
-      <section className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="flex items-start gap-4 max-w-3xl">
-          <div className="w-11 h-11 rounded-xl bg-[#FF6B00]/12 border border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center shrink-0">
+      <section className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+        <div className="flex items-start gap-3 sm:gap-4 max-w-3xl">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#FF6B00]/12 border border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center shrink-0">
             <MessageSquare className="w-5 h-5" />
           </div>
-          <div className="space-y-1">
-            <div className="text-xs font-mono font-bold text-[#D94E00] dark:text-[#FF8524]">
+          <div className="space-y-1 min-w-0">
+            <div className="text-[11px] sm:text-xs font-mono font-bold text-[#D94E00] dark:text-[#FF8524]">
               CƠ TRƯỞNG AI · NHẮN TIN & TỪ VỰNG CHỦ ĐỘNG
             </div>
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
@@ -692,7 +700,7 @@ export function DashboardPage({
         <button
           type="button"
           onClick={() => onNavigate('ai-tutor')}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 self-start lg:self-center shadow-[0_0_18px_rgba(255,107,0,0.24)]"
+          className="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 shadow-[0_0_18px_rgba(255,107,0,0.24)]"
         >
           Nhắn tin với AI
           <ArrowRight className="w-4 h-4" />
@@ -700,13 +708,13 @@ export function DashboardPage({
       </section>
 
       {/* Specialized English (Stage 4 ESP) Quick Access Banner */}
-      <section className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="flex items-start gap-4 max-w-3xl">
-          <div className="w-11 h-11 rounded-xl bg-[#FF6B00]/12 border border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center shrink-0">
+      <section className="bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive p-4 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+        <div className="flex items-start gap-3 sm:gap-4 max-w-3xl">
+          <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-xl bg-[#FF6B00]/12 border border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center shrink-0">
             <Radar className="w-5 h-5" />
           </div>
-          <div className="space-y-1">
-            <div className="text-xs font-mono font-bold text-[#D94E00] dark:text-[#FF8524]">
+          <div className="space-y-1 min-w-0">
+            <div className="text-[11px] sm:text-xs font-mono font-bold text-[#D94E00] dark:text-[#FF8524]">
               CHẶNG 6 · TIẾNG ANH CHUYÊN NGÀNH (ESP)
             </div>
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
@@ -720,7 +728,7 @@ export function DashboardPage({
         <button
           type="button"
           onClick={() => onNavigate('specialized')}
-          className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 self-start lg:self-center shadow-[0_0_18px_rgba(255,107,0,0.24)]"
+          className="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-sm font-bold transition-colors whitespace-nowrap shrink-0 shadow-[0_0_18px_rgba(255,107,0,0.24)]"
         >
           Mở khu Chuyên ngành
           <ArrowRight className="w-4 h-4" />
@@ -728,30 +736,30 @@ export function DashboardPage({
       </section>
 
       {/* Charts Row */}
-      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
         {/* Level Completion Chart */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Tiến độ theo cấp độ & Chuyên ngành
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Tỷ lệ bài học đã hoàn thành (%) trên A1–C1, Chuyên ngành (ESP), TOEIC & IELTS
               </p>
             </div>
-            <TrendingUp className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />
+            <TrendingUp className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
           </div>
-          <div className="h-60 w-full">
+          <div className="h-52 sm:h-60 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stats.levelChartData} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+              <BarChart data={stats.levelChartData} margin={{ top: 8, right: 6, left: -22, bottom: 0 }}>
                 <CartesianGrid
                   strokeDasharray="3 3"
                   stroke={isDark ? '#2E445E' : '#94a3b8'}
                   strokeOpacity={isDark ? 0.5 : 0.25}
                 />
-                <XAxis dataKey="level" tick={{ fontSize: 12 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
-                <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
+                <XAxis dataKey="level" interval={0} tick={{ fontSize: 10 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
+                <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
                 <Tooltip
                   formatter={(value) => [`${value}%`, 'Hoàn thành']}
                   contentStyle={{
@@ -769,10 +777,10 @@ export function DashboardPage({
         </div>
 
         {/* Quiz Score Trend Chart */}
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
-          <div className="flex items-center justify-between mb-6">
+        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6">
+          <div className="flex items-center justify-between gap-2 mb-4 sm:mb-6">
             <div>
-              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+              <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
                 Biểu đồ điểm kiểm tra gần đây
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -782,16 +790,16 @@ export function DashboardPage({
             <button
               type="button"
               onClick={() => onNavigate('progress')}
-              className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap"
+              className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] hover:underline whitespace-nowrap shrink-0"
             >
               Xem chi tiết
             </button>
           </div>
 
           {stats.quizTrend.length > 0 ? (
-            <div className="h-60 w-full">
+            <div className="h-52 sm:h-60 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={stats.quizTrend} margin={{ top: 8, right: 12, left: -16, bottom: 0 }}>
+                <AreaChart data={stats.quizTrend} margin={{ top: 8, right: 8, left: -22, bottom: 0 }}>
                   <defs>
                     <linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1">
                       <stop offset="5%" stopColor="#FF6B00" stopOpacity={0.32} />
@@ -803,8 +811,8 @@ export function DashboardPage({
                     stroke={isDark ? '#2E445E' : '#94a3b8'}
                     strokeOpacity={isDark ? 0.5 : 0.25}
                   />
-                  <XAxis dataKey="name" tick={{ fontSize: 12 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
-                  <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 12 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
+                  <XAxis dataKey="name" tick={{ fontSize: 10 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
+                  <YAxis domain={[0, 100]} unit="%" tick={{ fontSize: 11 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
                   <Tooltip
                     formatter={(value) => [`${value}%`, 'Điểm số']}
                     contentStyle={{
@@ -826,7 +834,7 @@ export function DashboardPage({
               </ResponsiveContainer>
             </div>
           ) : (
-            <div className="h-60 flex flex-col items-center justify-center text-center px-4 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
+            <div className="h-52 sm:h-60 flex flex-col items-center justify-center text-center px-4 border border-dashed border-slate-200 dark:border-slate-700 rounded-xl">
               <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">
                 Chưa có dữ liệu điểm kiểm tra
               </p>

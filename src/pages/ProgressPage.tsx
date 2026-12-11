@@ -54,21 +54,21 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
   }, [levels, lessons, progressMap, quizResults, vocabMap]);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       {/* Top Export Banner */}
-      <div className="bg-white dark:bg-slate-950 cockpit-radar-panel p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
+      <div className="bg-white dark:bg-slate-950 cockpit-radar-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
+        <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
             Báo cáo Tiến độ & Sổ tay Từ vựng Học tập
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
             Xem tổng kết chi tiết tiến độ các cấp độ A1–C1 và xuất toàn bộ ra file PDF để lưu trữ hoặc in ấn.
           </p>
         </div>
         <button
           type="button"
           onClick={() => setShowExportModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#FF6B00] hover:bg-[#E55900] text-white rounded-xl text-xs font-bold transition-colors shadow-sm self-start whitespace-nowrap"
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FF6B00] hover:bg-[#E55900] text-white rounded-xl text-xs font-bold transition-colors shadow-sm sm:self-start whitespace-nowrap cursor-pointer"
         >
           <Printer className="w-4 h-4" />
           Xuất Báo cáo PDF
@@ -82,7 +82,7 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
         {levelBreakdown.map((item) => (
           <div
             key={item.levelId}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-5 space-y-3.5 sm:space-y-4"
           >
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">{item.name}</h3>
@@ -123,9 +123,9 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
       </section>
 
       {/* Streak & Avg Summary + Bar Chart */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 space-y-4 sm:space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Biểu đồ hoàn thành từ vựng & bài học theo cấp độ
             </h3>
@@ -133,7 +133,7 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
               Dữ liệu cập nhật theo thời gian thực từ Cloud Firestore
             </p>
           </div>
-          <div className="flex items-center gap-4 text-xs font-semibold tabular-nums">
+          <div className="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold tabular-nums">
             <span className="inline-flex items-center gap-1.5 text-amber-600 dark:text-amber-400">
               <Flame className="w-4 h-4" />
               Chuỗi {profile?.streakDays ?? 1} ngày
@@ -145,16 +145,16 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
           </div>
         </div>
 
-        <div className="h-64 w-full">
+        <div className="h-52 sm:h-64 w-full">
           <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={levelBreakdown} margin={{ top: 8, right: 16, left: -12, bottom: 0 }}>
+            <BarChart data={levelBreakdown} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}>
               <CartesianGrid
                 strokeDasharray="3 3"
                 stroke={isDark ? '#2E445E' : '#94a3b8'}
                 strokeOpacity={isDark ? 0.5 : 0.25}
               />
-              <XAxis dataKey="levelId" tick={{ fontSize: 12 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
-              <YAxis tick={{ fontSize: 12 }} stroke={isDark ? '#93A8C0' : '#4C627B'} />
+              <XAxis dataKey="levelId" tick={{ fontSize: 11 }} interval={0} stroke={isDark ? '#93A8C0' : '#4C627B'} />
+              <YAxis tick={{ fontSize: 11 }} width={36} stroke={isDark ? '#93A8C0' : '#4C627B'} />
               <Tooltip
                 contentStyle={{
                   borderRadius: 10,
@@ -173,7 +173,7 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
 
       {/* Full Quiz History Table */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <div className="p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800">
+        <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
             Lịch sử bài kiểm tra đã nộp
           </h3>
@@ -183,12 +183,65 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
         </div>
 
         {quizResults.length === 0 ? (
-          <div className="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          <div className="p-8 sm:p-10 text-center text-sm text-slate-500 dark:text-slate-400">
             Bạn chưa nộp bài kiểm tra nào. Hãy mở một bài học và hoàn thành phần Kiểm tra 15 câu!
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse text-sm">
+          <>
+            {/* Mobile Quiz Cards (< md) */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800 tabular-nums">
+              {quizResults.map((res) => {
+                const info = getQuizRatingVi(res.rating);
+                return (
+                  <div key={res.id} className="p-4 space-y-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => onOpenLesson(res.lessonId)}
+                        className="text-left text-sm font-bold text-slate-900 dark:text-white hover:text-blue-600 dark:hover:text-blue-400 leading-snug"
+                      >
+                        {res.lessonTitle}
+                      </button>
+                      <span className="font-mono text-sm font-extrabold text-slate-900 dark:text-white shrink-0">
+                        {res.score}%
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-blue-700 dark:text-blue-400">
+                          {res.levelId}
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span className="font-mono text-slate-600 dark:text-slate-300">
+                          {res.correctAnswers}/{res.totalQuestions} câu
+                        </span>
+                        <span className="text-slate-400">·</span>
+                        <span
+                          className={`font-semibold ${
+                            info.tone === 'emerald'
+                              ? 'text-emerald-600 dark:text-emerald-400'
+                              : info.tone === 'blue'
+                                ? 'text-blue-600 dark:text-blue-400'
+                                : info.tone === 'amber'
+                                  ? 'text-amber-600 dark:text-amber-400'
+                                  : 'text-rose-600 dark:text-rose-400'
+                          }`}
+                        >
+                          {res.rating}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {formatTimestampVi(res.completedAt)}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60">
                   <th className="py-3 px-5">Bài học</th>
@@ -249,7 +302,8 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
     </div>

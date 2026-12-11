@@ -9,8 +9,8 @@ interface HudOverlayProps {
 export function HudOverlay({ variant = 'workspace' }: HudOverlayProps) {
   const boundsClass =
     variant === 'workspace'
-      ? 'fixed top-16 left-0 right-0 bottom-0 lg:left-64'
-      : 'fixed top-16 left-0 right-0 bottom-0';
+      ? 'fixed top-14 sm:top-16 left-0 right-0 bottom-0 lg:left-64'
+      : 'fixed top-14 sm:top-16 left-0 right-0 bottom-0';
 
   return (
     <>

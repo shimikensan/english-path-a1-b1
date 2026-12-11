@@ -46,17 +46,17 @@ export function DailyCheckInBanner() {
   return (
     <section
       aria-label="Điểm danh mỗi ngày nhận 500 Ngọc"
-      className={`relative overflow-hidden rounded-2xl border p-5 sm:p-6 transition-colors ${
+      className={`relative overflow-hidden rounded-2xl border p-4 sm:p-6 transition-colors ${
         checkedToday
           ? 'bg-gradient-to-r from-emerald-50/90 via-white to-sky-50/70 dark:from-emerald-950/35 dark:via-slate-900 dark:to-sky-950/25 border-emerald-200/90 dark:border-emerald-800/60'
           : 'bg-gradient-to-r from-amber-50/95 via-white to-orange-50/85 dark:from-[#26190A]/85 dark:via-slate-900 dark:to-[#10213A]/90 border-amber-300/80 dark:border-amber-500/45 shadow-xs'
       }`}
     >
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 sm:gap-5">
         {/* Left: Copy + Stats */}
-        <div className="flex items-start gap-3.5 min-w-0">
+        <div className="flex items-start gap-3 sm:gap-3.5 min-w-0">
           <div
-            className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 border shadow-xs ${
+            className={`w-10 h-10 sm:w-12 sm:h-12 rounded-xl sm:rounded-2xl flex items-center justify-center shrink-0 border shadow-xs ${
               checkedToday
                 ? 'bg-emerald-500/15 border-emerald-400/50 text-emerald-600 dark:text-emerald-400'
                 : 'bg-gradient-to-br from-[#FF6B00] to-amber-500 border-amber-300/60 text-white'
@@ -104,14 +104,14 @@ export function DailyCheckInBanner() {
         </div>
 
         {/* Middle/Right: 7-Day Calendar Strip + Action Button */}
-        <div className="flex flex-col sm:flex-row sm:items-center gap-4 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 shrink-0">
           {/* 7-day check-in indicator */}
-          <div className="flex items-center gap-1.5" aria-label="Lịch sử điểm danh 7 ngày gần nhất">
+          <div className="grid grid-cols-7 gap-1 sm:flex sm:items-center sm:gap-1.5" aria-label="Lịch sử điểm danh 7 ngày gần nhất">
             {last7Days.map((day) => (
               <div
                 key={day.dateStr}
                 title={`${day.weekdayLabel} (${day.dateStr})${day.checked ? ' — Đã điểm danh (+500 Ngọc)' : day.isToday ? ' — Hôm nay' : ''}`}
-                className={`flex flex-col items-center justify-center w-9 h-12 rounded-xl border text-[10px] font-bold tabular-nums transition-colors ${
+                className={`flex flex-col items-center justify-center h-11 sm:w-9 sm:h-12 rounded-xl border text-[10px] font-bold tabular-nums transition-colors ${
                   day.checked
                     ? 'border-emerald-400/70 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                     : day.isToday
@@ -133,7 +133,7 @@ export function DailyCheckInBanner() {
 
           {/* Primary Claim Button */}
           {checkedToday ? (
-            <div className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-extrabold whitespace-nowrap">
+            <div className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-extrabold whitespace-nowrap">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Đã điểm danh (+500 Ngọc)</span>
             </div>
@@ -142,7 +142,7 @@ export function DailyCheckInBanner() {
               type="button"
               disabled={claiming || !hangarHydrated}
               onClick={() => void handleCheckIn()}
-              className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#FF7E1F] hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_20px_rgba(255,107,0,0.3)] transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#FF7E1F] hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_20px_rgba(255,107,0,0.3)] transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
             >
               {claiming ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />

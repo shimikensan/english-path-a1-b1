@@ -150,7 +150,7 @@ export function StudyStreakWidget({
   return (
     <section
       aria-label="Chuỗi ngày học tập"
-      className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 sm:p-6"
+      className="relative overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6"
     >
       {/* Subtle warm radial glow behind the flame zone */}
       <div
@@ -159,8 +159,8 @@ export function StudyStreakWidget({
       />
 
       {/* Top Row: Flame Emblem, Streak Counter & Primary Actions */}
-      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="flex items-start sm:items-center gap-4">
+      <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-5">
+        <div className="flex items-start sm:items-center gap-3 sm:gap-4">
           {/* Animated Flame Icon Emblem */}
           <div className="relative shrink-0 flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-gradient-to-br from-[#FF6B00] via-[#FF8524] to-amber-500 text-white shadow-[0_8px_24px_rgba(255,107,0,0.3)]">
             {!prefersReducedMotion && safeStreak > 0 && (
@@ -221,12 +221,12 @@ export function StudyStreakWidget({
         </div>
 
         {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 sm:gap-2.5 shrink-0">
           {!studiedToday && (
             <button
               type="button"
               onClick={onStartStudy}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shadow-[0_0_16px_rgba(255,107,0,0.24)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shadow-[0_0_16px_rgba(255,107,0,0.24)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00]"
             >
               <PlayCircle className="w-4 h-4 shrink-0" />
               Học ngay giữ chuỗi
@@ -236,7 +236,7 @@ export function StudyStreakWidget({
           <button
             type="button"
             onClick={() => triggerCelebration(!reachedSevenDays)}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[42px] rounded-xl text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] ${
               reachedSevenDays
                 ? 'border border-amber-400/60 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 hover:bg-amber-100/80 dark:hover:bg-amber-950/70'
                 : 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
@@ -259,7 +259,7 @@ export function StudyStreakWidget({
           </span>
         </div>
 
-        <div className="grid grid-cols-7 gap-1.5 sm:gap-2.5">
+        <div className="grid grid-cols-7 gap-1 sm:gap-2.5">
           {sevenDaySlots.map((slot) => {
             const isGoldMilestone = slot.isMilestoneDay;
             return (
@@ -277,7 +277,7 @@ export function StudyStreakWidget({
                     ? 'Nhấn để xem hiệu ứng chúc mừng mốc 7 ngày liên tiếp'
                     : `Ngày ${slot.dayNumber}`
                 }
-                className={`group flex flex-col items-center justify-center gap-1.5 py-2.5 px-1 rounded-xl border transition-all tabular-nums ${
+                className={`group flex flex-col items-center justify-center gap-1 sm:gap-1.5 py-2 sm:py-2.5 px-0.5 sm:px-1 rounded-xl border transition-all tabular-nums ${
                   slot.completed
                     ? isGoldMilestone
                       ? 'border-amber-400 dark:border-amber-500/70 bg-gradient-to-b from-amber-50 to-orange-50/80 dark:from-amber-950/50 dark:to-orange-950/30 text-amber-800 dark:text-amber-300 cursor-pointer hover:scale-[1.03]'
@@ -290,7 +290,7 @@ export function StudyStreakWidget({
                 }`}
               >
                 <div
-                  className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-transform ${
+                  className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center transition-transform ${
                     slot.completed
                       ? isGoldMilestone
                         ? 'bg-gradient-to-br from-amber-400 to-[#FF6B00] text-white shadow-xs'
@@ -302,18 +302,25 @@ export function StudyStreakWidget({
                 >
                   {slot.completed ? (
                     isGoldMilestone ? (
-                      <Trophy className="w-4 h-4" />
+                      <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                     ) : (
-                      <Flame className="w-4 h-4 fill-amber-100/80" />
+                      <Flame className="w-3.5 h-3.5 sm:w-4 sm:h-4 fill-amber-100/80" />
                     )
                   ) : isGoldMilestone ? (
-                    <Award className="w-4 h-4" />
+                    <Award className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
                   ) : (
-                    <Check className="w-3.5 h-3.5 opacity-40" />
+                    <Check className="w-3 h-3 sm:w-3.5 sm:h-3.5 opacity-40" />
                   )}
                 </div>
-                <span className="text-[11px] font-bold leading-none whitespace-nowrap">
-                  {isGoldMilestone ? `Ngày ${slot.dayNumber}` : `N${slot.dayNumber}`}
+                <span className="text-[10px] sm:text-[11px] font-bold leading-none whitespace-nowrap">
+                  {isGoldMilestone ? (
+                    <>
+                      <span className="sm:hidden">N{slot.dayNumber}</span>
+                      <span className="hidden sm:inline">Ngày {slot.dayNumber}</span>
+                    </>
+                  ) : (
+                    `N${slot.dayNumber}`
+                  )}
                 </span>
               </button>
             );

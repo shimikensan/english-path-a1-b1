@@ -772,7 +772,7 @@ export function LeaderboardPanel({
   // --- Compact Dashboard Widget ---
   if (compact) {
     return (
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -867,30 +867,31 @@ export function LeaderboardPanel({
               return (
                 <div
                   key={entry.uid}
-                  className={`py-3 px-3 -mx-3 rounded-xl flex items-start gap-3 sm:gap-4 transition-colors ${
+                  className={`py-3 px-3 -mx-3 rounded-xl flex flex-col sm:flex-row sm:items-start gap-2.5 sm:gap-4 transition-colors ${
                     isMe ? 'bg-[#FF6B00]/10 dark:bg-[#FF6B00]/12' : ''
                   }`}
                 >
-                  <div className="w-8 pt-1.5 flex items-center justify-center shrink-0 tabular-nums">
-                    {RankIcon ? (
-                      <RankIcon className={`w-4 h-4 ${visual.iconColor}`} />
-                    ) : (
-                      <span className={`text-sm font-bold ${visual.numberColor}`}>
-                        #{entry.globalRank}
-                      </span>
-                    )}
-                  </div>
+                  <div className="flex items-start gap-2.5 sm:gap-3.5 min-w-0 flex-1">
+                    <div className="w-7 sm:w-8 pt-1.5 flex items-center justify-center shrink-0 tabular-nums">
+                      {RankIcon ? (
+                        <RankIcon className={`w-4 h-4 ${visual.iconColor}`} />
+                      ) : (
+                        <span className={`text-xs sm:text-sm font-bold ${visual.numberColor}`}>
+                          #{entry.globalRank}
+                        </span>
+                      )}
+                    </div>
 
-                  <LeaderboardAvatar
-                    displayName={entry.displayName}
-                    avatarUrl={entry.avatarUrl}
-                    avatarBg={visual.avatarBg}
-                    size="sm"
-                    spouseName={spouseByUid.get(entry.uid)?.spouseName}
-                    isOnline={presence.isOnline}
-                  />
+                    <LeaderboardAvatar
+                      displayName={entry.displayName}
+                      avatarUrl={entry.avatarUrl}
+                      avatarBg={visual.avatarBg}
+                      size="sm"
+                      spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                      isOnline={presence.isOnline}
+                    />
 
-                  <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
                       <span className="text-sm font-semibold text-slate-900 dark:text-white truncate">
                         {entry.displayName}
@@ -1035,9 +1036,10 @@ export function LeaderboardPanel({
                         {entry.gemsCount.toLocaleString('vi-VN')} Ngọc
                       </span>
                     </div>
+                    </div>
                   </div>
 
-                  <div className="w-24 sm:w-32 shrink-0 space-y-1 pt-0.5">
+                  <div className="w-full sm:w-32 shrink-0 space-y-1 pt-0.5 pl-9 sm:pl-0">
                     <div className="flex items-center justify-between text-xs tabular-nums">
                       <span className="text-slate-500 dark:text-slate-400">Hoàn thiện</span>
                       <span className="font-bold text-slate-900 dark:text-white">
@@ -1117,19 +1119,19 @@ export function LeaderboardPanel({
 
   // --- Full Leaderboard View (Public on AuthPage & Authenticated LeaderboardPage) ---
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Aviation Header & Live Summary */}
-      <section className="bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] cockpit-grid border border-slate-700/80 rounded-2xl p-6 sm:p-8 text-white">
-        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
+      <section className="bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] cockpit-grid border border-slate-700/80 rounded-2xl p-4 sm:p-8 text-white">
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 sm:gap-6">
           <div className="space-y-2 max-w-2xl">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#FF8524]">
               <Plane className="w-3.5 h-3.5 shrink-0" />
               <span>Bảng xếp hạng trực tuyến · Đồng bộ Cloud Firestore</span>
             </div>
-            <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+            <h2 className="text-xl sm:text-3xl font-extrabold tracking-tight text-white">
               Bảng xếp hạng Phi công học tập
             </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               Tỷ lệ hoàn thiện tổng hợp của từng học viên trên lộ trình CEFR A1–C1 & Chuyên ngành (tính theo 60% bài học đã hoàn thành + 40% từ vựng đã thuộc). Ai cũng có thể theo dõi trước và sau khi đăng nhập.
             </p>
           </div>
@@ -1199,7 +1201,7 @@ export function LeaderboardPanel({
             return (
               <div
                 key={entry.uid}
-                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 ${visual.cardAccent}`}
+                className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-3.5 sm:gap-4 ${visual.cardAccent}`}
               >
                 <div className="space-y-3">
                   <div className="flex items-start justify-between gap-3">
@@ -1436,10 +1438,10 @@ export function LeaderboardPanel({
 
       {/* Filter Toolbar & Full Ranking Table */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl overflow-hidden">
-        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-3.5 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           {/* Segmented Level Filter + Online Filter */}
-          <div className="flex flex-wrap items-center gap-2 self-start">
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 rounded-xl">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto self-start">
+            <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 rounded-xl overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap w-full sm:w-auto">
               {(['ALL', 'A1', 'A2', 'B1', 'B2', 'C1'] as const).map((lvl) => {
                 const active = levelFilter === lvl;
                 return (
@@ -1447,7 +1449,7 @@ export function LeaderboardPanel({
                     key={lvl}
                     type="button"
                     onClick={() => setLevelFilter(lvl)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 tabular-nums cursor-pointer ${
                       active
                         ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1463,7 +1465,7 @@ export function LeaderboardPanel({
               onClick={() => setOnlineOnly((prev) => !prev)}
               aria-pressed={onlineOnly}
               title="Lọc chỉ hiển thị các học viên đang online"
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+              className={`inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer self-start ${
                 onlineOnly
                   ? 'border-emerald-500 bg-emerald-600 text-white shadow-xs'
                   : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-slate-700 dark:text-slate-200 hover:border-emerald-400 hover:text-emerald-700 dark:hover:text-emerald-300'
@@ -1479,12 +1481,12 @@ export function LeaderboardPanel({
           </div>
 
           {/* Search input, Sort Toggle & Manual Refresh */}
-          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
+            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setSortBy('completion')}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   sortBy === 'completion'
                     ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1495,7 +1497,7 @@ export function LeaderboardPanel({
               <button
                 type="button"
                 onClick={() => setSortBy('gems')}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   sortBy === 'gems'
                     ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1506,7 +1508,7 @@ export function LeaderboardPanel({
               </button>
             </div>
 
-            <div className="relative flex-1 sm:w-56">
+            <div className="relative w-full sm:w-56">
               <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
@@ -1516,6 +1518,7 @@ export function LeaderboardPanel({
                 className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-xs sm:text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
               />
             </div>
+            <div className="flex items-center gap-1.5 sm:gap-2 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap w-full sm:w-auto pb-0.5 sm:pb-0">
             {profile?.uid && (
               <>
                 <button
@@ -1639,6 +1642,7 @@ export function LeaderboardPanel({
               <RefreshCw className={`w-3.5 h-3.5 ${leaderboardLoading ? 'animate-spin' : ''}`} />
               <span className="hidden sm:inline">Làm mới</span>
             </button>
+            </div>
           </div>
         </div>
 
@@ -1732,8 +1736,218 @@ export function LeaderboardPanel({
             </p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <>
+            {/* Mobile Card List View (< md) */}
+            <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800/80">
+              {filteredList.map((entry, idx) => {
+                const displayRank =
+                  levelFilter === 'ALL' && !onlineOnly && !searchQuery.trim()
+                    ? entry.globalRank
+                    : idx + 1;
+                const visual = getRankVisual(displayRank);
+                const RankIcon = visual.icon;
+                const isMe = profile?.uid === entry.uid;
+                const pilotRank = PILOT_RANKS[entry.currentLevel] || PILOT_RANKS.A1;
+                const newLearnerStatus = getNewLearnerStatus(entry.firstLoginAt, nowMs);
+                const presence =
+                  presenceByUid.get(entry.uid) ?? getOnlinePresenceStatus(entry, isMe, nowMs);
+                const stallCount = stallCountByUid.get(entry.uid) ?? 0;
+
+                return (
+                  <div
+                    key={entry.uid}
+                    className={`p-3.5 space-y-2.5 ${
+                      isMe ? 'bg-[#FF6B00]/10 dark:bg-[#FF6B00]/12' : ''
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2.5">
+                      <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                        <div className="w-7 pt-1 flex items-center justify-center shrink-0 tabular-nums">
+                          {RankIcon ? (
+                            <RankIcon className={`w-4 h-4 ${visual.iconColor}`} />
+                          ) : (
+                            <span className={`text-xs font-bold ${visual.numberColor}`}>
+                              #{displayRank}
+                            </span>
+                          )}
+                        </div>
+                        <LeaderboardAvatar
+                          displayName={entry.displayName}
+                          avatarUrl={entry.avatarUrl}
+                          avatarBg={visual.avatarBg}
+                          size="sm"
+                          spouseName={spouseByUid.get(entry.uid)?.spouseName}
+                          isOnline={presence.isOnline}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                            <span className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                              {entry.displayName}
+                            </span>
+                            {isMe && (
+                              <span className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524]">
+                                (Bạn)
+                              </span>
+                            )}
+                            {newLearnerStatus.isNew && (
+                              <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                <Sparkles className="w-3 h-3" />
+                                Mới
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {pilotRank.rankVi} · CEFR {entry.currentLevel}
+                          </div>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-[11px]">
+                            <span
+                              className={`inline-flex items-center gap-1 font-semibold ${
+                                presence.isOnline
+                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                  : 'text-slate-400 dark:text-slate-500'
+                              }`}
+                            >
+                              <span
+                                className={`w-1.5 h-1.5 rounded-full ${
+                                  presence.isOnline ? 'bg-emerald-500' : 'bg-slate-400'
+                                }`}
+                              />
+                              {presence.isOnline ? 'Online' : presence.detail}
+                            </span>
+                            {(() => {
+                              const spouse = spouseByUid.get(entry.uid);
+                              if (!spouse) return null;
+                              return (
+                                <span className="inline-flex items-center gap-1 font-bold text-rose-600 dark:text-rose-400">
+                                  <Heart className="w-3 h-3 fill-current" />
+                                  {spouse.spouseName}
+                                </span>
+                              );
+                            })()}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="text-right shrink-0 tabular-nums">
+                        <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          {entry.completionPercent}%
+                        </div>
+                        <div className="inline-flex items-center gap-0.5 text-[11px] font-bold text-sky-600 dark:text-sky-400">
+                          <Gem className="w-3 h-3" />
+                          {entry.gemsCount.toLocaleString('vi-VN')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full ${visual.barClass}`}
+                          style={{ width: `${Math.max(3, entry.completionPercent)}%` }}
+                        />
+                      </div>
+                      <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        <span>
+                          {entry.completedLessons}/{entry.totalLessons} bài · {entry.learnedVocabCount} từ
+                        </span>
+                        <span>{formatAccessDurationVi(entry.totalAccessSeconds)}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {profile?.uid && !isMe && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openDirectMessageWithPeer({
+                                uid: entry.uid,
+                                displayName: entry.displayName,
+                                avatarUrl: entry.avatarUrl,
+                                currentLevel: entry.currentLevel,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-200 dark:border-indigo-800/80 bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                          >
+                            <MessageCircle className="w-3 h-3" />
+                            <span>Nhắn tin</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openRpsChallengeComposer({
+                                opponentUid: entry.uid,
+                                opponentName: entry.displayName,
+                                opponentGems: entry.gemsCount,
+                                source: 'leaderboard',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-[#E55800] text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
+                          >
+                            <Swords className="w-3 h-3" />
+                            <span>Oẳn Tù Tì</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openMountainInviteComposer({
+                                partnerUid: entry.uid,
+                                partnerName: entry.displayName,
+                                partnerEquipped: entry.pilotEquipped,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
+                          >
+                            <Mountain className="w-3 h-3" />
+                            <span>Leo Núi</span>
+                          </button>
+                        </>
+                      )}
+                      {renderProposalButton(entry, 'sm')}
+                      <button
+                        type="button"
+                        onClick={() => setSelectedPilotEntry(entry)}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800/80 bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-300 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                      >
+                        <Eye className="w-3 h-3" />
+                        <span>My Pilot</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedStallEntry(entry)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold whitespace-nowrap cursor-pointer tabular-nums ${
+                          stallCount > 0
+                            ? 'border-emerald-300 dark:border-emerald-700/80 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
+                            : 'border-slate-200 dark:border-slate-700/80 bg-slate-50 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        <Store className="w-3 h-3" />
+                        <span>Gian hàng{stallCount > 0 ? ` (${stallCount})` : ''}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedFarmTarget({
+                            uid: entry.uid,
+                            displayName: entry.displayName,
+                            currentLevel: entry.currentLevel,
+                            globalRank: entry.globalRank,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-300 dark:border-amber-700/80 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 text-[11px] font-bold whitespace-nowrap cursor-pointer"
+                      >
+                        <Sprout className="w-3 h-3" />
+                        <span>Nông trại</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table View (>= md) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40 text-xs font-semibold text-slate-500 dark:text-slate-400">
                   <th className="py-3 px-4 w-16">Hạng</th>
@@ -2000,7 +2214,8 @@ export function LeaderboardPanel({
                 })}
               </tbody>
             </table>
-          </div>
+            </div>
+          </>
         )}
       </section>
 

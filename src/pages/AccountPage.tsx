@@ -248,12 +248,12 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
   };
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="max-w-5xl space-y-5 sm:space-y-6">
       {/* CEFR Milestone Badges Showcase */}
       <LevelBadgeShowcase items={badgeProgressItems} onStartRoadmap={onOpenRoadmap} />
 
       {/* Profile Info Card */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-6">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-8 space-y-5 sm:space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-5 border-b border-slate-100 dark:border-slate-800">
           <div className="space-y-1.5">
             <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -505,7 +505,7 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
             <button
               type="submit"
               disabled={savingProfile}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors disabled:opacity-60"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors disabled:opacity-60 cursor-pointer"
             >
               <Save className="w-4 h-4" />
               {savingProfile ? 'Đang lưu...' : 'Lưu thay đổi'}
@@ -515,7 +515,7 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
       </section>
 
       {/* Study Data Export Section */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-8 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
             <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
@@ -545,14 +545,14 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
             </p>
           </div>
 
-          <div ref={exportMenuRef} className="relative shrink-0">
+          <div ref={exportMenuRef} className="relative w-full sm:w-auto shrink-0">
             <button
               type="button"
               disabled={exportingFormat !== null}
               onClick={() => setExportMenuOpen((prev) => !prev)}
               aria-expanded={exportMenuOpen}
               aria-haspopup="menu"
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors disabled:opacity-60 cursor-pointer"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors disabled:opacity-60 cursor-pointer"
             >
               {exportingFormat ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -576,7 +576,7 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
             {exportMenuOpen && (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-30"
+                className="absolute left-0 sm:left-auto right-0 mt-2 w-full sm:w-72 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl py-1.5 z-30"
               >
                 <button
                   type="button"
@@ -618,7 +618,7 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
       </section>
 
       {/* Password Management */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 sm:p-8 space-y-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-8 space-y-4">
         <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
           <KeyRound className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />
           Đổi mật khẩu tài khoản
@@ -675,7 +675,7 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
       </section>
 
       {/* Sign out */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-6 flex flex-wrap items-center justify-between gap-4">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 flex flex-wrap items-center justify-between gap-4">
         <div>
           <h3 className="text-sm font-bold text-slate-900 dark:text-white">
             Phiên đăng nhập
