@@ -735,14 +735,10 @@ export function PrivateClubsPage() {
   };
 
   const topThree = honorRankedMembers.slice(0, 3);
-  const podiumOrder =
-    topThree.length >= 3
-      ? [
-          { member: topThree[1], rank: 2 },
-          { member: topThree[0], rank: 1 },
-          { member: topThree[2], rank: 3 },
-        ]
-      : topThree.map((member, index) => ({ member, rank: index + 1 }));
+  const podiumOrder = topThree.map((member, index) => ({
+    member,
+    rank: index + 1,
+  }));
 
   return (
     <div className="space-y-6 pb-8">
@@ -1096,7 +1092,7 @@ export function PrivateClubsPage() {
                   Chưa có dữ liệu vinh danh trong nhóm.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end pt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-stretch pt-1">
                   {podiumOrder.map(({ member, rank }) => {
                     const periodExp =
                       honorPeriod === 'week'
@@ -1118,8 +1114,8 @@ export function PrivateClubsPage() {
                         key={member.uid}
                         type="button"
                         onClick={() => setInspectedPilot(member)}
-                        className={`w-full text-left rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${accentBorder} ${
-                          isFirst ? 'sm:py-5 ring-1 ring-amber-400/40' : ''
+                        className={`w-full h-full flex flex-col justify-between text-left rounded-2xl border p-4 transition-all hover:-translate-y-0.5 hover:shadow-md cursor-pointer ${accentBorder} ${
+                          isFirst ? 'ring-1 ring-amber-400/40' : ''
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2 mb-3">
