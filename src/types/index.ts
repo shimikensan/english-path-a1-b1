@@ -250,6 +250,12 @@ export interface LeaderboardEntryDoc {
   weeklyGemsWeekKey?: string;
   weeklyGemsBaseline?: number;
   expPoints?: number;
+  weeklyExp?: number;
+  weeklyExpWeekKey?: string;
+  weeklyExpBaseline?: number;
+  monthlyExp?: number;
+  monthlyExpMonthKey?: string;
+  monthlyExpBaseline?: number;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
   lastLoginAt?: Timestamp | Date;
@@ -882,6 +888,7 @@ export type AppRoute =
   | 'ielts'
   | 'ai-tutor'
   | 'english-club'
+  | 'private-clubs'
   | 'sunflower-farm'
   | 'mountain-climb'
   | 'eden-garden'
@@ -923,4 +930,48 @@ export interface SystemAnnouncementDoc {
   createdAt?: Timestamp | Date;
   updatedAt?: Timestamp | Date;
 }
+
+export type PrivateClubRole = 'leader' | 'deputy' | 'member';
+
+export interface PrivateClubDoc {
+  clubId: string;
+  name: string;
+  description: string;
+  inviteCode: string;
+  leaderUid: string;
+  leaderName: string;
+  deputyUids: string[];
+  memberUids: string[];
+  maxMembers: number;
+  lastJoinProof?: string;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface PrivateClubCodeDoc {
+  code: string;
+  clubId: string;
+  clubName: string;
+  leaderUid: string;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export type PrivateClubAnnouncementPriority = 'normal' | 'important';
+
+export interface PrivateClubAnnouncementDoc {
+  announcementId: string;
+  clubId: string;
+  title: string;
+  content: string;
+  priority: PrivateClubAnnouncementPriority;
+  pinned: boolean;
+  authorUid: string;
+  authorName: string;
+  authorRole: 'leader' | 'deputy';
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
 

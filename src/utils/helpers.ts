@@ -151,6 +151,36 @@ export function getCurrentIsoWeekInfo(now = new Date()): IsoWeekInfo {
   };
 }
 
+export interface MonthWindowInfo {
+  monthKey: string;
+  year: number;
+  monthNumber: number;
+  monthStartMs: number;
+  monthEndMs: number;
+  labelVi: string;
+}
+
+/**
+ * Returns local calendar month window (1st 00:00:00 -> last day 23:59:59.999)
+ * along with its canonical key (e.g. "2026-12") and Vietnamese label ("Tháng 12/2026").
+ */
+export function getCurrentMonthInfo(now = new Date()): MonthWindowInfo {
+  const year = now.getFullYear();
+  const monthIndex = now.getMonth();
+  const monthNumber = monthIndex + 1;
+  const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+  const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+  const monthKey = `${year}-${String(monthNumber).padStart(2, '0')}`;
+  return {
+    monthKey,
+    year,
+    monthNumber,
+    monthStartMs: start.getTime(),
+    monthEndMs: end.getTime(),
+    labelVi: `Tháng ${String(monthNumber).padStart(2, '0')}/${year}`,
+  };
+}
+
 export function calculateUpdatedStreak(
   currentStreak: number,
   lastStudyDate: string

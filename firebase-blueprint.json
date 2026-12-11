@@ -570,6 +570,36 @@
           "type": "number",
           "description": "Cumulative active learning Experience Points (Exp) earned strictly from completing lessons, learning vocabulary, submitting quizzes, daily missions, and interactive exercises (excludes passive idle time; 0 to 100,000,000)."
         },
+        "weeklyExp": {
+          "type": "number",
+          "description": "Active learning Experience Points (Exp) earned during the ISO week specified by weeklyExpWeekKey."
+        },
+        "weeklyExpWeekKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 12,
+          "pattern": "^[0-9]{4}-W[0-5][0-9]$",
+          "description": "ISO week identifier (YYYY-Www) corresponding to weeklyExp and weeklyExpBaseline."
+        },
+        "weeklyExpBaseline": {
+          "type": "number",
+          "description": "Snapshot of cumulative expPoints at the start of weeklyExpWeekKey to track incremental weekly Exp gains accurately."
+        },
+        "monthlyExp": {
+          "type": "number",
+          "description": "Active learning Experience Points (Exp) earned during the calendar month specified by monthlyExpMonthKey."
+        },
+        "monthlyExpMonthKey": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 7,
+          "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+          "description": "Calendar month identifier (YYYY-MM) corresponding to monthlyExp and monthlyExpBaseline."
+        },
+        "monthlyExpBaseline": {
+          "type": "number",
+          "description": "Snapshot of cumulative expPoints at the start of monthlyExpMonthKey to track incremental monthly Exp gains accurately."
+        },
         "totalAccessSeconds": {
           "type": "number",
           "description": "Cumulative active seconds the learner has spent accessing the application (0 to 315360000)."
@@ -2383,6 +2413,202 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "PrivateClub": {
+      "title": "PrivateClub",
+      "description": "Invite-code-only Private Club with Leader (creator), Leader-appointed Deputies, member roster (max 100), and weekly/monthly Exp honors.",
+      "type": "object",
+      "properties": {
+        "clubId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 280
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "leaderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "leaderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "deputyUids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "maxItems": 20
+        },
+        "memberUids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "maxItems": 100
+        },
+        "maxMembers": {
+          "type": "number"
+        },
+        "lastJoinProof": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 160,
+          "pattern": "^[A-Z0-9]+_[a-zA-Z0-9_\\-]+$",
+          "description": "User-bound proof-of-code field (inviteCode + '_' + uid) verified by security rules when a user self-joins a Private Club."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "clubId",
+        "name",
+        "description",
+        "inviteCode",
+        "leaderUid",
+        "leaderName",
+        "deputyUids",
+        "memberUids",
+        "maxMembers",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PrivateClubCode": {
+      "title": "PrivateClubCode",
+      "description": "Non-listable exact-match invite code lookup index mapping an uppercase club code to its PrivateClub ID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "leaderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["code", "clubId", "clubName", "leaderUid", "createdAt", "updatedAt"]
+    },
+    "PrivateClubAnnouncement": {
+      "title": "PrivateClubAnnouncement",
+      "description": "Group announcements posted by a Private Club Leader or Deputy and readable only by current club members.",
+      "type": "object",
+      "properties": {
+        "announcementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2500
+        },
+        "priority": {
+          "type": "string",
+          "enum": ["normal", "important"]
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "authorUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "authorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "authorRole": {
+          "type": "string",
+          "enum": ["leader", "deputy"]
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "announcementId",
+        "clubId",
+        "title",
+        "content",
+        "priority",
+        "pinned",
+        "authorUid",
+        "authorName",
+        "authorRole",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2505,6 +2731,18 @@
     "/system_announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/SystemAnnouncement" },
       "description": "Admin-managed system broadcast announcements displayed to learners upon login."
+    },
+    "/private_clubs/{clubId}": {
+      "schema": { "$ref": "#/entities/PrivateClub" },
+      "description": "Invite-code-only Private Clubs scoped strictly to members (max 100) with Leader and Deputy RBAC."
+    },
+    "/private_club_codes/{code}": {
+      "schema": { "$ref": "#/entities/PrivateClubCode" },
+      "description": "Non-listable exact-match invite code directory for joining Private Clubs securely."
+    },
+    "/private_clubs/{clubId}/announcements/{announcementId}": {
+      "schema": { "$ref": "#/entities/PrivateClubAnnouncement" },
+      "description": "Private Club announcements authored by Leader or Deputies and accessible only to active club members."
     }
   }
 }

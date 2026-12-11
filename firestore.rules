@@ -251,7 +251,9 @@ service cloud.firestore {
           'uid', 'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
           'completionPercent', 'learnedVocabCount', 'averageQuizScore', 'streakDays',
           'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
-          'expPoints', 'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
+          'expPoints', 'weeklyExp', 'weeklyExpWeekKey', 'weeklyExpBaseline',
+          'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline',
+          'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
         ])
         && isValidId(data.uid)
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
@@ -268,6 +270,12 @@ service cloud.firestore {
         && (!('weeklyGemsWeekKey' in data) || (data.weeklyGemsWeekKey is string && data.weeklyGemsWeekKey.size() >= 7 && data.weeklyGemsWeekKey.size() <= 12 && data.weeklyGemsWeekKey.matches('^[0-9]{4}-W[0-5][0-9]$')))
         && (!('weeklyGemsBaseline' in data) || (data.weeklyGemsBaseline is number && data.weeklyGemsBaseline >= 0 && data.weeklyGemsBaseline <= 10000000))
         && (!('expPoints' in data) || (data.expPoints is number && data.expPoints >= 0 && data.expPoints <= 100000000))
+        && (!('weeklyExp' in data) || (data.weeklyExp is number && data.weeklyExp >= 0 && data.weeklyExp <= 100000000))
+        && (!('weeklyExpWeekKey' in data) || (data.weeklyExpWeekKey is string && data.weeklyExpWeekKey.size() >= 7 && data.weeklyExpWeekKey.size() <= 12 && data.weeklyExpWeekKey.matches('^[0-9]{4}-W[0-5][0-9]$')))
+        && (!('weeklyExpBaseline' in data) || (data.weeklyExpBaseline is number && data.weeklyExpBaseline >= 0 && data.weeklyExpBaseline <= 100000000))
+        && (!('monthlyExp' in data) || (data.monthlyExp is number && data.monthlyExp >= 0 && data.monthlyExp <= 100000000))
+        && (!('monthlyExpMonthKey' in data) || (data.monthlyExpMonthKey is string && data.monthlyExpMonthKey.size() == 7 && data.monthlyExpMonthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')))
+        && (!('monthlyExpBaseline' in data) || (data.monthlyExpBaseline is number && data.monthlyExpBaseline >= 0 && data.monthlyExpBaseline <= 100000000))
         && (!('totalAccessSeconds' in data) || (data.totalAccessSeconds is number && data.totalAccessSeconds >= 0 && data.totalAccessSeconds <= 315360000))
         && (!('firstLoginAt' in data) || data.firstLoginAt is timestamp)
         && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
@@ -1262,7 +1270,7 @@ service cloud.firestore {
         && data.targetRoute is string && data.targetRoute.size() <= 40
         && data.targetRoute in [
           '', 'dashboard', 'pilot-hangar', 'roadmap', 'specialized', 'toeic',
-          'ielts', 'ai-tutor', 'english-club', 'sunflower-farm', 'mountain-climb', 'eden-garden',
+          'ielts', 'ai-tutor', 'english-club', 'private-clubs', 'sunflower-farm', 'mountain-climb', 'eden-garden',
           'vocabulary', 'patterns', 'reading', 'stories', 'games', 'leaderboard', 'feedback'
         ]
         && data.ctaLabel is string && data.ctaLabel.size() <= 60
@@ -1272,6 +1280,98 @@ service cloud.firestore {
         && data.updatedAtMs is number && data.updatedAtMs >= data.createdAtMs
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateClubCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 10 && code.matches('^[A-Z0-9]+$');
+    }
+
+    function isValidPrivateClub(data) {
+      return data.keys().hasAll([
+          'clubId', 'name', 'description', 'inviteCode', 'leaderUid', 'leaderName',
+          'deputyUids', 'memberUids', 'maxMembers', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clubId', 'name', 'description', 'inviteCode', 'leaderUid', 'leaderName',
+          'deputyUids', 'memberUids', 'maxMembers', 'lastJoinProof', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.clubId) && data.clubId.size() <= 64
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 280
+        && isValidPrivateClubCode(data.inviteCode)
+        && isValidId(data.leaderUid)
+        && data.leaderName is string && data.leaderName.size() >= 1 && data.leaderName.size() <= 100
+        && data.deputyUids is list && data.deputyUids.size() <= 20
+        && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100
+        && data.maxMembers is number && data.maxMembers >= 2 && data.maxMembers <= 100
+        && data.memberUids.size() <= data.maxMembers
+        && data.leaderUid in data.memberUids
+        && !(data.leaderUid in data.deputyUids)
+        && data.memberUids.hasAll(data.deputyUids)
+        && (!('lastJoinProof' in data) || (data.lastJoinProof is string && data.lastJoinProof.size() >= 8 && data.lastJoinProof.size() <= 160 && data.lastJoinProof.matches('^[A-Z0-9]+_[a-zA-Z0-9_\\-]+$')))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateClubCodeDoc(data) {
+      return data.keys().hasAll([
+          'code', 'clubId', 'clubName', 'leaderUid', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'code', 'clubId', 'clubName', 'leaderUid', 'createdAt', 'updatedAt'
+        ])
+        && isValidPrivateClubCode(data.code)
+        && isValidId(data.clubId) && data.clubId.size() <= 64
+        && data.clubName is string && data.clubName.size() >= 2 && data.clubName.size() <= 80
+        && isValidId(data.leaderUid)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateClubAnnouncement(data) {
+      return data.keys().hasAll([
+          'announcementId', 'clubId', 'title', 'content', 'priority', 'pinned',
+          'authorUid', 'authorName', 'authorRole', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'announcementId', 'clubId', 'title', 'content', 'priority', 'pinned',
+          'authorUid', 'authorName', 'authorRole', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.announcementId) && data.announcementId.size() <= 64
+        && isValidId(data.clubId) && data.clubId.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2500
+        && data.priority is string && data.priority in ['normal', 'important']
+        && data.pinned is bool
+        && isValidId(data.authorUid)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
+        && data.authorRole is string && data.authorRole in ['leader', 'deputy']
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isPrivateClubMember(clubId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/private_clubs/$(clubId))
+        && request.auth.uid in get(/databases/$(database)/documents/private_clubs/$(clubId)).data.memberUids;
+    }
+
+    function isPrivateClubLeader(clubId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/private_clubs/$(clubId))
+        && get(/databases/$(database)/documents/private_clubs/$(clubId)).data.leaderUid == request.auth.uid;
+    }
+
+    function isPrivateClubDeputy(clubId) {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/private_clubs/$(clubId))
+        && request.auth.uid in get(/databases/$(database)/documents/private_clubs/$(clubId)).data.memberUids
+        && request.auth.uid in get(/databases/$(database)/documents/private_clubs/$(clubId)).data.deputyUids;
+    }
+
+    function isPrivateClubOfficer(clubId) {
+      return isPrivateClubLeader(clubId) || isPrivateClubDeputy(clubId);
     }
 
     function isValidEdenPosition(pos) {
@@ -1607,7 +1707,9 @@ service cloud.firestore {
               'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
               'completionPercent', 'learnedVocabCount', 'averageQuizScore',
               'streakDays', 'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
-              'expPoints', 'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
+              'expPoints', 'weeklyExp', 'weeklyExpWeekKey', 'weeklyExpBaseline',
+              'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline',
+              'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
             ])
           )
           || isAdmin()
@@ -2968,6 +3070,197 @@ service cloud.firestore {
           'targetRoute', 'ctaLabel', 'updatedAtMs', 'updatedAt'
         ]);
       allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
+    // --- Collection: private_club_codes (Non-listable Invite Code Lookup Index) ---
+    match /private_club_codes/{code} {
+      // Exact-match code lookup only; listing is strictly denied so codes cannot be scraped
+      allow get: if isValidPrivateClubCode(code) && ((isVerifiedUser() && !isRevokedUser()) || isAdmin());
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidPrivateClubCode(code)
+        && isValidPrivateClubCodeDoc(incoming())
+        && incoming().code == code
+        && incoming().leaderUid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/private_clubs/$(incoming().clubId)).data.leaderUid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/private_clubs/$(incoming().clubId)).data.inviteCode == code;
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidPrivateClubCode(code)
+        && isValidPrivateClubCodeDoc(incoming())
+        && incoming().code == existing().code
+        && incoming().clubId == existing().clubId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().leaderUid == request.auth.uid
+            && incoming().leaderUid == existing().leaderUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['clubName', 'updatedAt'])
+          )
+          || (
+            existing().leaderUid == request.auth.uid
+            && incoming().leaderUid != existing().leaderUid
+            && getAfter(/databases/$(database)/documents/private_clubs/$(existing().clubId)).data.leaderUid == incoming().leaderUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['leaderUid', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidPrivateClubCode(code) && (
+        isAdmin()
+        || (isVerifiedUser() && !isRevokedUser() && existing().leaderUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection: private_clubs (Invite-Code-Only Private Clubs with Leader & Deputy RBAC) ---
+    match /private_clubs/{clubId} {
+      allow get: if isValidId(clubId) && (
+        isAdmin()
+        || (isSignedIn() && resource != null && request.auth.uid in existing().memberUids)
+      );
+      allow list: if isAdmin() || (isSignedIn() && request.auth.uid in existing().memberUids);
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(clubId)
+        && isValidPrivateClub(incoming())
+        && incoming().clubId == clubId
+        && incoming().leaderUid == request.auth.uid
+        && incoming().memberUids.size() == 1
+        && incoming().memberUids[0] == request.auth.uid
+        && incoming().deputyUids.size() == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(clubId)
+        && isValidPrivateClub(incoming())
+        && incoming().clubId == existing().clubId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Verified user self-joins by providing user-bound inviteCode proof
+          || (
+            !(request.auth.uid in existing().memberUids)
+            && request.auth.uid in incoming().memberUids
+            && incoming().memberUids.size() == existing().memberUids.size() + 1
+            && incoming().memberUids.hasAll(existing().memberUids)
+            && incoming().memberUids.size() <= existing().maxMembers
+            && incoming().lastJoinProof == existing().inviteCode + '_' + request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'lastJoinProof', 'updatedAt'])
+          )
+          // Action 2: Non-leader member voluntarily leaves the club
+          || (
+            request.auth.uid in existing().memberUids
+            && request.auth.uid != existing().leaderUid
+            && !(request.auth.uid in incoming().memberUids)
+            && !(request.auth.uid in incoming().deputyUids)
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && existing().deputyUids.hasAll(incoming().deputyUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'deputyUids', 'updatedAt'])
+          )
+          // Action 3: Leader edits club profile, invite code, max capacity, or appoints/revokes Deputies
+          || (
+            existing().leaderUid == request.auth.uid
+            && incoming().leaderUid == existing().leaderUid
+            && incoming().memberUids == existing().memberUids
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'description', 'inviteCode', 'maxMembers', 'deputyUids', 'updatedAt'
+            ])
+          )
+          // Action 4: Leader kicks any non-leader member (including Deputies)
+          || (
+            existing().leaderUid == request.auth.uid
+            && incoming().leaderUid == existing().leaderUid
+            && incoming().leaderUid in incoming().memberUids
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && existing().deputyUids.hasAll(incoming().deputyUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'deputyUids', 'updatedAt'])
+          )
+          // Action 5: Deputy kicks a regular member (cannot kick Leader or another Deputy)
+          || (
+            request.auth.uid in existing().memberUids
+            && request.auth.uid in existing().deputyUids
+            && incoming().leaderUid == existing().leaderUid
+            && incoming().deputyUids == existing().deputyUids
+            && incoming().leaderUid in incoming().memberUids
+            && incoming().memberUids.hasAll(existing().deputyUids)
+            && incoming().memberUids.size() == existing().memberUids.size() - 1
+            && existing().memberUids.hasAll(incoming().memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['memberUids', 'updatedAt'])
+          )
+          // Action 6: Leader transfers leadership to an existing member
+          || (
+            existing().leaderUid == request.auth.uid
+            && incoming().leaderUid != existing().leaderUid
+            && incoming().leaderUid in existing().memberUids
+            && incoming().memberUids == existing().memberUids
+            && !(incoming().leaderUid in incoming().deputyUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['leaderUid', 'leaderName', 'deputyUids', 'updatedAt'])
+          )
+        );
+      allow delete: if isValidId(clubId) && (
+        isAdmin()
+        || (isVerifiedUser() && !isRevokedUser() && existing().leaderUid == request.auth.uid)
+      );
+
+      // --- Subcollection: announcements (Group Announcements gated by Master Club Membership) ---
+      match /announcements/{announcementId} {
+        allow get, list: if isValidId(clubId) && isValidId(announcementId) && (
+          isAdmin()
+          || isPrivateClubMember(clubId)
+        );
+        allow create: if isVerifiedUser()
+          && !isRevokedUser()
+          && isValidId(clubId)
+          && isValidId(announcementId)
+          && isValidPrivateClubAnnouncement(incoming())
+          && incoming().announcementId == announcementId
+          && incoming().clubId == clubId
+          && incoming().authorUid == request.auth.uid
+          && (
+            (incoming().authorRole == 'leader' && isPrivateClubLeader(clubId))
+            || (incoming().authorRole == 'deputy' && isPrivateClubDeputy(clubId))
+          )
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && !isRevokedUser()
+          && isValidId(clubId)
+          && isValidId(announcementId)
+          && isValidPrivateClubAnnouncement(incoming())
+          && incoming().announcementId == existing().announcementId
+          && incoming().clubId == existing().clubId
+          && incoming().authorUid == existing().authorUid
+          && incoming().authorName == existing().authorName
+          && incoming().authorRole == existing().authorRole
+          && incoming().createdAtMs == existing().createdAtMs
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || isPrivateClubLeader(clubId)
+            || (existing().authorUid == request.auth.uid && isPrivateClubOfficer(clubId))
+          )
+          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'content', 'priority', 'pinned', 'updatedAt']);
+        allow delete: if isValidId(clubId) && isValidId(announcementId) && (
+          isAdmin()
+          || (
+            isVerifiedUser()
+            && !isRevokedUser()
+            && (
+              isPrivateClubLeader(clubId)
+              || (existing().authorUid == request.auth.uid && isPrivateClubOfficer(clubId))
+            )
+          )
+        );
+      }
     }
   }
 }

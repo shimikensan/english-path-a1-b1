@@ -165,6 +165,109 @@ export function resolveLeaderboardExp(entry: {
   return estimateLeaderboardExp(entry);
 }
 
+/**
+ * Computes genuine active learning Experience Points (Exp) earned inside a given
+ * timestamp window [windowStartMs, windowEndMs] from lessons, learned vocabulary, and quizzes.
+ * Used to seed accurate Weekly & Monthly Exp for Club Hall of Fame rankings.
+ */
+export function calculateWindowActivityExp(params: {
+  lessons: LessonDoc[];
+  progressMap: Record<string, UserProgressDoc>;
+  vocabMap: Record<string, UserVocabularyDoc>;
+  quizResults: QuizResultDoc[];
+  windowStartMs: number;
+  windowEndMs: number;
+  toMillis: (value: unknown) => number | null;
+}): number {
+  const {
+    lessons,
+    progressMap,
+    vocabMap,
+    quizResults,
+    windowStartMs,
+    windowEndMs,
+    toMillis,
+  } = params;
+
+  const inWindow = (ts: unknown): boolean => {
+    const ms = toMillis(ts);
+    return ms !== null && ms >= windowStartMs && ms <= windowEndMs;
+  };
+
+  const lessonById = new Map<string, LessonDoc>();
+  for (const l of lessons) {
+    lessonById.set(l.lessonId, l);
+  }
+
+  let total = 0;
+
+  for (const prog of Object.values(progressMap)) {
+    if (!inWindow(prog.lastStudyAt)) continue;
+    const lesson = lessonById.get(prog.lessonId);
+    if (prog.lessonCompleted) {
+      total += lesson
+        ? getLessonExpReward(lesson)
+        : (LEVEL_BASE_EXP[prog.levelId] ?? 60) + 25;
+    } else if ((prog.vocabularyLearned?.length ?? 0) >= 3) {
+      total += 15;
+    }
+  }
+
+  for (const v of Object.values(vocabMap)) {
+    if (v.isLearned && inWindow(v.updatedAt)) {
+      total += 10;
+    }
+  }
+
+  for (const r of quizResults) {
+    if (!inWindow(r.completedAt)) continue;
+    const clampedScore = Math.max(0, Math.min(100, Number(r.score) || 0));
+    const accuracyExp = Math.round((clampedScore / 100) * 40);
+    const perfectBonus = clampedScore >= 100 ? 20 : 0;
+    total += 20 + accuracyExp + perfectBonus;
+  }
+
+  return Math.max(0, Math.min(100000000, Math.floor(total)));
+}
+
+/**
+ * Resolves a learner's Weekly Exp for the specified ISO week key (e.g. "2026-W50").
+ * Returns 0 if the learner has not synced activity during this week yet.
+ */
+export function resolveLeaderboardWeeklyExp(
+  entry: { weeklyExp?: number; weeklyExpWeekKey?: string },
+  currentWeekKey: string
+): number {
+  if (
+    entry.weeklyExpWeekKey === currentWeekKey &&
+    typeof entry.weeklyExp === 'number' &&
+    Number.isFinite(entry.weeklyExp) &&
+    entry.weeklyExp >= 0
+  ) {
+    return Math.min(100000000, Math.floor(entry.weeklyExp));
+  }
+  return 0;
+}
+
+/**
+ * Resolves a learner's Monthly Exp for the specified calendar month key (e.g. "2026-12").
+ * Returns 0 if the learner has not synced activity during this month yet.
+ */
+export function resolveLeaderboardMonthlyExp(
+  entry: { monthlyExp?: number; monthlyExpMonthKey?: string },
+  currentMonthKey: string
+): number {
+  if (
+    entry.monthlyExpMonthKey === currentMonthKey &&
+    typeof entry.monthlyExp === 'number' &&
+    Number.isFinite(entry.monthlyExp) &&
+    entry.monthlyExp >= 0
+  ) {
+    return Math.min(100000000, Math.floor(entry.monthlyExp));
+  }
+  return 0;
+}
+
 function expThresholdForLevel(level: number): number {
   if (level <= 1) return 0;
   const n = level - 1;

@@ -40,6 +40,7 @@ import { AITutorPage } from './pages/AITutorPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EnglishClubPage } from './pages/EnglishClubPage';
+import { PrivateClubsPage } from './pages/PrivateClubsPage';
 import { FeedbackPage } from './pages/FeedbackPage';
 import { LessonDetailPage } from './pages/LessonDetailPage';
 import { PatternsHubPage } from './pages/PatternsHubPage';
@@ -79,6 +80,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   ielts: 'Luyện thi Tiếng Anh IELTS',
   'ai-tutor': 'Nhắn tin tiếng Anh với AI',
   'english-club': 'Câu lạc bộ Tiếng Anh 3D',
+  'private-clubs': 'Club riêng · Vinh danh Exp Tuần & Tháng',
   vocabulary: 'Kho từ vựng',
   'ipa-chart': 'Bảng phiên âm IPA · 44 Âm chuẩn',
   patterns: 'Mẫu câu giao tiếp',
@@ -487,6 +489,7 @@ function AppShell() {
             )}
             {route === 'ai-tutor' && <AITutorPage />}
             {route === 'english-club' && <EnglishClubPage onNavigate={handleNavigate} />}
+            {route === 'private-clubs' && <PrivateClubsPage />}
             {route === 'vocabulary' && (
               <VocabularyHubPage onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')} />
             )}

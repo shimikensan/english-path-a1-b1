@@ -1183,6 +1183,10 @@ export async function syncUserLeaderboardEntry(entry: {
   weeklyActivityGems?: number;
   weeklyGemsWeekKey?: string;
   expPoints?: number;
+  weeklyActivityExp?: number;
+  weeklyExpWeekKey?: string;
+  monthlyActivityExp?: number;
+  monthlyExpMonthKey?: string;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
   lastLoginAt?: Timestamp | Date;
@@ -1190,7 +1194,17 @@ export async function syncUserLeaderboardEntry(entry: {
   earnedBadges?: LevelBadgeId[];
   avatarUrl?: string;
   isPublic?: boolean;
-}): Promise<{ weeklyGems: number; weeklyGemsWeekKey: string; weeklyGemsBaseline: number } | void> {
+}): Promise<{
+  weeklyGems?: number;
+  weeklyGemsWeekKey?: string;
+  weeklyGemsBaseline?: number;
+  weeklyExp?: number;
+  weeklyExpWeekKey?: string;
+  weeklyExpBaseline?: number;
+  monthlyExp?: number;
+  monthlyExpMonthKey?: string;
+  monthlyExpBaseline?: number;
+} | void> {
   const path = `leaderboard/${entry.uid}`;
   const ref = doc(db, 'leaderboard', entry.uid);
 
@@ -1229,9 +1243,23 @@ export async function syncUserLeaderboardEntry(entry: {
     typeof entry.expPoints === 'number' && Number.isFinite(entry.expPoints)
       ? Math.max(0, Math.min(100000000, Math.floor(entry.expPoints)))
       : undefined;
+  const safeActivityWeeklyExp = Math.max(
+    0,
+    Math.min(100000000, Math.floor(entry.weeklyActivityExp ?? 0))
+  );
+  const safeActivityMonthlyExp = Math.max(
+    0,
+    Math.min(100000000, Math.floor(entry.monthlyActivityExp ?? 0))
+  );
   const weekKeyValid =
     typeof entry.weeklyGemsWeekKey === 'string' &&
     /^[0-9]{4}-W[0-5][0-9]$/.test(entry.weeklyGemsWeekKey);
+  const expWeekKeyValid =
+    typeof entry.weeklyExpWeekKey === 'string' &&
+    /^[0-9]{4}-W[0-5][0-9]$/.test(entry.weeklyExpWeekKey);
+  const expMonthKeyValid =
+    typeof entry.monthlyExpMonthKey === 'string' &&
+    /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(entry.monthlyExpMonthKey);
   const candidateFirstLogin = toSafePastFirestoreTimestamp(entry.firstLoginAt);
   const candidateLastLogin = toSafePastFirestoreTimestamp(entry.lastLoginAt);
   const safePilotEquipped = sanitizeLeaderboardPilotEquipped(entry.pilotEquipped);
@@ -1266,7 +1294,17 @@ export async function syncUserLeaderboardEntry(entry: {
 
   try {
     const snap = await getDoc(ref);
-    let resolvedWeekly: { weeklyGems: number; weeklyGemsWeekKey: string; weeklyGemsBaseline: number } | undefined;
+    const resolvedMetrics: {
+      weeklyGems?: number;
+      weeklyGemsWeekKey?: string;
+      weeklyGemsBaseline?: number;
+      weeklyExp?: number;
+      weeklyExpWeekKey?: string;
+      weeklyExpBaseline?: number;
+      monthlyExp?: number;
+      monthlyExpMonthKey?: string;
+      monthlyExpBaseline?: number;
+    } = {};
 
     if (snap.exists()) {
       const existingData = snap.data() as Partial<LeaderboardEntryDoc>;
@@ -1302,11 +1340,63 @@ export async function syncUserLeaderboardEntry(entry: {
         updatePayload.weeklyGems = nextWeeklyGems;
         updatePayload.weeklyGemsWeekKey = entry.weeklyGemsWeekKey;
         updatePayload.weeklyGemsBaseline = existingBaseline;
-        resolvedWeekly = {
-          weeklyGems: nextWeeklyGems,
-          weeklyGemsWeekKey: entry.weeklyGemsWeekKey,
-          weeklyGemsBaseline: existingBaseline,
-        };
+        resolvedMetrics.weeklyGems = nextWeeklyGems;
+        resolvedMetrics.weeklyGemsWeekKey = entry.weeklyGemsWeekKey;
+        resolvedMetrics.weeklyGemsBaseline = existingBaseline;
+      }
+
+      if (safeExpPoints !== undefined && expWeekKeyValid && entry.weeklyExpWeekKey) {
+        const sameExpWeek = existingData.weeklyExpWeekKey === entry.weeklyExpWeekKey;
+        const existingExpBaseline =
+          sameExpWeek &&
+          typeof existingData.weeklyExpBaseline === 'number' &&
+          Number.isFinite(existingData.weeklyExpBaseline)
+            ? Math.max(0, Math.min(100000000, Math.floor(existingData.weeklyExpBaseline)))
+            : Math.max(0, safeExpPoints - safeActivityWeeklyExp);
+        const existingWeeklyExp =
+          sameExpWeek &&
+          typeof existingData.weeklyExp === 'number' &&
+          Number.isFinite(existingData.weeklyExp)
+            ? Math.max(0, Math.min(100000000, Math.floor(existingData.weeklyExp)))
+            : 0;
+        const deltaWeeklyExp = Math.max(0, safeExpPoints - existingExpBaseline);
+        const nextWeeklyExp = Math.min(
+          100000000,
+          Math.max(existingWeeklyExp, safeActivityWeeklyExp, deltaWeeklyExp)
+        );
+        updatePayload.weeklyExp = nextWeeklyExp;
+        updatePayload.weeklyExpWeekKey = entry.weeklyExpWeekKey;
+        updatePayload.weeklyExpBaseline = existingExpBaseline;
+        resolvedMetrics.weeklyExp = nextWeeklyExp;
+        resolvedMetrics.weeklyExpWeekKey = entry.weeklyExpWeekKey;
+        resolvedMetrics.weeklyExpBaseline = existingExpBaseline;
+      }
+
+      if (safeExpPoints !== undefined && expMonthKeyValid && entry.monthlyExpMonthKey) {
+        const sameExpMonth = existingData.monthlyExpMonthKey === entry.monthlyExpMonthKey;
+        const existingMonthBaseline =
+          sameExpMonth &&
+          typeof existingData.monthlyExpBaseline === 'number' &&
+          Number.isFinite(existingData.monthlyExpBaseline)
+            ? Math.max(0, Math.min(100000000, Math.floor(existingData.monthlyExpBaseline)))
+            : Math.max(0, safeExpPoints - safeActivityMonthlyExp);
+        const existingMonthlyExp =
+          sameExpMonth &&
+          typeof existingData.monthlyExp === 'number' &&
+          Number.isFinite(existingData.monthlyExp)
+            ? Math.max(0, Math.min(100000000, Math.floor(existingData.monthlyExp)))
+            : 0;
+        const deltaMonthlyExp = Math.max(0, safeExpPoints - existingMonthBaseline);
+        const nextMonthlyExp = Math.min(
+          100000000,
+          Math.max(existingMonthlyExp, safeActivityMonthlyExp, deltaMonthlyExp)
+        );
+        updatePayload.monthlyExp = nextMonthlyExp;
+        updatePayload.monthlyExpMonthKey = entry.monthlyExpMonthKey;
+        updatePayload.monthlyExpBaseline = existingMonthBaseline;
+        resolvedMetrics.monthlyExp = nextMonthlyExp;
+        resolvedMetrics.monthlyExpMonthKey = entry.monthlyExpMonthKey;
+        resolvedMetrics.monthlyExpBaseline = existingMonthBaseline;
       }
 
       // Only backfill firstLoginAt if not already recorded (immutable once set)
@@ -1331,16 +1421,34 @@ export async function syncUserLeaderboardEntry(entry: {
         createPayload.weeklyGems = nextWeeklyGems;
         createPayload.weeklyGemsWeekKey = entry.weeklyGemsWeekKey;
         createPayload.weeklyGemsBaseline = baseline;
-        resolvedWeekly = {
-          weeklyGems: nextWeeklyGems,
-          weeklyGemsWeekKey: entry.weeklyGemsWeekKey,
-          weeklyGemsBaseline: baseline,
-        };
+        resolvedMetrics.weeklyGems = nextWeeklyGems;
+        resolvedMetrics.weeklyGemsWeekKey = entry.weeklyGemsWeekKey;
+        resolvedMetrics.weeklyGemsBaseline = baseline;
+      }
+      if (safeExpPoints !== undefined && expWeekKeyValid && entry.weeklyExpWeekKey) {
+        const expWeekBase = Math.max(0, safeExpPoints - safeActivityWeeklyExp);
+        const nextWeeklyExp = Math.min(100000000, Math.max(safeActivityWeeklyExp, safeExpPoints - expWeekBase));
+        createPayload.weeklyExp = nextWeeklyExp;
+        createPayload.weeklyExpWeekKey = entry.weeklyExpWeekKey;
+        createPayload.weeklyExpBaseline = expWeekBase;
+        resolvedMetrics.weeklyExp = nextWeeklyExp;
+        resolvedMetrics.weeklyExpWeekKey = entry.weeklyExpWeekKey;
+        resolvedMetrics.weeklyExpBaseline = expWeekBase;
+      }
+      if (safeExpPoints !== undefined && expMonthKeyValid && entry.monthlyExpMonthKey) {
+        const expMonthBase = Math.max(0, safeExpPoints - safeActivityMonthlyExp);
+        const nextMonthlyExp = Math.min(100000000, Math.max(safeActivityMonthlyExp, safeExpPoints - expMonthBase));
+        createPayload.monthlyExp = nextMonthlyExp;
+        createPayload.monthlyExpMonthKey = entry.monthlyExpMonthKey;
+        createPayload.monthlyExpBaseline = expMonthBase;
+        resolvedMetrics.monthlyExp = nextMonthlyExp;
+        resolvedMetrics.monthlyExpMonthKey = entry.monthlyExpMonthKey;
+        resolvedMetrics.monthlyExpBaseline = expMonthBase;
       }
       await setDoc(ref, createPayload);
     }
     clearLeaderboardCache();
-    return resolvedWeekly;
+    return Object.keys(resolvedMetrics).length > 0 ? resolvedMetrics : undefined;
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       throw error;
@@ -1633,6 +1741,42 @@ export async function adminSyncAllUsersLeaderboard(
           payload.weeklyGemsBaseline = Math.max(
             0,
             Math.min(10000000, Math.floor(existingEntry.weeklyGemsBaseline))
+          );
+        }
+      }
+      if (
+        typeof existingEntry?.weeklyExp === 'number' &&
+        Number.isFinite(existingEntry.weeklyExp) &&
+        typeof existingEntry?.weeklyExpWeekKey === 'string' &&
+        /^[0-9]{4}-W[0-5][0-9]$/.test(existingEntry.weeklyExpWeekKey)
+      ) {
+        payload.weeklyExp = Math.max(0, Math.min(100000000, Math.floor(existingEntry.weeklyExp)));
+        payload.weeklyExpWeekKey = existingEntry.weeklyExpWeekKey;
+        if (
+          typeof existingEntry.weeklyExpBaseline === 'number' &&
+          Number.isFinite(existingEntry.weeklyExpBaseline)
+        ) {
+          payload.weeklyExpBaseline = Math.max(
+            0,
+            Math.min(100000000, Math.floor(existingEntry.weeklyExpBaseline))
+          );
+        }
+      }
+      if (
+        typeof existingEntry?.monthlyExp === 'number' &&
+        Number.isFinite(existingEntry.monthlyExp) &&
+        typeof existingEntry?.monthlyExpMonthKey === 'string' &&
+        /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(existingEntry.monthlyExpMonthKey)
+      ) {
+        payload.monthlyExp = Math.max(0, Math.min(100000000, Math.floor(existingEntry.monthlyExp)));
+        payload.monthlyExpMonthKey = existingEntry.monthlyExpMonthKey;
+        if (
+          typeof existingEntry.monthlyExpBaseline === 'number' &&
+          Number.isFinite(existingEntry.monthlyExpBaseline)
+        ) {
+          payload.monthlyExpBaseline = Math.max(
+            0,
+            Math.min(100000000, Math.floor(existingEntry.monthlyExpBaseline))
           );
         }
       }

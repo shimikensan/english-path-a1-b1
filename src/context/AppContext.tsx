@@ -22,6 +22,7 @@ import {
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
 import {
+  calculateWindowActivityExp,
   computeExpBreakdown,
   getPilotExpLevel,
   type ExpBreakdown,
@@ -160,7 +161,11 @@ import type {
   VocabularyItem,
 } from '../types';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
-import { getCurrentIsoWeekInfo, toTimestampMillis } from '../utils/helpers';
+import {
+  getCurrentIsoWeekInfo,
+  getCurrentMonthInfo,
+  toTimestampMillis,
+} from '../utils/helpers';
 import {
   readOfflineProfileCache,
   readOfflineVocabCache,
@@ -1449,6 +1454,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
     const badgesSig = earnedBadges.join(',');
     const weekInfo = getCurrentIsoWeekInfo();
+    const monthInfo = getCurrentMonthInfo();
     const weeklyActivityGems = calculateWeeklyActivityGems({
       lessons: publishedLessons,
       progressMap,
@@ -1456,6 +1462,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       quizResults,
       weekStartMs: weekInfo.weekStartMs,
       weekEndMs: weekInfo.weekEndMs,
+      toMillis: toTimestampMillis,
+    });
+    const weeklyActivityExp = calculateWindowActivityExp({
+      lessons: publishedLessons,
+      progressMap,
+      vocabMap,
+      quizResults,
+      windowStartMs: weekInfo.weekStartMs,
+      windowEndMs: weekInfo.weekEndMs,
+      toMillis: toTimestampMillis,
+    });
+    const monthlyActivityExp = calculateWindowActivityExp({
+      lessons: publishedLessons,
+      progressMap,
+      vocabMap,
+      quizResults,
+      windowStartMs: monthInfo.monthStartMs,
+      windowEndMs: monthInfo.monthEndMs,
       toMillis: toTimestampMillis,
     });
 
@@ -1501,6 +1525,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       badgesSig,
       weeklyActivityGems,
       weekInfo.weekKey,
+      weeklyActivityExp,
+      monthlyActivityExp,
+      monthInfo.monthKey,
       firstLoginMs,
       lastLoginMs,
       pilotSig,
@@ -1529,12 +1556,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       earnedBadges,
       weeklyActivityGems,
       weeklyGemsWeekKey: weekInfo.weekKey,
+      weeklyActivityExp,
+      weeklyExpWeekKey: weekInfo.weekKey,
+      monthlyActivityExp,
+      monthlyExpMonthKey: monthInfo.monthKey,
       firstLoginAt,
       lastLoginAt,
       pilotEquipped,
       isPublic: true,
     })
-      .then((resolvedWeekly) => {
+      .then((resolvedMetrics) => {
         // Optimistically update local leaderboard state without re-reading the entire collection
         const syncedAt = new Date();
         setLeaderboard((prev) => {
@@ -1554,9 +1585,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             availableGems,
             expPoints,
             earnedBadges,
-            weeklyGems: resolvedWeekly?.weeklyGems ?? weeklyActivityGems,
-            weeklyGemsWeekKey: resolvedWeekly?.weeklyGemsWeekKey ?? weekInfo.weekKey,
-            weeklyGemsBaseline: resolvedWeekly?.weeklyGemsBaseline,
+            weeklyGems: resolvedMetrics?.weeklyGems ?? weeklyActivityGems,
+            weeklyGemsWeekKey: resolvedMetrics?.weeklyGemsWeekKey ?? weekInfo.weekKey,
+            weeklyGemsBaseline: resolvedMetrics?.weeklyGemsBaseline,
+            weeklyExp: resolvedMetrics?.weeklyExp ?? weeklyActivityExp,
+            weeklyExpWeekKey: resolvedMetrics?.weeklyExpWeekKey ?? weekInfo.weekKey,
+            weeklyExpBaseline: resolvedMetrics?.weeklyExpBaseline,
+            monthlyExp: resolvedMetrics?.monthlyExp ?? monthlyActivityExp,
+            monthlyExpMonthKey: resolvedMetrics?.monthlyExpMonthKey ?? monthInfo.monthKey,
+            monthlyExpBaseline: resolvedMetrics?.monthlyExpBaseline,
             firstLoginAt,
             lastLoginAt,
             updatedAt: syncedAt,
@@ -1576,9 +1613,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       availableGems,
                       expPoints,
                       earnedBadges,
-                      weeklyGems: resolvedWeekly?.weeklyGems ?? Math.max(e.weeklyGems ?? 0, weeklyActivityGems),
-                      weeklyGemsWeekKey: resolvedWeekly?.weeklyGemsWeekKey ?? weekInfo.weekKey,
-                      weeklyGemsBaseline: resolvedWeekly?.weeklyGemsBaseline ?? e.weeklyGemsBaseline,
+                      weeklyGems: resolvedMetrics?.weeklyGems ?? Math.max(e.weeklyGems ?? 0, weeklyActivityGems),
+                      weeklyGemsWeekKey: resolvedMetrics?.weeklyGemsWeekKey ?? weekInfo.weekKey,
+                      weeklyGemsBaseline: resolvedMetrics?.weeklyGemsBaseline ?? e.weeklyGemsBaseline,
+                      weeklyExp: resolvedMetrics?.weeklyExp ?? Math.max(e.weeklyExp ?? 0, weeklyActivityExp),
+                      weeklyExpWeekKey: resolvedMetrics?.weeklyExpWeekKey ?? weekInfo.weekKey,
+                      weeklyExpBaseline: resolvedMetrics?.weeklyExpBaseline ?? e.weeklyExpBaseline,
+                      monthlyExp: resolvedMetrics?.monthlyExp ?? Math.max(e.monthlyExp ?? 0, monthlyActivityExp),
+                      monthlyExpMonthKey: resolvedMetrics?.monthlyExpMonthKey ?? monthInfo.monthKey,
+                      monthlyExpBaseline: resolvedMetrics?.monthlyExpBaseline ?? e.monthlyExpBaseline,
                       firstLoginAt: e.firstLoginAt ?? firstLoginAt,
                       lastLoginAt: lastLoginAt ?? e.lastLoginAt,
                       updatedAt: syncedAt,
