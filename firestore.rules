@@ -2815,18 +2815,9 @@ service cloud.firestore {
         && isValidEdenGarden(incoming())
         && incoming().sessionId == sessionId
         && incoming().hostUid == request.auth.uid
-        && (
-          (
-            incoming().status == 'pending'
-            && incoming().startedAtMs == 0
-            && incoming().endsAtMs == 0
-          )
-          || (
-            incoming().status == 'active'
-            && incoming().startedAtMs > 0
-            && incoming().endsAtMs == incoming().startedAtMs + 1800000
-          )
-        )
+        && incoming().status == 'pending'
+        && incoming().startedAtMs == 0
+        && incoming().endsAtMs == 0
         && incoming().endedAtMs == 0
         && incoming().harvestedNodeIds.size() == 0
         && incoming().hostPickedCount == 0
@@ -2857,10 +2848,10 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           isAdmin()
-          // Action 1: Either partner or host opens pending garden and starts 30-minute countdown
+          // Action 1: Only the invited partner may accept a pending invite and start the 30-minute session for both
           || (
             existing().status == 'pending'
-            && request.auth.uid in existing().participantUids
+            && existing().partnerUid == request.auth.uid
             && incoming().status == 'active'
             && incoming().startedAtMs > 0
             && incoming().endsAtMs == incoming().startedAtMs + 1800000

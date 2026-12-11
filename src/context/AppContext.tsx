@@ -68,6 +68,7 @@ import {
   checkIsAdmin,
   checkUserRevoked,
   claimSoldMarketListingProceeds,
+  clearLeaderboardCache,
   createMarketListing,
   ensureUserProfile,
   fetchLessonsOnce,
@@ -448,6 +449,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const autoSeededRef = useRef(false);
   const quotaToastShownRef = useRef(false);
   const lastLeaderboardSigRef = useRef('');
+  const selfHealedNameKeysRef = useRef<Set<string>>(new Set());
   const toastTimersRef = useRef<Map<string, number>>(new Map());
   const profileRef = useRef<UserProfile | null>(null);
   const trackedAccessUidRef = useRef<string | null>(null);
@@ -1728,7 +1730,46 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       avatarUrl?: string;
     }) => {
       if (!profile) return;
-      await updateUserProfileData(profile.uid, updates);
+      const cleanName =
+        updates.fullName !== undefined
+          ? updates.fullName.trim().slice(0, 100) || 'Học viên'
+          : undefined;
+      const normalizedUpdates =
+        cleanName !== undefined ? { ...updates, fullName: cleanName } : updates;
+
+      await updateUserProfileData(profile.uid, normalizedUpdates);
+
+      if (cleanName !== undefined && auth.currentUser) {
+        await updateProfile(auth.currentUser, { displayName: cleanName }).catch(() => undefined);
+      }
+
+      setProfile((prev) => {
+        if (!prev) return prev;
+        const nextProfile: UserProfile = {
+          ...prev,
+          ...(cleanName !== undefined ? { fullName: cleanName } : {}),
+          ...(updates.currentLevel !== undefined ? { currentLevel: updates.currentLevel } : {}),
+          ...(updates.dailyGoalMinutes !== undefined
+            ? { dailyGoalMinutes: Math.min(240, Math.max(5, Math.round(updates.dailyGoalMinutes))) }
+            : {}),
+          ...(updates.reminderEnabled !== undefined
+            ? { reminderEnabled: Boolean(updates.reminderEnabled) }
+            : {}),
+          ...(updates.avatarUrl !== undefined ? { avatarUrl: updates.avatarUrl } : {}),
+        };
+        saveOfflineProfileCache(nextProfile);
+        return nextProfile;
+      });
+
+      if (cleanName !== undefined) {
+        clearLeaderboardCache();
+        lastLeaderboardSigRef.current = '';
+        setLeaderboard((prev) =>
+          prev.map((e) => (e.uid === profile.uid ? { ...e, displayName: cleanName } : e))
+        );
+        await syncUserNameAcrossRelationships(profile.uid, cleanName).catch(() => undefined);
+      }
+
       addToast('success', 'Đã cập nhật thông tin cá nhân.');
     },
     [profile, addToast]
@@ -3297,18 +3338,89 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [currentAuthUid, myMarriage, myProposals, quotaExceeded, isOnline]);
 
-  // Self-healing sync check: ensure Firestore marriage doc matches current profile name
+  // Self-healing sync check: inspect RAW Firestore marriage/proposal docs so stale snapshots get repaired for both partners
   useEffect(() => {
-    if (!currentAuthUid || !profile?.fullName) return;
-    if (myMarriage) {
-      const isGroom = myMarriage.groomUid === currentAuthUid;
-      const isBride = myMarriage.brideUid === currentAuthUid;
-      const currentStoredName = isGroom ? myMarriage.groomName : isBride ? myMarriage.brideName : '';
-      if (currentStoredName && currentStoredName !== profile.fullName) {
-        void syncUserNameAcrossRelationships(currentAuthUid, profile.fullName).catch(() => undefined);
+    if (!currentAuthUid || quotaExceeded || !isOnline) return;
+    const liveNameByUid = new Map<string, string>();
+    leaderboard.forEach((e) => {
+      if (e.uid && e.displayName?.trim()) {
+        liveNameByUid.set(e.uid, e.displayName.trim());
+      }
+    });
+    if (profile?.uid && profile.fullName?.trim()) {
+      liveNameByUid.set(profile.uid, profile.fullName.trim());
+    }
+
+    const queueSync = (targetUid: string, expectedName: string, docKey: string) => {
+      if (!targetUid || !expectedName) return;
+      const sig = `${currentAuthUid}:${docKey}:${targetUid}:${expectedName}`;
+      if (selfHealedNameKeysRef.current.has(sig)) return;
+      selfHealedNameKeysRef.current.add(sig);
+      void syncUserNameAcrossRelationships(targetUid, expectedName).catch(() => undefined);
+    };
+
+    const rawMarriage =
+      activeMarriages.find(
+        (m) =>
+          m.status === 'married' &&
+          (m.groomUid === currentAuthUid || m.brideUid === currentAuthUid)
+      ) ??
+      (myDirectMarriage &&
+      myDirectMarriage.status === 'married' &&
+      (myDirectMarriage.groomUid === currentAuthUid ||
+        myDirectMarriage.brideUid === currentAuthUid)
+        ? myDirectMarriage
+        : null);
+
+    if (rawMarriage) {
+      const liveGroom = liveNameByUid.get(rawMarriage.groomUid);
+      if (liveGroom && rawMarriage.groomName !== liveGroom) {
+        queueSync(rawMarriage.groomUid, liveGroom, `mar_${rawMarriage.marriageId}`);
+      }
+      const liveBride = liveNameByUid.get(rawMarriage.brideUid);
+      if (liveBride && rawMarriage.brideName !== liveBride) {
+        queueSync(rawMarriage.brideUid, liveBride, `mar_${rawMarriage.marriageId}`);
       }
     }
-  }, [currentAuthUid, myMarriage, profile?.fullName]);
+
+    for (const rawProp of myProposals) {
+      if (
+        rawProp.status !== 'pending' &&
+        rawProp.status !== 'accepted' &&
+        rawProp.status !== 'married'
+      ) {
+        continue;
+      }
+      const liveProposer = liveNameByUid.get(rawProp.proposerUid);
+      if (
+        liveProposer &&
+        (rawProp.proposerName !== liveProposer ||
+          (rawProp.groomUid === rawProp.proposerUid && rawProp.groomName !== liveProposer) ||
+          (rawProp.brideUid === rawProp.proposerUid && rawProp.brideName !== liveProposer))
+      ) {
+        queueSync(rawProp.proposerUid, liveProposer, `prop_${rawProp.proposalId}`);
+      }
+      const liveRecipient = liveNameByUid.get(rawProp.recipientUid);
+      if (
+        liveRecipient &&
+        (rawProp.recipientName !== liveRecipient ||
+          (rawProp.groomUid === rawProp.recipientUid && rawProp.groomName !== liveRecipient) ||
+          (rawProp.brideUid === rawProp.recipientUid && rawProp.brideName !== liveRecipient))
+      ) {
+        queueSync(rawProp.recipientUid, liveRecipient, `prop_${rawProp.proposalId}`);
+      }
+    }
+  }, [
+    currentAuthUid,
+    activeMarriages,
+    myDirectMarriage,
+    myProposals,
+    profile?.uid,
+    profile?.fullName,
+    leaderboard,
+    quotaExceeded,
+    isOnline,
+  ]);
 
   const myActiveEngagement = useMemo(() => {
     if (!currentAuthUid || myMarriage) return null;
@@ -3573,12 +3685,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
 
+      const resolvedGroomName =
+        (proposal.groomUid === profile?.uid && profile?.fullName?.trim()) ||
+        leaderboard.find((e) => e.uid === proposal.groomUid)?.displayName?.trim() ||
+        proposal.groomName;
+      const resolvedBrideName =
+        (proposal.brideUid === profile?.uid && profile?.fullName?.trim()) ||
+        leaderboard.find((e) => e.uid === proposal.brideUid)?.displayName?.trim() ||
+        proposal.brideName;
+
       try {
         const res = await organizeWeddingCeremony({
           proposal,
           groomUid: uid,
           availableGems: gemBreakdown.availableGems,
           localHangar: hangarStateRef.current,
+          groomNameOverride: resolvedGroomName,
+          brideNameOverride: resolvedBrideName,
         });
         setMyDirectMarriage(res.marriage);
         setHangarState(res.hangar);
@@ -3610,7 +3733,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return null;
       }
     },
-    [profile?.uid, firebaseUser?.uid, myMarriage, gemBreakdown.availableGems, addToast]
+    [
+      profile?.uid,
+      profile?.fullName,
+      firebaseUser?.uid,
+      leaderboard,
+      myMarriage,
+      gemBreakdown.availableGems,
+      addToast,
+    ]
   );
 
   const divorceCurrentMarriage = useCallback(async (): Promise<boolean> => {

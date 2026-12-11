@@ -19,12 +19,15 @@ import { useApp } from '../context/AppContext';
 import {
   EDEN_GARDEN_DURATION_MS,
   EDEN_HARVEST_NODES,
+  EDEN_MAX_VISITS_PER_DAY,
   EDEN_REWARD_PER_ITEM_GEMS,
+  formatEdenCooldownClock,
   formatEdenCountdown,
+  formatEdenTimeOfDay,
+  getEdenEntryQuotaState,
   getEligibleEdenPartner,
 } from '../data/edenGardenCatalog';
 import {
-  activateEdenGardenSession,
   cancelEdenGardenInvite,
   consumePendingEdenSessionTarget,
   createEdenGardenInvite,
@@ -50,6 +53,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
   const {
     profile,
     firebaseUser,
+    leaderboard,
     hangarState,
     lessons,
     myMarriage,
@@ -64,6 +68,29 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     firebaseUser?.displayName?.trim() ||
     firebaseUser?.email?.split('@')[0] ||
     'Phi công';
+
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    leaderboard.forEach((e) => {
+      if (e.uid && e.displayName?.trim()) {
+        map.set(e.uid, e.displayName.trim());
+      }
+    });
+    if (uid && myName) {
+      map.set(uid, myName);
+    }
+    return map;
+  }, [leaderboard, uid, myName]);
+
+  const resolvedEdenGardens = useMemo(
+    () =>
+      myEdenGardens.map((g) => ({
+        ...g,
+        hostName: liveNameByUid.get(g.hostUid) || g.hostName,
+        partnerName: liveNameByUid.get(g.partnerUid) || g.partnerName,
+      })),
+    [myEdenGardens, liveNameByUid]
+  );
 
   const eligiblePartner = useMemo(
     () => getEligibleEdenPartner(uid, myMarriage, myActiveEngagement),
@@ -81,9 +108,10 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
   const [summarySession, setSummarySession] = useState<EdenGardenDoc | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const autoClosingExpiredIdsRef = useRef<Set<string>>(new Set());
+  const prevOutgoingPendingIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 5000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -96,10 +124,10 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
 
   const expiredActiveSessions = useMemo(
     () =>
-      myEdenGardens.filter(
+      resolvedEdenGardens.filter(
         (s) => s.status === 'active' && s.endsAtMs > 0 && s.endsAtMs <= nowMs
       ),
-    [myEdenGardens, nowMs]
+    [resolvedEdenGardens, nowMs]
   );
 
   // Settle any expired 30-minute active sessions automatically so they never block creating a new visit
@@ -116,23 +144,46 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
 
   const activeSessions = useMemo(
     () =>
-      myEdenGardens.filter(
+      resolvedEdenGardens.filter(
         (s) => s.status === 'active' && (!s.endsAtMs || s.endsAtMs > nowMs)
       ),
-    [myEdenGardens, nowMs]
+    [resolvedEdenGardens, nowMs]
   );
   const incomingInvites = useMemo(
-    () => myEdenGardens.filter((s) => s.status === 'pending' && s.partnerUid === uid),
-    [myEdenGardens, uid]
+    () => resolvedEdenGardens.filter((s) => s.status === 'pending' && s.partnerUid === uid),
+    [resolvedEdenGardens, uid]
   );
   const outgoingInvites = useMemo(
-    () => myEdenGardens.filter((s) => s.status === 'pending' && s.hostUid === uid),
-    [myEdenGardens, uid]
+    () => resolvedEdenGardens.filter((s) => s.status === 'pending' && s.hostUid === uid),
+    [resolvedEdenGardens, uid]
   );
   const recentEndedSessions = useMemo(
-    () => myEdenGardens.filter((s) => s.status === 'ended').slice(0, 6),
-    [myEdenGardens]
+    () => resolvedEdenGardens.filter((s) => s.status === 'ended').slice(0, 6),
+    [resolvedEdenGardens]
   );
+
+  const quotaState = useMemo(
+    () => getEdenEntryQuotaState(resolvedEdenGardens, nowMs),
+    [resolvedEdenGardens, nowMs]
+  );
+
+  // Detect when partner accepts one of our outgoing pending invites so host auto-enters with a toast
+  useEffect(() => {
+    const prevPending = prevOutgoingPendingIdsRef.current;
+    const newlyAccepted = activeSessions.find(
+      (s) => s.hostUid === uid && prevPending.has(s.sessionId)
+    );
+    prevOutgoingPendingIdsRef.current = new Set(outgoingInvites.map((s) => s.sessionId));
+    if (newlyAccepted) {
+      playLevelFanfare();
+      setSuppressEdenAutoOpen(false);
+      setSelectedSessionId(newlyAccepted.sessionId);
+      addToast(
+        'success',
+        `${newlyAccepted.partnerName} đã đồng ý! Chào mừng hai bạn cùng vào Vườn địa đàng (30 phút)!`
+      );
+    }
+  }, [activeSessions, outgoingInvites, uid, addToast]);
 
   // Auto-open active garden session unless learner explicitly returned to lobby
   useEffect(() => {
@@ -143,8 +194,8 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
   }, [activeSessions, selectedSessionId]);
 
   const liveSelectedSession: EdenGardenDoc | null = useMemo(
-    () => myEdenGardens.find((s) => s.sessionId === selectedSessionId) || null,
-    [myEdenGardens, selectedSessionId]
+    () => resolvedEdenGardens.find((s) => s.sessionId === selectedSessionId) || null,
+    [resolvedEdenGardens, selectedSessionId]
   );
 
   // Clear optimistic fallback once Firestore live listener catches up or user returns to lobby
@@ -186,11 +237,19 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
     }
   }, [currentSession, nowMs, uid]);
 
-  const handleSendInvite = async (startImmediately = true) => {
+  const handleSendInvite = async () => {
     if (!uid || !eligiblePartner || sendingInvite) return;
+    if (!quotaState.canStartNewVisit) {
+      addToast(
+        'info',
+        quotaState.blockMessageVi ||
+          'Bạn đã đạt giới hạn lượt vào Vườn địa đàng hoặc đang trong thời gian chờ 5 giờ.'
+      );
+      return;
+    }
     setSendingInvite(true);
     try {
-      const created = await createEdenGardenInvite({
+      await createEdenGardenInvite({
         hostUid: uid,
         hostName: myName,
         hostEquipped: {
@@ -198,24 +257,13 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
           gender: hangarState.pilotGender ?? hangarState.equipped.gender ?? 'male',
         },
         partner: eligiblePartner,
-        startImmediately,
       });
-      if (startImmediately) {
-        playLevelFanfare();
-        setOptimisticSession(created);
-        addToast(
-          'success',
-          `Vườn địa đàng đã mở (30 phút)! ${eligiblePartner.partnerName} đã nhận thông báo để vào dạo vườn cùng bạn.`
-        );
-      } else {
-        playTileClick();
-        addToast(
-          'success',
-          `Đã gửi lời mời vào Vườn địa đàng tới ${eligiblePartner.partnerName}!`
-        );
-      }
+      playTileClick();
       setSuppressEdenAutoOpen(false);
-      setSelectedSessionId(created.sessionId);
+      addToast(
+        'success',
+        `Đã gửi lời mời tới ${eligiblePartner.partnerName}. Khi ${eligiblePartner.partnerName} đồng ý, cả hai sẽ cùng bước vào Vườn địa đàng!`
+      );
     } catch (err) {
       addToast(
         'error',
@@ -223,35 +271,6 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
       );
     } finally {
       setSendingInvite(false);
-    }
-  };
-
-  const handleActivatePendingSession = async (session: EdenGardenDoc) => {
-    if (!uid || busyActionId) return;
-    setBusyActionId(session.sessionId);
-    try {
-      await activateEdenGardenSession({
-        sessionId: session.sessionId,
-        uid,
-      });
-      const startedAtMs = Date.now();
-      playLevelFanfare();
-      setOptimisticSession({
-        ...session,
-        status: 'active',
-        startedAtMs,
-        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
-      });
-      setSuppressEdenAutoOpen(false);
-      setSelectedSessionId(session.sessionId);
-      addToast(
-        'success',
-        `Vườn địa đàng đã mở (30 phút)! ${session.partnerName} có thể tham gia bất cứ lúc nào.`
-      );
-    } catch (err) {
-      addToast('error', formatEdenGardenError(err, 'Không thể mở cổng Vườn địa đàng.'));
-    } finally {
-      setBusyActionId(null);
     }
   };
 
@@ -434,8 +453,10 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
               <span>Vườn địa đàng</span>
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              Dạo bước bên nhau giữa thảm hoa rực rỡ, cây ăn trái sum suê, dòng suối xanh mát bắc cầu gỗ, cột đá thành cổ châu Âu và ánh nắng chan hòa. Chạm vào mỗi bông hoa hoặc trái cây và trả lời đúng 1 câu trắc nghiệm tiếng Anh để nhận ngay{' '}
-              <strong className="text-amber-600 dark:text-amber-300">+50 Ngọc/món</strong> trong tối đa{' '}
+              Dạo bước bên nhau giữa thảm hoa rực rỡ, cây ăn trái sum suê, dòng suối xanh mát bắc cầu gỗ, cột đá thành cổ châu Âu và ánh nắng chan hòa. Cần đối phương đồng ý lời mời để cả hai cùng vào vườn, tối đa{' '}
+              <strong className="text-rose-600 dark:text-rose-300">{EDEN_MAX_VISITS_PER_DAY} lần/ngày</strong>{' '}
+              (mỗi lần cách nhau <strong className="text-sky-600 dark:text-sky-300">5 giờ</strong>) và nhận ngay{' '}
+              <strong className="text-amber-600 dark:text-amber-300">+50 Ngọc/món</strong> trong{' '}
               <strong className="text-sky-600 dark:text-sky-300">
                 {Math.round(EDEN_GARDEN_DURATION_MS / 60000)} phút
               </strong>
@@ -454,18 +475,18 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
             </div>
             <div className="rounded-xl border border-white/70 dark:border-slate-700/70 bg-white/85 dark:bg-slate-900/80 px-3.5 py-2.5">
               <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Giới hạn
+                Lượt hôm nay
               </div>
               <div className="text-sm sm:text-base font-extrabold text-sky-600 dark:text-sky-400 tabular-nums">
-                30 phút
+                {quotaState.remainingToday}/{EDEN_MAX_VISITS_PER_DAY} lượt
               </div>
             </div>
             <div className="rounded-xl border border-white/70 dark:border-slate-700/70 bg-white/85 dark:bg-slate-900/80 px-3.5 py-2.5">
               <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                Hoa & Quả
+                Giãn cách
               </div>
               <div className="text-sm sm:text-base font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                {EDEN_HARVEST_NODES.length} món
+                5 giờ / lần
               </div>
             </div>
           </div>
@@ -528,29 +549,66 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    disabled={sendingInvite}
-                    onClick={() => void handleSendInvite(true)}
-                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                    disabled={sendingInvite || !quotaState.canStartNewVisit}
+                    onClick={() => void handleSendInvite()}
+                    className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-rose-500 via-pink-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-md cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
                   >
-                    <Flower2 className="w-4 h-4" />
+                    <Send className="w-4 h-4" />
                     <span>
                       {sendingInvite
-                        ? 'Đang mở Vườn địa đàng...'
-                        : `Mời ${eligiblePartner.partnerName} & Vào Vườn ngay`}
+                        ? 'Đang gửi lời mời...'
+                        : `Gửi lời mời vào Vườn tới ${eligiblePartner.partnerName}`}
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={sendingInvite}
-                    onClick={() => void handleSendInvite(false)}
-                    className="inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-bold cursor-pointer disabled:opacity-60 whitespace-nowrap"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Gửi lời mời chờ</span>
                   </button>
                 </div>
               )}
             </div>
+
+            {/* Daily Limit & 5-Hour Cooldown Status */}
+            <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-sky-500 shrink-0" />
+                <div>
+                  <div className="font-bold text-slate-900 dark:text-white">
+                    Quy tắc vào vườn: Tối đa {EDEN_MAX_VISITS_PER_DAY} lần/ngày · Cách nhau 5 giờ · Cần cả 2 đồng ý
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    Hôm nay đã vào {quotaState.todayVisitsCount}/{EDEN_MAX_VISITS_PER_DAY} lượt
+                    {quotaState.cooldownRemainingMs > 0 &&
+                      quotaState.blockReason === 'cooldown' &&
+                      ` · Chờ thêm ${formatEdenCooldownClock(quotaState.cooldownRemainingMs)} (mở lúc ${formatEdenTimeOfDay(quotaState.nextAllowedAtMs)})`}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {[0, 1].map((idx) => {
+                  const used = idx < quotaState.todayVisitsCount;
+                  return (
+                    <span
+                      key={idx}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border tabular-nums ${
+                        used
+                          ? 'bg-slate-200/80 dark:bg-slate-800 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 line-through'
+                          : 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                      }`}
+                    >
+                      Lần {idx + 1}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            {quotaState.blockReason === 'daily_limit' && (
+              <div className="rounded-xl border border-amber-400/60 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-800 dark:text-amber-200">
+                {quotaState.blockMessageVi}
+              </div>
+            )}
+            {quotaState.blockReason === 'cooldown' && (
+              <div className="rounded-xl border border-sky-400/60 bg-sky-500/10 px-4 py-3 text-xs font-semibold text-sky-800 dark:text-sky-200 tabular-nums">
+                {quotaState.blockMessageVi}
+              </div>
+            )}
 
             {/* Active Session Banner */}
             {activeSessions.map((session) => (
@@ -598,18 +656,23 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
                     Lời mời từ {inv.hostName}
                   </div>
                   <p className="text-xs text-slate-700 dark:text-slate-200">
-                    Bấm chấp nhận để bắt đầu đồng hồ đếm ngược 30 phút hái hoa & quả (+50 Ngọc/món).
+                    Bấm chấp nhận để cả hai cùng vào Vườn địa đàng và bắt đầu 30 phút hái hoa & quả (+50 Ngọc/món).
                   </p>
+                  {!quotaState.canStartNewVisit && quotaState.blockMessageVi && (
+                    <p className="text-[11px] font-bold text-amber-700 dark:text-amber-300">
+                      {quotaState.blockMessageVi}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <button
                     type="button"
-                    disabled={busyActionId === inv.sessionId}
+                    disabled={busyActionId === inv.sessionId || !quotaState.canStartNewVisit}
                     onClick={() => void handleRespondInvite(inv, 'active')}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Check className="w-3.5 h-3.5" />
-                    <span>Chấp nhận</span>
+                    <span>Chấp nhận & Vào vườn</span>
                   </button>
                   <button
                     type="button"
@@ -633,27 +696,18 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
                 <div className="space-y-1">
                   <div className="text-xs font-extrabold text-sky-700 dark:text-sky-300 flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5" />
-                    <span>Đang chờ {inv.partnerName} chấp nhận lời mời...</span>
+                    <span>Đang chờ {inv.partnerName} đồng ý vào Vườn địa đàng...</span>
                   </div>
                   <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Bạn có thể bấm Vào Vườn trước ngay bây giờ (bắt đầu 30 phút), hoặc chờ {inv.partnerName} bấm Chấp nhận để cùng bước vào.
+                    Theo quy tắc mới, chỉ khi {inv.partnerName} bấm Chấp nhận lời mời thì cả hai bạn mới cùng bước vào Vườn địa đàng (30 phút).
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={busyActionId === inv.sessionId}
-                    onClick={() => void handleActivatePendingSession(inv)}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
-                  >
-                    <Flower2 className="w-3.5 h-3.5" />
-                    <span>Mở cổng & Vào Vườn ngay</span>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busyActionId === inv.sessionId}
                     onClick={() => void handleCancelInvite(inv)}
-                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-white dark:hover:bg-slate-800 cursor-pointer"
+                    className="px-3.5 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
                   >
                     Hủy lời mời
                   </button>
@@ -665,10 +719,10 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1 text-xs text-slate-600 dark:text-slate-300">
               <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-1">
                 <div className="font-bold text-slate-900 dark:text-white">
-                  Khám phá cảnh quan 3D lãng mạn
+                  Cùng đồng ý · Tối đa 2 lần/ngày
                 </div>
                 <p>
-                  Đi bộ qua cây cầu gỗ vòm bắc ngang dòng suối xanh trong, chiêm ngưỡng hàng cột đá thành cổ châu Âu phủ dây leo dưới nắng vàng.
+                  Hai bạn chỉ vào được khi đối phương chấp nhận lời mời. Mỗi ngày vào tối đa {EDEN_MAX_VISITS_PER_DAY} lần và mỗi lần cách nhau ít nhất 5 giờ đồng hồ.
                 </p>
               </div>
               <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 p-3.5 space-y-1">
@@ -757,8 +811,8 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
                 ? summarySession.partnerPickedCount
                 : summarySession.hostPickedCount;
               const partner = isHost
-                ? summarySession.partnerName
-                : summarySession.hostName;
+                ? liveNameByUid.get(summarySession.partnerUid) || summarySession.partnerName
+                : liveNameByUid.get(summarySession.hostUid) || summarySession.hostName;
               const gems = mine * EDEN_REWARD_PER_ITEM_GEMS;
               return (
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-4 space-y-2 text-xs tabular-nums">

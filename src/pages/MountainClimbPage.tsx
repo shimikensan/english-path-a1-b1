@@ -100,6 +100,29 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   } = useApp();
 
   const uid = firebaseUser?.uid || profile?.uid || '';
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    leaderboard.forEach((e) => {
+      if (e.uid && e.displayName?.trim()) {
+        map.set(e.uid, e.displayName.trim());
+      }
+    });
+    if (profile?.uid && profile.fullName?.trim()) {
+      map.set(profile.uid, profile.fullName.trim());
+    }
+    return map;
+  }, [leaderboard, profile?.uid, profile?.fullName]);
+
+  const resolvedMountainClimbs = useMemo(
+    () =>
+      myMountainClimbs.map((m) => ({
+        ...m,
+        hostName: liveNameByUid.get(m.hostUid) || m.hostName,
+        partnerName: liveNameByUid.get(m.partnerUid) || m.partnerName,
+      })),
+    [myMountainClimbs, liveNameByUid]
+  );
+
   const initialPendingTargetRef = useRef<string | null | undefined>(
     consumePendingMountainSessionTarget()
   );
@@ -153,23 +176,23 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   // Auto-select latest active climb once on initial load if user hasn't picked/exited to lobby
   useEffect(() => {
     if (selectedSessionId) {
-      const stillExists = myMountainClimbs.some((m) => m.sessionId === selectedSessionId);
+      const stillExists = resolvedMountainClimbs.some((m) => m.sessionId === selectedSessionId);
       if (stillExists) return;
       setSelectedSessionId(null);
       return;
     }
     if (hasAutoSelectedRef.current || shouldSuppressMountainAutoOpen()) return;
-    const autoActive = myMountainClimbs.find((m) => m.status === 'active');
+    const autoActive = resolvedMountainClimbs.find((m) => m.status === 'active');
     if (autoActive) {
       hasAutoSelectedRef.current = true;
       setSelectedSessionId(autoActive.sessionId);
     }
-  }, [myMountainClimbs, selectedSessionId]);
+  }, [resolvedMountainClimbs, selectedSessionId]);
 
   const activeSession: MountainClimbDoc | null = useMemo(() => {
     if (!selectedSessionId) return null;
-    return myMountainClimbs.find((m) => m.sessionId === selectedSessionId) || null;
-  }, [myMountainClimbs, selectedSessionId]);
+    return resolvedMountainClimbs.find((m) => m.sessionId === selectedSessionId) || null;
+  }, [resolvedMountainClimbs, selectedSessionId]);
 
   useEffect(() => {
     if (!activeSession || activeSession.status !== 'active') {
@@ -243,24 +266,24 @@ export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate
   }, [activeSession]);
 
   const incomingInvites = useMemo(
-    () => myMountainClimbs.filter((m) => m.status === 'pending' && m.partnerUid === uid),
-    [myMountainClimbs, uid]
+    () => resolvedMountainClimbs.filter((m) => m.status === 'pending' && m.partnerUid === uid),
+    [resolvedMountainClimbs, uid]
   );
 
   const outgoingInvites = useMemo(
-    () => myMountainClimbs.filter((m) => m.status === 'pending' && m.hostUid === uid),
-    [myMountainClimbs, uid]
+    () => resolvedMountainClimbs.filter((m) => m.status === 'pending' && m.hostUid === uid),
+    [resolvedMountainClimbs, uid]
   );
 
   const activeOrRecentSessions = useMemo(
     () =>
-      myMountainClimbs.filter(
+      resolvedMountainClimbs.filter(
         (m) =>
           m.status === 'active' ||
           m.status === 'summited' ||
           m.status === 'timed_out'
       ),
-    [myMountainClimbs]
+    [resolvedMountainClimbs]
   );
 
   const leaderboardCompanions = useMemo(() => {

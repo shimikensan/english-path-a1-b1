@@ -469,14 +469,26 @@ export function LeaderboardPanel({
   }, [activeMarketListings]);
 
   const spouseByUid = useMemo(() => {
+    const liveNameByUid = new Map<string, string>();
+    leaderboard.forEach((e) => {
+      if (e.uid && e.displayName?.trim()) {
+        liveNameByUid.set(e.uid, e.displayName.trim());
+      }
+    });
+    if (profile?.uid && profile.fullName?.trim()) {
+      liveNameByUid.set(profile.uid, profile.fullName.trim());
+    }
+
     const map = new Map<string, { spouseUid: string; spouseName: string }>();
     activeMarriages.forEach((m) => {
       if (m.status !== 'married') return;
-      map.set(m.groomUid, { spouseUid: m.brideUid, spouseName: m.brideName });
-      map.set(m.brideUid, { spouseUid: m.groomUid, spouseName: m.groomName });
+      const liveGroomName = liveNameByUid.get(m.groomUid) || m.groomName;
+      const liveBrideName = liveNameByUid.get(m.brideUid) || m.brideName;
+      map.set(m.groomUid, { spouseUid: m.brideUid, spouseName: liveBrideName });
+      map.set(m.brideUid, { spouseUid: m.groomUid, spouseName: liveGroomName });
     });
     return map;
-  }, [activeMarriages]);
+  }, [activeMarriages, leaderboard, profile?.uid, profile?.fullName]);
 
   const getProposalActionForEntry = (
     entry: RankedLeaderboardEntry | null

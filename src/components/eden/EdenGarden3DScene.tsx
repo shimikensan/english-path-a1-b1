@@ -279,6 +279,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
     triggerCameraPreset: (preset: EdenCameraPreset) => void;
     syncHarvestedNodes: (ids: string[]) => void;
     playPickAnimation: (nodeId: string) => void;
+    updateNameplates: (hostName: string, partnerName: string, relType: EdenGardenDoc['relationshipType']) => void;
   } | null>(null);
 
   // Sync harvested node state from Firestore -> 3D scene
@@ -287,6 +288,14 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
     pickedLocalSetRef.current = new Set(nextIds);
     sceneActionsRef.current?.syncHarvestedNodes(nextIds);
   }, [session.harvestedNodeIds]);
+
+  useEffect(() => {
+    sceneActionsRef.current?.updateNameplates(
+      session.hostName,
+      session.partnerName,
+      session.relationshipType
+    );
+  }, [session.hostName, session.partnerName, session.relationshipType]);
 
   useEffect(() => {
     sceneActionsRef.current?.triggerCameraPreset(cameraPreset);
@@ -733,6 +742,20 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
         if (grp && grp.visible) {
           animateEdenHarvestWithGsap(scene, grp);
         }
+      },
+      updateNameplates: (nextHostName, nextPartnerName, relType) => {
+        const nextBadge = relType === 'married' ? '❤️ Vợ / Chồng' : '💍 Đính hôn';
+        const nextHostTex = tracker.trackTex(
+          createEdenNameplateTexture(nextHostName, nextBadge, '#fb7185', '#e11d48')
+        );
+        hostTagMat.map = nextHostTex;
+        hostTagMat.needsUpdate = true;
+
+        const nextPartnerTex = tracker.trackTex(
+          createEdenNameplateTexture(nextPartnerName, nextBadge, '#38bdf8', '#0284c7')
+        );
+        partnerTagMat.map = nextPartnerTex;
+        partnerTagMat.needsUpdate = true;
       },
     };
 

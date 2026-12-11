@@ -79,6 +79,7 @@ export function MarriageHubManager({
   const {
     profile,
     firebaseUser,
+    leaderboard,
     hangarState,
     gemBreakdown,
     myProposals,
@@ -92,6 +93,22 @@ export function MarriageHubManager({
 
   const currentUid = profile?.uid || firebaseUser?.uid || '';
   const myGender = hangarState.pilotGender;
+
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    leaderboard.forEach((e) => {
+      if (e.uid && e.displayName?.trim()) {
+        map.set(e.uid, e.displayName.trim());
+      }
+    });
+    if (profile?.uid && profile.fullName?.trim()) {
+      map.set(profile.uid, profile.fullName.trim());
+    }
+    return map;
+  }, [leaderboard, profile?.uid, profile?.fullName]);
+
+  const resolveDisplayName = (uid: string | undefined, fallback: string): string =>
+    (uid && liveNameByUid.get(uid)) || fallback;
 
   const [proposeTarget, setProposeTarget] = useState<ProposalTarget | null>(null);
   const [proposalMessage, setProposalMessage] = useState('');
@@ -157,7 +174,8 @@ export function MarriageHubManager({
       if (!seenIncomingIdsRef.current.has(p.proposalId)) {
         seenIncomingIdsRef.current.add(p.proposalId);
         playCorrectChime();
-        addToast('info', `${p.proposerName} vừa gửi lời cầu hôn đến bạn!`, {
+        const liveProposerName = resolveDisplayName(p.proposerUid, p.proposerName);
+        addToast('info', `${liveProposerName} vừa gửi lời cầu hôn đến bạn!`, {
           title: 'Lời cầu hôn mới',
           durationMs: 9000,
           action: {
@@ -174,7 +192,7 @@ export function MarriageHubManager({
       playLevelFanfare();
       fireWeddingConfetti();
     }
-  }, [currentUid, myProposals, myMarriage, addToast]);
+  }, [currentUid, myProposals, myMarriage, liveNameByUid, addToast]);
 
   const incomingProposals = useMemo(
     () => myProposals.filter((p) => p.recipientUid === currentUid),
@@ -250,10 +268,31 @@ export function MarriageHubManager({
   const missingForProposal = Math.max(0, PROPOSAL_MIN_GEMS_REQUIRED - gemBreakdown.availableGems);
   const canAffordDivorce = gemBreakdown.availableGems >= DIVORCE_COST_GEMS;
   const missingForDivorce = Math.max(0, DIVORCE_COST_GEMS - gemBreakdown.availableGems);
+  const resolvedCelebratingMarriage = useMemo(() => {
+    if (!celebratingMarriage) return null;
+    const base =
+      myMarriage && myMarriage.marriageId === celebratingMarriage.marriageId
+        ? myMarriage
+        : celebratingMarriage;
+    return {
+      ...base,
+      groomName: resolveDisplayName(base.groomUid, base.groomName),
+      brideName: resolveDisplayName(base.brideUid, base.brideName),
+    };
+  }, [celebratingMarriage, myMarriage, liveNameByUid]);
+
+  const resolvedProposeTarget = useMemo(() => {
+    if (!proposeTarget) return null;
+    return {
+      ...proposeTarget,
+      recipientName: resolveDisplayName(proposeTarget.recipientUid, proposeTarget.recipientName),
+    };
+  }, [proposeTarget, liveNameByUid]);
+
   const currentSpouseName = myMarriage
     ? myMarriage.groomUid === currentUid
-      ? myMarriage.brideName
-      : myMarriage.groomName
+      ? resolveDisplayName(myMarriage.brideUid, myMarriage.brideName)
+      : resolveDisplayName(myMarriage.groomUid, myMarriage.groomName)
     : '';
   const currentSpouseGenderLabel = myMarriage
     ? myMarriage.groomUid === currentUid
@@ -264,7 +303,7 @@ export function MarriageHubManager({
   return (
     <>
       {/* 1. Proposal Composer Modal */}
-      {proposeTarget &&
+      {resolvedProposeTarget &&
         createPortal(
           <div
             className="fixed inset-0 z-[95] flex items-center justify-center bg-slate-950/80 px-4 py-4"
@@ -291,7 +330,7 @@ export function MarriageHubManager({
                       id="propose-modal-title"
                       className="text-base font-extrabold text-slate-900 dark:text-white truncate"
                     >
-                      Cầu hôn {proposeTarget.recipientName}
+                      Cầu hôn {resolvedProposeTarget.recipientName}
                     </h3>
                   </div>
                 </div>
@@ -311,15 +350,15 @@ export function MarriageHubManager({
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-slate-500 dark:text-slate-400">Người được cầu hôn</span>
                     <span className="font-bold text-slate-900 dark:text-white">
-                      {proposeTarget.recipientName}{' '}
+                      {resolvedProposeTarget.recipientName}{' '}
                       <span
                         className={
-                          proposeTarget.recipientGender === 'female'
+                          resolvedProposeTarget.recipientGender === 'female'
                             ? 'text-pink-600 dark:text-pink-400'
                             : 'text-sky-600 dark:text-sky-400'
                         }
                       >
-                        ({proposeTarget.recipientGender === 'female' ? '♀ Phi Công Nữ' : '♂ Phi Công Nam'})
+                        ({resolvedProposeTarget.recipientGender === 'female' ? '♀ Phi Công Nữ' : '♂ Phi Công Nam'})
                       </span>
                     </span>
                   </div>
@@ -539,7 +578,7 @@ export function MarriageHubManager({
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1.5">
                                   <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                                    {p.proposerName}
+                                    {resolveDisplayName(p.proposerUid, p.proposerName)}
                                   </span>
                                   <span
                                     className={`text-[11px] font-bold ${
@@ -637,7 +676,7 @@ export function MarriageHubManager({
                             <div className="flex items-start justify-between gap-2">
                               <div className="min-w-0">
                                 <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                                  Gửi tới {p.recipientName}
+                                  Gửi tới {resolveDisplayName(p.recipientUid, p.recipientName)}
                                 </div>
                                 <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
                                   Phí đã dùng: {p.feeGems.toLocaleString('vi-VN')} Ngọc ·{' '}
@@ -822,7 +861,7 @@ export function MarriageHubManager({
         )}
 
       {/* 3. Wedding Celebration Modal */}
-      {celebratingMarriage &&
+      {resolvedCelebratingMarriage &&
         createPortal(
           <div
             className="fixed inset-0 z-[99] flex items-center justify-center bg-slate-950/85 px-4 py-4"
@@ -845,7 +884,7 @@ export function MarriageHubManager({
                   Chính thức trở thành Vợ Chồng!
                 </h3>
                 <p className="text-base font-bold text-rose-300 pt-1">
-                  ♂ {celebratingMarriage.groomName} ❤️ ♀ {celebratingMarriage.brideName}
+                  ♂ {resolvedCelebratingMarriage.groomName} ❤️ ♀ {resolvedCelebratingMarriage.brideName}
                 </p>
               </div>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">

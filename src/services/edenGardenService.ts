@@ -18,6 +18,7 @@ import {
   EDEN_GARDEN_DURATION_MS,
   EDEN_HARVEST_NODE_BY_ID,
   EDEN_REWARD_PER_ITEM_GEMS,
+  getEdenEntryQuotaState,
   type EligibleEdenPartner,
 } from '../data/edenGardenCatalog';
 import { normalizeMountainPilotSnapshot } from '../data/mountainClimb';
@@ -321,14 +322,22 @@ function validateEdenPayloadPreflight(payload: EdenGardenDoc): string[] {
   return issues;
 }
 
+async function fetchUserEdenGardens(uid: string): Promise<EdenGardenDoc[]> {
+  const q = query(
+    collection(db, COLLECTION),
+    where('participantUids', 'array-contains', uid)
+  );
+  const snap = await getDocsPreferServer(q);
+  return snap.docs.map((d) => d.data() as EdenGardenDoc);
+}
+
 export async function createEdenGardenInvite(params: {
   hostUid: string;
   hostName: string;
   hostEquipped: Partial<MountainPilotSnapshot>;
   partner: EligibleEdenPartner;
-  startImmediately?: boolean;
 }): Promise<EdenGardenDoc> {
-  const { hostUid, hostName, hostEquipped, partner, startImmediately = true } = params;
+  const { hostUid, hostName, hostEquipped, partner } = params;
 
   if (!auth.currentUser || auth.currentUser.uid !== hostUid) {
     throw new Error('Phiên đăng nhập không khớp. Vui lòng đăng nhập lại.');
@@ -337,12 +346,25 @@ export async function createEdenGardenInvite(params: {
   // Non-blocking profile touch: do not abort Eden Garden entry if users/{uid} lastLogin write hits a transient hiccup
   void ensureUserProfile(auth.currentUser).catch(() => undefined);
 
-  const [partnerEquipped, resolvedRel] = await Promise.all([
+  const [existingSessions, partnerEquipped, resolvedRel] = await Promise.all([
+    fetchUserEdenGardens(hostUid).catch(() => [] as EdenGardenDoc[]),
     fetchPartnerEquippedSnapshot(partner.partnerUid),
     resolveAuthoritativeRelationship(hostUid, partner),
   ]);
 
   const now = Date.now();
+  const hasPendingInvite = existingSessions.some((s) => s.status === 'pending');
+  if (hasPendingInvite) {
+    throw new Error('Bạn đang có lời mời Vườn địa đàng chờ phản hồi.');
+  }
+  const quota = getEdenEntryQuotaState(existingSessions, now);
+  if (!quota.canStartNewVisit) {
+    throw new Error(
+      quota.blockMessageVi ||
+        'Bạn đã đạt giới hạn lượt vào Vườn địa đàng hoặc đang trong thời gian chờ 5 giờ.'
+    );
+  }
+
   const randSuffix = Math.random().toString(36).slice(2, 8);
   const sessionId = `eden_${now}_${randSuffix}`;
 
@@ -357,11 +379,11 @@ export async function createEdenGardenInvite(params: {
     partnerUid: partner.partnerUid,
     partnerName: partner.partnerName.trim().slice(0, 100) || 'Bạn đời',
     partnerEquipped: serializePilotSnapshot(partnerEquipped),
-    status: startImmediately ? 'active' : 'pending',
+    status: 'pending',
     durationMs: EDEN_GARDEN_DURATION_MS,
     invitedAtMs: now,
-    startedAtMs: startImmediately ? now : 0,
-    endsAtMs: startImmediately ? now + EDEN_GARDEN_DURATION_MS : 0,
+    startedAtMs: 0,
+    endsAtMs: 0,
     endedAtMs: 0,
     hostPosition: { x: -3.2, z: 0.4, rotY: 1.571 },
     partnerPosition: { x: 3.2, z: -0.4, rotY: -1.571 },
@@ -441,54 +463,6 @@ export async function createEdenGardenInvite(params: {
   return payload;
 }
 
-export async function activateEdenGardenSession(params: {
-  sessionId: string;
-  uid: string;
-}): Promise<void> {
-  const { sessionId, uid } = params;
-  const ref = doc(db, COLLECTION, sessionId);
-
-  const runActivateTx = () =>
-    runTransaction(db, async (tx) => {
-      const snap = await tx.get(ref);
-      if (!snap.exists()) {
-        throw new Error('Phiên Vườn địa đàng không còn tồn tại.');
-      }
-      const data = snap.data() as EdenGardenDoc;
-      if (!data.participantUids.includes(uid)) {
-        throw new Error('Bạn không phải thành viên của phòng Vườn địa đàng này.');
-      }
-      if (data.status === 'active') {
-        return;
-      }
-      if (data.status !== 'pending') {
-        throw new Error('Lời mời này đã kết thúc hoặc bị hủy trước đó.');
-      }
-      const startedAtMs = Date.now();
-      tx.update(ref, {
-        status: 'active',
-        startedAtMs,
-        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
-        updatedAt: serverTimestamp(),
-      });
-    });
-
-  try {
-    await withPermissionRetry(runActivateTx);
-  } catch (err) {
-    if (!isRecoverableTxError(err)) throw err;
-    const startedAtMs = Date.now();
-    await withPermissionRetry(() =>
-      updateDoc(ref, {
-        status: 'active',
-        startedAtMs,
-        endsAtMs: startedAtMs + EDEN_GARDEN_DURATION_MS,
-        updatedAt: serverTimestamp(),
-      })
-    );
-  }
-}
-
 export async function respondEdenGardenInvite(params: {
   sessionId: string;
   partnerUid: string;
@@ -496,6 +470,17 @@ export async function respondEdenGardenInvite(params: {
 }): Promise<void> {
   const { sessionId, partnerUid, decision } = params;
   const ref = doc(db, COLLECTION, sessionId);
+
+  if (decision === 'active') {
+    const partnerSessions = await fetchUserEdenGardens(partnerUid).catch(() => [] as EdenGardenDoc[]);
+    const quota = getEdenEntryQuotaState(partnerSessions, Date.now());
+    if (!quota.canStartNewVisit) {
+      throw new Error(
+        quota.blockMessageVi ||
+          'Bạn đã đạt giới hạn 2 lần/ngày hoặc chưa đủ 5 giờ kể từ lần vào Vườn địa đàng trước.'
+      );
+    }
+  }
 
   const runRespondTx = () =>
     runTransaction(db, async (tx) => {

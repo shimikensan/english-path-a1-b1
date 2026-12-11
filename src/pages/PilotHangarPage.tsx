@@ -107,6 +107,7 @@ const AIRCRAFT_CATEGORY_ORDER: AircraftCategory[] = [
 export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPageProps) {
   const {
     profile,
+    leaderboard,
     lessons,
     progressMap,
     hangarState,
@@ -1652,7 +1653,11 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                           <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                             Người mua:{' '}
                             <strong className="text-slate-700 dark:text-slate-200">
-                              {listing.buyerName || 'Phi công'}
+                              {(listing.buyerUid &&
+                                (leaderboard.find((e) => e.uid === listing.buyerUid)?.displayName ||
+                                  (profile?.uid === listing.buyerUid ? profile.fullName : ''))) ||
+                                listing.buyerName ||
+                                'Phi công'}
                             </strong>
                             {listing.soldAtMs > 0 && (
                               <> · {formatTimestampVi(new Date(listing.soldAtMs))}</>

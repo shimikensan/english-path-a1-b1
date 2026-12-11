@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { Check, Clock, Flower2, Heart, Sparkles, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
+import { getEdenEntryQuotaState } from '../../data/edenGardenCatalog';
 import {
   formatEdenGardenError,
   openEdenGardenSession,
@@ -18,29 +19,55 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
   onOpenEdenRoute,
   isOnEdenRoute = false,
 }) => {
-  const { profile, firebaseUser, myEdenGardens, addToast } = useApp();
+  const { profile, firebaseUser, leaderboard, myEdenGardens, addToast } = useApp();
   const uid = firebaseUser?.uid || profile?.uid || '';
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(new Set());
 
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    leaderboard.forEach((e) => {
+      if (e.uid && e.displayName?.trim()) {
+        map.set(e.uid, e.displayName.trim());
+      }
+    });
+    if (profile?.uid && profile.fullName?.trim()) {
+      map.set(profile.uid, profile.fullName.trim());
+    }
+    return map;
+  }, [leaderboard, profile?.uid, profile?.fullName]);
+
   const floatingInvite: EdenGardenDoc | null = useMemo(() => {
     if (!uid || isOnEdenRoute) return null;
     const now = Date.now();
-    return (
+    const raw =
       myEdenGardens.find(
         (g) =>
-          g.partnerUid === uid &&
           !dismissedIds.has(g.sessionId) &&
-          (g.status === 'pending' ||
-            (g.status === 'active' && (!g.endsAtMs || g.endsAtMs > now)))
-      ) || null
-    );
-  }, [myEdenGardens, uid, dismissedIds, isOnEdenRoute]);
+          ((g.partnerUid === uid && g.status === 'pending') ||
+            ((g.partnerUid === uid || g.hostUid === uid) &&
+              g.status === 'active' &&
+              (!g.endsAtMs || g.endsAtMs > now)))
+      ) || null;
+    if (!raw) return null;
+    return {
+      ...raw,
+      hostName: liveNameByUid.get(raw.hostUid) || raw.hostName,
+      partnerName: liveNameByUid.get(raw.partnerUid) || raw.partnerName,
+    };
+  }, [myEdenGardens, uid, dismissedIds, isOnEdenRoute, liveNameByUid]);
+
+  const quotaState = useMemo(
+    () => getEdenEntryQuotaState(myEdenGardens, Date.now()),
+    [myEdenGardens]
+  );
 
   if (!floatingInvite) return null;
 
   const isAlreadyActive = floatingInvite.status === 'active';
+  const otherName =
+    floatingInvite.hostUid === uid ? floatingInvite.partnerName : floatingInvite.hostName;
 
   const handleEnterActive = () => {
     playLevelFanfare();
@@ -50,6 +77,14 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
 
   const handleRespond = async (decision: 'active' | 'declined') => {
     if (!uid || busyId) return;
+    if (decision === 'active' && !quotaState.canStartNewVisit) {
+      addToast(
+        'info',
+        quotaState.blockMessageVi ||
+          'Bạn đã đạt giới hạn 2 lần/ngày hoặc chưa đủ 5 giờ kể từ lần vào trước.'
+      );
+      return;
+    }
     setBusyId(floatingInvite.sessionId);
     try {
       await respondEdenGardenInvite({
@@ -87,7 +122,7 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
             </div>
             <p className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
               {isAlreadyActive
-                ? `${floatingInvite.hostName} đang chờ bạn trong vườn!`
+                ? `${otherName} đã sẵn sàng trong vườn!`
                 : `${floatingInvite.hostName} mời bạn dạo vườn!`}
             </p>
           </div>
@@ -121,6 +156,12 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
           </span>
         </div>
 
+        {!isAlreadyActive && !quotaState.canStartNewVisit && quotaState.blockMessageVi && (
+          <div className="rounded-lg border border-amber-400/50 bg-amber-500/10 px-2.5 py-2 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
+            {quotaState.blockMessageVi}
+          </div>
+        )}
+
         {isAlreadyActive ? (
           <button
             type="button"
@@ -128,15 +169,15 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
             className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white text-xs font-extrabold cursor-pointer"
           >
             <Flower2 className="w-3.5 h-3.5" />
-            <span>Vào Vườn 3D cùng {floatingInvite.hostName}</span>
+            <span>Vào Vườn 3D cùng {otherName}</span>
           </button>
         ) : (
           <div className="flex items-center gap-2">
             <button
               type="button"
-              disabled={busyId === floatingInvite.sessionId}
+              disabled={busyId === floatingInvite.sessionId || !quotaState.canStartNewVisit}
               onClick={() => void handleRespond('active')}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-60"
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-rose-500 to-amber-500 hover:from-rose-400 hover:to-amber-400 text-white text-xs font-extrabold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <Check className="w-3.5 h-3.5" />
               <span>Chấp nhận & Vào vườn</span>
@@ -155,3 +196,4 @@ export const EdenGardenManager: React.FC<EdenGardenManagerProps> = ({
     </div>
   );
 };
+

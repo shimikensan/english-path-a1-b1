@@ -11,7 +11,6 @@ import {
   setDoc,
   updateDoc,
   where,
-  type DocumentSnapshot,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -672,8 +671,17 @@ export async function organizeWeddingCeremony(params: {
   groomUid: string;
   availableGems: number;
   localHangar?: PilotHangarState | null;
+  groomNameOverride?: string;
+  brideNameOverride?: string;
 }): Promise<{ marriage: PilotMarriageDoc; hangar: PilotHangarState }> {
-  const { proposal, groomUid, availableGems, localHangar } = params;
+  const {
+    proposal,
+    groomUid,
+    availableGems,
+    localHangar,
+    groomNameOverride,
+    brideNameOverride,
+  } = params;
 
   if (proposal.status !== 'accepted') {
     throw new Error('Lời cầu hôn cần được đối phương đồng ý trước khi tổ chức đám cưới.');
@@ -736,13 +744,22 @@ export async function organizeWeddingCeremony(params: {
         feeGems: WEDDING_COST_GEMS,
       });
 
+      const resolvedGroomName = truncate(
+        groomNameOverride?.trim() || liveProposal.groomName || 'Phi công Nam',
+        100
+      );
+      const resolvedBrideName = truncate(
+        brideNameOverride?.trim() || liveProposal.brideName || 'Phi công Nữ',
+        100
+      );
+
       const marriageDoc: PilotMarriageDoc = {
         marriageId,
         proposalId: liveProposal.proposalId,
         groomUid: liveProposal.groomUid,
-        groomName: liveProposal.groomName,
+        groomName: resolvedGroomName,
         brideUid: liveProposal.brideUid,
-        brideName: liveProposal.brideName,
+        brideName: resolvedBrideName,
         coupleUids: [liveProposal.groomUid, liveProposal.brideUid],
         weddingCostGems: WEDDING_COST_GEMS,
         status: 'married',
@@ -803,13 +820,22 @@ export async function organizeWeddingCeremony(params: {
       await setDoc(hangarRef, buildCleanPilotHangarPayload(groomUid, bootstrapHangar));
     }
 
+    const resolvedGroomName = truncate(
+      groomNameOverride?.trim() || liveProposal.groomName || 'Phi công Nam',
+      100
+    );
+    const resolvedBrideName = truncate(
+      brideNameOverride?.trim() || liveProposal.brideName || 'Phi công Nữ',
+      100
+    );
+
     const marriageDoc: PilotMarriageDoc = {
       marriageId,
       proposalId: liveProposal.proposalId,
       groomUid: liveProposal.groomUid,
-      groomName: liveProposal.groomName,
+      groomName: resolvedGroomName,
       brideUid: liveProposal.brideUid,
-      brideName: liveProposal.brideName,
+      brideName: resolvedBrideName,
       coupleUids: [liveProposal.groomUid, liveProposal.brideUid],
       weddingCostGems: WEDDING_COST_GEMS,
       status: 'married',
@@ -1134,50 +1160,84 @@ export async function divorceMarriage(params: {
 export async function syncUserNameAcrossRelationships(uid: string, newName: string): Promise<void> {
   const safeName = truncate(newName.trim(), 100);
   if (!uid || !safeName) return;
-  try {
-    const propQuery1 = query(collection(db, 'pilot_proposals'), where('proposerUid', '==', uid));
-    const propQuery2 = query(collection(db, 'pilot_proposals'), where('recipientUid', '==', uid));
-    const [snap1, snap2] = await Promise.all([getDocs(propQuery1), getDocs(propQuery2)]);
-    const proposalMap = new Map<string, DocumentSnapshot>();
-    snap1.docs.forEach((d: DocumentSnapshot) => proposalMap.set(d.id, d));
-    snap2.docs.forEach((d: DocumentSnapshot) => proposalMap.set(d.id, d));
 
-    for (const [id, docSnap] of proposalMap) {
-      const data = docSnap.data() as Record<string, any>;
-      const updates: Record<string, any> = { updatedAt: serverTimestamp() };
+  const authUid = auth.currentUser?.uid || uid;
+  const updateDocWithTokenRetry = async (
+    collectionName: 'pilot_proposals' | 'pilot_marriages',
+    docId: string,
+    updates: Record<string, unknown>
+  ) => {
+    const targetRef = doc(db, collectionName, docId);
+    try {
+      await updateDoc(targetRef, updates);
+    } catch (err) {
+      if (isPermissionError(err) && auth.currentUser) {
+        await refreshAuthTokenIfPossible();
+        await updateDoc(targetRef, updates).catch(() => undefined);
+      }
+    }
+  };
+
+  try {
+    // Query via participantUids array-contains on authenticated uid so Firestore list rules always allow it
+    const propQuery = query(
+      collection(db, 'pilot_proposals'),
+      where('participantUids', 'array-contains', authUid)
+    );
+    const propSnap = await getDocs(propQuery);
+
+    for (const docSnap of propSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      const isTargetInProposal =
+        data.proposerUid === uid ||
+        data.recipientUid === uid ||
+        data.groomUid === uid ||
+        data.brideUid === uid;
+      if (!isTargetInProposal) continue;
+
+      const updates: Record<string, unknown> = {};
       if (data.proposerUid === uid && data.proposerName !== safeName) {
         updates.proposerName = safeName;
-        if (data.groomUid === uid) updates.groomName = safeName;
-        if (data.brideUid === uid) updates.brideName = safeName;
       }
       if (data.recipientUid === uid && data.recipientName !== safeName) {
         updates.recipientName = safeName;
-        if (data.groomUid === uid) updates.groomName = safeName;
-        if (data.brideUid === uid) updates.brideName = safeName;
       }
-      if (Object.keys(updates).length > 1) {
-        await updateDoc(doc(db, 'pilot_proposals', id), updates).catch(() => undefined);
-      }
-    }
-
-    const marQuery1 = query(collection(db, 'pilot_marriages'), where('groomUid', '==', uid));
-    const marQuery2 = query(collection(db, 'pilot_marriages'), where('brideUid', '==', uid));
-    const [marSnap1, marSnap2] = await Promise.all([getDocs(marQuery1), getDocs(marQuery2)]);
-    const marriageMap = new Map<string, DocumentSnapshot>();
-    marSnap1.docs.forEach((d: DocumentSnapshot) => marriageMap.set(d.id, d));
-    marSnap2.docs.forEach((d: DocumentSnapshot) => marriageMap.set(d.id, d));
-
-    for (const [id, docSnap] of marriageMap) {
-      const data = docSnap.data() as Record<string, any>;
-      const updates: Record<string, any> = { updatedAt: serverTimestamp() };
       if (data.groomUid === uid && data.groomName !== safeName) {
         updates.groomName = safeName;
       }
       if (data.brideUid === uid && data.brideName !== safeName) {
         updates.brideName = safeName;
       }
-      if (Object.keys(updates).length > 1) {
-        await updateDoc(doc(db, 'pilot_marriages', id), updates).catch(() => undefined);
+
+      if (Object.keys(updates).length > 0) {
+        updates.updatedAt = serverTimestamp();
+        await updateDocWithTokenRetry('pilot_proposals', docSnap.id, updates);
+      }
+    }
+
+    // Query via coupleUids array-contains on authenticated uid so Firestore list rules allow it
+    const marQuery = query(
+      collection(db, 'pilot_marriages'),
+      where('coupleUids', 'array-contains', authUid)
+    );
+    const marSnap = await getDocs(marQuery);
+
+    for (const docSnap of marSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      // Security rules permit spouse name sync only while marriage status == 'married'
+      if (data.status !== 'married') continue;
+
+      const updates: Record<string, unknown> = {};
+      if (data.groomUid === uid && data.groomName !== safeName) {
+        updates.groomName = safeName;
+      }
+      if (data.brideUid === uid && data.brideName !== safeName) {
+        updates.brideName = safeName;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        updates.updatedAt = serverTimestamp();
+        await updateDocWithTokenRetry('pilot_marriages', docSnap.id, updates);
       }
     }
   } catch (err) {

@@ -2492,7 +2492,7 @@
     },
     "/eden_gardens/{sessionId}": {
       "schema": { "$ref": "#/entities/EdenGarden" },
-      "description": "Real-time 2-player 3D Eden Garden (Vuon Dia Dang) sessions exclusively for engaged or married couples, capped at 30 minutes."
+      "description": "Real-time 2-player 3D Eden Garden (Vuon Dia Dang) sessions exclusively for engaged or married couples, requiring partner approval to start, capped at 30 minutes, max 2 visits/day, and 5 hours apart."
     },
     "/system_announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/SystemAnnouncement" },

@@ -284,8 +284,12 @@ export async function updateUserProfileData(
   const payload: Record<string, unknown> = {
     lastLogin: serverTimestamp(),
   };
-  if (updates.fullName !== undefined) {
-    payload.fullName = truncate(updates.fullName, 100) || 'Học viên';
+  const cleanFullName =
+    updates.fullName !== undefined
+      ? truncate(updates.fullName.trim(), 100) || 'Học viên'
+      : undefined;
+  if (cleanFullName !== undefined) {
+    payload.fullName = cleanFullName;
   }
   if (updates.currentLevel !== undefined) {
     payload.currentLevel = updates.currentLevel;
@@ -302,8 +306,8 @@ export async function updateUserProfileData(
 
   try {
     await updateDoc(ref, payload);
-    if (updates.fullName !== undefined) {
-      void syncUserNameAcrossRelationships(uid, updates.fullName).catch(() => undefined);
+    if (cleanFullName !== undefined) {
+      void syncUserNameAcrossRelationships(uid, cleanFullName).catch(() => undefined);
     }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);

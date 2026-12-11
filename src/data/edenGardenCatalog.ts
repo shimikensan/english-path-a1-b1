@@ -8,6 +8,8 @@ import type {
 export const EDEN_GARDEN_DURATION_MS = 30 * 60 * 1000; // 30 minutes max
 export const EDEN_REWARD_PER_ITEM_GEMS = 50; // +50 Ngọc per picked flower or fruit
 export const EDEN_WORLD_RADIUS = 27;
+export const EDEN_MAX_VISITS_PER_DAY = 2; // Maximum 2 Eden Garden visits per calendar day
+export const EDEN_COOLDOWN_MS = 5 * 60 * 60 * 1000; // 5 hours required between visits
 
 export type EdenFlowerVariety =
   | 'rose'
@@ -398,3 +400,99 @@ export function formatEdenCountdown(remainingMs: number): string {
   const secs = safeSec % 60;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 }
+
+export function formatEdenCooldownClock(remainingMs: number): string {
+  const safeSec = Math.max(0, Math.ceil(remainingMs / 1000));
+  const hrs = Math.floor(safeSec / 3600);
+  const mins = Math.floor((safeSec % 3600) / 60);
+  const secs = safeSec % 60;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
+export function formatEdenTimeOfDay(ms: number): string {
+  if (!ms || !Number.isFinite(ms)) return '--:--';
+  const d = new Date(ms);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function getLocalDayKey(ms: number): string {
+  const d = new Date(ms);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export interface EdenEntryQuotaState {
+  todayVisitsCount: number;
+  maxVisitsPerDay: number;
+  remainingToday: number;
+  lastVisitStartedAtMs: number;
+  nextAllowedAtMs: number;
+  cooldownRemainingMs: number;
+  hasActiveSession: boolean;
+  canStartNewVisit: boolean;
+  blockReason: 'active_session' | 'daily_limit' | 'cooldown' | null;
+  blockMessageVi: string | null;
+}
+
+export function getEdenEntryQuotaState(
+  sessions: ReadonlyArray<{
+    status: string;
+    startedAtMs?: number;
+    endsAtMs?: number;
+  }>,
+  nowMs: number = Date.now()
+): EdenEntryQuotaState {
+  const todayKey = getLocalDayKey(nowMs);
+
+  const hasActiveSession = sessions.some(
+    (s) => s.status === 'active' && (!s.endsAtMs || s.endsAtMs > nowMs)
+  );
+
+  // Only sessions actually accepted & started count toward the 2/day limit and 5h cooldown
+  const activatedVisits = sessions
+    .filter(
+      (s) =>
+        (s.status === 'active' || s.status === 'ended') &&
+        typeof s.startedAtMs === 'number' &&
+        s.startedAtMs > 0
+    )
+    .sort((a, b) => (b.startedAtMs || 0) - (a.startedAtMs || 0));
+
+  const todayVisitsCount = activatedVisits.filter(
+    (s) => getLocalDayKey(s.startedAtMs || 0) === todayKey
+  ).length;
+  const remainingToday = Math.max(0, EDEN_MAX_VISITS_PER_DAY - todayVisitsCount);
+
+  const lastVisitStartedAtMs = activatedVisits[0]?.startedAtMs || 0;
+  const nextAllowedAtMs =
+    lastVisitStartedAtMs > 0 ? lastVisitStartedAtMs + EDEN_COOLDOWN_MS : 0;
+  const cooldownRemainingMs =
+    nextAllowedAtMs > nowMs ? nextAllowedAtMs - nowMs : 0;
+
+  let blockReason: EdenEntryQuotaState['blockReason'] = null;
+  let blockMessageVi: string | null = null;
+
+  if (hasActiveSession) {
+    blockReason = 'active_session';
+    blockMessageVi = 'Bạn đang có một phiên Vườn địa đàng đang mở.';
+  } else if (todayVisitsCount >= EDEN_MAX_VISITS_PER_DAY) {
+    blockReason = 'daily_limit';
+    blockMessageVi = `Hôm nay bạn đã dùng hết ${EDEN_MAX_VISITS_PER_DAY}/${EDEN_MAX_VISITS_PER_DAY} lượt vào Vườn địa đàng. Hãy quay lại vào ngày mai nhé!`;
+  } else if (cooldownRemainingMs > 0) {
+    blockReason = 'cooldown';
+    blockMessageVi = `Mỗi lần vào Vườn địa đàng cần cách nhau 5 giờ đồng hồ. Bạn có thể vào lại sau ${formatEdenCooldownClock(cooldownRemainingMs)} (lúc ${formatEdenTimeOfDay(nextAllowedAtMs)}).`;
+  }
+
+  return {
+    todayVisitsCount,
+    maxVisitsPerDay: EDEN_MAX_VISITS_PER_DAY,
+    remainingToday,
+    lastVisitStartedAtMs,
+    nextAllowedAtMs,
+    cooldownRemainingMs,
+    hasActiveSession,
+    canStartNewVisit: blockReason === null,
+    blockReason,
+    blockMessageVi,
+  };
+}
+
