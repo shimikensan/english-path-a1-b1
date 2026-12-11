@@ -167,6 +167,8 @@ export function PrivateClubsPage() {
     leaderboard,
     refreshLeaderboard,
     hangarState,
+    gemBreakdown,
+    expBreakdown,
     activeMarriages,
     activeMarketListings,
     addToast,
@@ -310,6 +312,9 @@ export function PrivateClubsPage() {
   }, [activeMarketListings]);
 
   // Build full Leaderboard-grade member roster for activeClub
+  const liveMyTotalExp = Math.max(0, Math.floor(expBreakdown.totalExp));
+  const liveMyAvailableGems = Math.max(0, Math.floor(gemBreakdown.availableGems));
+
   const clubMembers = useMemo<ClubMemberRow[]>(() => {
     if (!activeClub) return [];
     return activeClub.memberUids.map((uid) => {
@@ -324,10 +329,14 @@ export function PrivateClubsPage() {
 
       if (lbMatch) {
         const entry = lbMatch.entry;
-        const gemsCount = resolveLeaderboardCurrentGems(entry);
-        const totalExp = resolveLeaderboardExp(entry);
-        const weeklyExpResolved = resolveLeaderboardWeeklyExp(entry, weekInfo.weekKey);
-        const monthlyExpResolved = resolveLeaderboardMonthlyExp(entry, monthInfo.monthKey);
+        const syncedTotalExp = resolveLeaderboardExp(entry);
+        const totalExp = isMe ? Math.max(syncedTotalExp, liveMyTotalExp) : syncedTotalExp;
+        const unsyncedExpDelta = isMe ? Math.max(0, liveMyTotalExp - syncedTotalExp) : 0;
+        const gemsCount = isMe ? liveMyAvailableGems : resolveLeaderboardCurrentGems(entry);
+        const weeklyExpResolved =
+          resolveLeaderboardWeeklyExp(entry, weekInfo.weekKey) + unsyncedExpDelta;
+        const monthlyExpResolved =
+          resolveLeaderboardMonthlyExp(entry, monthInfo.monthKey) + unsyncedExpDelta;
         const expInfo = getPilotExpLevel(totalExp);
         const presence = getPresenceInfo(entry, isMe, nowMs);
         return {
@@ -355,22 +364,23 @@ export function PrivateClubsPage() {
           : isMe
             ? myName
             : `Thành viên ${uid.slice(0, 6)}`;
-      const expInfo = getPilotExpLevel(0);
+      const fallbackExp = isMe ? liveMyTotalExp : 0;
+      const expInfo = getPilotExpLevel(fallbackExp);
       return {
         uid,
         displayName: fallbackName,
-        currentLevel: 'A1',
+        currentLevel: isMe ? (profile?.currentLevel ?? 'A1') : 'A1',
         completedLessons: 0,
         totalLessons: 1,
         completionPercent: 0,
         learnedVocabCount: 0,
         averageQuizScore: 0,
-        streakDays: 0,
+        streakDays: isMe ? (profile?.streakDays ?? 0) : 0,
         isPublic: true,
         globalRank: leaderboard.length + 1,
-        gemsCount: 0,
+        gemsCount: isMe ? liveMyAvailableGems : 0,
         clubRole,
-        totalExp: 0,
+        totalExp: fallbackExp,
         weeklyExpResolved: 0,
         monthlyExpResolved: 0,
         expLevel: expInfo.level,
@@ -389,6 +399,10 @@ export function PrivateClubsPage() {
     leaderboard.length,
     myUid,
     myName,
+    liveMyTotalExp,
+    liveMyAvailableGems,
+    profile?.currentLevel,
+    profile?.streakDays,
     weekInfo.weekKey,
     monthInfo.monthKey,
     nowMs,

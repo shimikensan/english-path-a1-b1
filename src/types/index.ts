@@ -881,6 +881,7 @@ export interface EdenGardenDoc {
 
 export type AppRoute =
   | 'dashboard'
+  | 'village-menu'
   | 'pilot-hangar'
   | 'roadmap'
   | 'specialized'

@@ -1424,7 +1424,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     );
     const averageQuizScore =
       quizResults.length > 0
-        ? Math.round(quizResults.reduce((sum, r) => sum + r.score, 0) / quizResults.length)
+        ? Math.round(
+            quizResults.reduce((sum, r) => sum + (Number.isFinite(r.score) ? r.score : 0), 0) /
+              quizResults.length
+          )
         : 0;
     const quizDurationFloor = quizResults.reduce(
       (sum, r) => sum + (Number.isFinite(r.durationSeconds) ? Math.max(0, Math.floor(r.durationSeconds)) : 0),

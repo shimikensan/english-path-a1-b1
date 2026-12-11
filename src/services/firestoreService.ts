@@ -105,6 +105,8 @@ import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import { computeExpBreakdown } from '../utils/experiencePoints';
 import {
   calculateUpdatedStreak,
+  getCurrentIsoWeekInfo,
+  getCurrentMonthInfo,
   getLocalDateString,
   sanitizeId,
   toTimestampMillis,
@@ -1216,41 +1218,29 @@ export async function syncUserLeaderboardEntry(entry: {
       ? entry.currentLevel
       : 'A1';
 
-  const safeAccessSeconds = Math.max(
+  const safeClampedInt = (value: unknown, min: number, max: number, fallback = min): number => {
+    const n = typeof value === 'number' ? value : Number(value);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, Math.floor(n)));
+  };
+
+  const safeAccessSeconds = safeClampedInt(entry.totalAccessSeconds ?? 0, 0, 315360000, 0);
+  const safeGemsEarned = safeClampedInt(entry.gemsEarned ?? 0, 0, 10000000, 0);
+  const safeAvailableGems = safeClampedInt(
+    typeof entry.availableGems === 'number' && Number.isFinite(entry.availableGems)
+      ? entry.availableGems
+      : safeGemsEarned,
     0,
-    Math.min(315360000, Math.floor(entry.totalAccessSeconds ?? 0))
+    10000000,
+    safeGemsEarned
   );
-  const safeGemsEarned = Math.max(
-    0,
-    Math.min(10000000, Math.floor(entry.gemsEarned ?? 0))
-  );
-  const safeAvailableGems = Math.max(
-    0,
-    Math.min(
-      10000000,
-      Math.floor(
-        typeof entry.availableGems === 'number' && Number.isFinite(entry.availableGems)
-          ? entry.availableGems
-          : safeGemsEarned
-      )
-    )
-  );
-  const safeActivityWeekly = Math.max(
-    0,
-    Math.min(10000000, Math.floor(entry.weeklyActivityGems ?? 0))
-  );
+  const safeActivityWeekly = safeClampedInt(entry.weeklyActivityGems ?? 0, 0, 10000000, 0);
   const safeExpPoints =
     typeof entry.expPoints === 'number' && Number.isFinite(entry.expPoints)
-      ? Math.max(0, Math.min(100000000, Math.floor(entry.expPoints)))
+      ? safeClampedInt(entry.expPoints, 0, 100000000, 0)
       : undefined;
-  const safeActivityWeeklyExp = Math.max(
-    0,
-    Math.min(100000000, Math.floor(entry.weeklyActivityExp ?? 0))
-  );
-  const safeActivityMonthlyExp = Math.max(
-    0,
-    Math.min(100000000, Math.floor(entry.monthlyActivityExp ?? 0))
-  );
+  const safeActivityWeeklyExp = safeClampedInt(entry.weeklyActivityExp ?? 0, 0, 100000000, 0);
+  const safeActivityMonthlyExp = safeClampedInt(entry.monthlyActivityExp ?? 0, 0, 100000000, 0);
   const weekKeyValid =
     typeof entry.weeklyGemsWeekKey === 'string' &&
     /^[0-9]{4}-W[0-5][0-9]$/.test(entry.weeklyGemsWeekKey);
@@ -1269,12 +1259,12 @@ export async function syncUserLeaderboardEntry(entry: {
   const baseMutableFields: Record<string, unknown> = {
     displayName: truncate(entry.displayName.trim() || 'Phi công tập sự', 100) || 'Phi công tập sự',
     currentLevel: safeLevel,
-    completedLessons: Math.max(0, Math.min(500, Math.round(entry.completedLessons))),
-    totalLessons: Math.max(1, Math.min(500, Math.round(entry.totalLessons))),
-    completionPercent: Math.max(0, Math.min(100, Math.round(entry.completionPercent))),
-    learnedVocabCount: Math.max(0, Math.min(5000, Math.round(entry.learnedVocabCount))),
-    averageQuizScore: Math.max(0, Math.min(100, Math.round(entry.averageQuizScore))),
-    streakDays: Math.max(0, Math.min(10000, Math.round(entry.streakDays))),
+    completedLessons: safeClampedInt(Math.round(entry.completedLessons), 0, 500, 0),
+    totalLessons: safeClampedInt(Math.round(entry.totalLessons), 1, 500, 1),
+    completionPercent: safeClampedInt(Math.round(entry.completionPercent), 0, 100, 0),
+    learnedVocabCount: safeClampedInt(Math.round(entry.learnedVocabCount), 0, 5000, 0),
+    averageQuizScore: safeClampedInt(Math.round(entry.averageQuizScore), 0, 100, 0),
+    streakDays: safeClampedInt(Math.round(entry.streakDays), 0, 10000, 0),
     gemsEarned: safeGemsEarned,
     availableGems: safeAvailableGems,
     ...(safeExpPoints !== undefined ? { expPoints: safeExpPoints } : {}),
@@ -1345,14 +1335,31 @@ export async function syncUserLeaderboardEntry(entry: {
         resolvedMetrics.weeklyGemsBaseline = existingBaseline;
       }
 
+      const existingUpdatedMs = toTimestampMillis(existingData.updatedAt);
+      const existingStoredExp =
+        typeof existingData.expPoints === 'number' &&
+        Number.isFinite(existingData.expPoints) &&
+        existingData.expPoints >= 0
+          ? Math.min(100000000, Math.floor(existingData.expPoints))
+          : null;
+
       if (safeExpPoints !== undefined && expWeekKeyValid && entry.weeklyExpWeekKey) {
         const sameExpWeek = existingData.weeklyExpWeekKey === entry.weeklyExpWeekKey;
+        const currentWeekWindow = getCurrentIsoWeekInfo();
+        const priorUpdatedInCurrentWeek =
+          existingUpdatedMs !== null &&
+          existingUpdatedMs >= currentWeekWindow.weekStartMs &&
+          existingUpdatedMs <= currentWeekWindow.weekEndMs;
+        const fallbackWeekBaseline =
+          !sameExpWeek && priorUpdatedInCurrentWeek && existingStoredExp !== null && existingStoredExp <= safeExpPoints
+            ? Math.min(Math.max(0, safeExpPoints - safeActivityWeeklyExp), existingStoredExp)
+            : Math.max(0, safeExpPoints - safeActivityWeeklyExp);
         const existingExpBaseline =
           sameExpWeek &&
           typeof existingData.weeklyExpBaseline === 'number' &&
           Number.isFinite(existingData.weeklyExpBaseline)
             ? Math.max(0, Math.min(100000000, Math.floor(existingData.weeklyExpBaseline)))
-            : Math.max(0, safeExpPoints - safeActivityWeeklyExp);
+            : fallbackWeekBaseline;
         const existingWeeklyExp =
           sameExpWeek &&
           typeof existingData.weeklyExp === 'number' &&
@@ -1374,12 +1381,21 @@ export async function syncUserLeaderboardEntry(entry: {
 
       if (safeExpPoints !== undefined && expMonthKeyValid && entry.monthlyExpMonthKey) {
         const sameExpMonth = existingData.monthlyExpMonthKey === entry.monthlyExpMonthKey;
+        const currentMonthWindow = getCurrentMonthInfo();
+        const priorUpdatedInCurrentMonth =
+          existingUpdatedMs !== null &&
+          existingUpdatedMs >= currentMonthWindow.monthStartMs &&
+          existingUpdatedMs <= currentMonthWindow.monthEndMs;
+        const fallbackMonthBaseline =
+          !sameExpMonth && priorUpdatedInCurrentMonth && existingStoredExp !== null && existingStoredExp <= safeExpPoints
+            ? Math.min(Math.max(0, safeExpPoints - safeActivityMonthlyExp), existingStoredExp)
+            : Math.max(0, safeExpPoints - safeActivityMonthlyExp);
         const existingMonthBaseline =
           sameExpMonth &&
           typeof existingData.monthlyExpBaseline === 'number' &&
           Number.isFinite(existingData.monthlyExpBaseline)
             ? Math.max(0, Math.min(100000000, Math.floor(existingData.monthlyExpBaseline)))
-            : Math.max(0, safeExpPoints - safeActivityMonthlyExp);
+            : fallbackMonthBaseline;
         const existingMonthlyExp =
           sameExpMonth &&
           typeof existingData.monthlyExp === 'number' &&

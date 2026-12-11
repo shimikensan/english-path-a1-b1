@@ -62,14 +62,14 @@ service cloud.firestore {
         && (
           val == ''
           || (
-            val.size() >= 30
-            && val.size() <= 80000
-            && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
-          )
-          || (
             val.size() >= 25
             && val.size() <= 160
             && val.matches('^/src/assets/images/pilot_avatar_[a-z0-9_]+\\.(jpg|jpeg|png|webp)$')
+          )
+          || (
+            val.size() >= 30
+            && val.size() <= 80000
+            && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
           )
         );
     }
@@ -284,13 +284,13 @@ service cloud.firestore {
           && data.pilotEquipped.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
           && data.pilotEquipped.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
           && (!('gender' in data.pilotEquipped) || (data.pilotEquipped.gender is string && data.pilotEquipped.gender in ['male', 'female']))
-          && isValidId(data.pilotEquipped.helmet)
-          && isValidId(data.pilotEquipped.goggles)
-          && isValidId(data.pilotEquipped.suit)
-          && isValidId(data.pilotEquipped.scarf)
-          && isValidId(data.pilotEquipped.backpack)
-          && isValidId(data.pilotEquipped.companion)
-          && (!('aircraft' in data.pilotEquipped) || isValidId(data.pilotEquipped.aircraft))
+          && data.pilotEquipped.helmet is string && data.pilotEquipped.helmet.size() >= 1 && data.pilotEquipped.helmet.size() <= 64
+          && data.pilotEquipped.goggles is string && data.pilotEquipped.goggles.size() >= 1 && data.pilotEquipped.goggles.size() <= 64
+          && data.pilotEquipped.suit is string && data.pilotEquipped.suit.size() >= 1 && data.pilotEquipped.suit.size() <= 64
+          && data.pilotEquipped.scarf is string && data.pilotEquipped.scarf.size() >= 1 && data.pilotEquipped.scarf.size() <= 64
+          && data.pilotEquipped.backpack is string && data.pilotEquipped.backpack.size() >= 1 && data.pilotEquipped.backpack.size() <= 64
+          && data.pilotEquipped.companion is string && data.pilotEquipped.companion.size() >= 1 && data.pilotEquipped.companion.size() <= 64
+          && (!('aircraft' in data.pilotEquipped) || (data.pilotEquipped.aircraft is string && data.pilotEquipped.aircraft.size() >= 1 && data.pilotEquipped.aircraft.size() <= 64))
         ))
         && (!('earnedBadges' in data) || (
           data.earnedBadges is list
@@ -1687,8 +1687,8 @@ service cloud.firestore {
         && isValidLeaderboardEntry(incoming())
         && incoming().uid == userId
         && (request.auth.uid == userId || isAdmin())
-        && (!('firstLoginAt' in incoming()) || incoming().firstLoginAt <= request.time)
-        && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt <= request.time)
+        && (!('firstLoginAt' in incoming()) || incoming().firstLoginAt <= request.time + duration.value(5, 'm'))
+        && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt <= request.time + duration.value(5, 'm'))
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(userId));
       allow update: if isVerifiedUser()
@@ -1699,9 +1699,9 @@ service cloud.firestore {
         && (
           (
             isOwner(userId)
-            && (!('firstLoginAt' in incoming()) || incoming().firstLoginAt <= request.time)
+            && (!('firstLoginAt' in incoming()) || incoming().firstLoginAt <= request.time + duration.value(5, 'm'))
             && (!('firstLoginAt' in existing()) || incoming().firstLoginAt == existing().firstLoginAt)
-            && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt <= request.time)
+            && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt <= request.time + duration.value(5, 'm'))
             && (!('totalAccessSeconds' in existing()) || !('totalAccessSeconds' in incoming()) || incoming().totalAccessSeconds >= existing().totalAccessSeconds)
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'displayName', 'currentLevel', 'completedLessons', 'totalLessons',

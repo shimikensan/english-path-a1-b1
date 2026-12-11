@@ -21,6 +21,7 @@ import {
   Home,
   Loader2,
   LogOut,
+  Map as MapIcon,
   Maximize2,
   Menu,
   MessageCircle,
@@ -94,6 +95,7 @@ interface NavItem {
 
 const MAIN_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Trang chủ', icon: Home },
+  { id: 'village-menu', label: 'Menu Làng 3D', icon: MapIcon },
   { id: 'pilot-hangar', label: 'Phi công 3D', icon: Gem },
   { id: 'roadmap', label: 'Lộ trình học', icon: Compass },
   { id: 'ipa-chart', label: 'Bảng phiên âm IPA', icon: Volume2 },
@@ -748,6 +750,23 @@ export function Layout({
 
               <button
                 type="button"
+                onClick={() => handleSelectRoute('village-menu')}
+                title="Mở Menu Ngôi Làng 3D tương tác"
+                aria-label="Mở Menu Làng 3D"
+                aria-current={currentRoute === 'village-menu' ? 'page' : undefined}
+                className={`inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                  currentRoute === 'village-menu'
+                    ? 'border-emerald-500/65 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.2)]'
+                    : 'border-amber-500/45 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/20'
+                }`}
+              >
+                <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden xl:inline font-semibold">Làng 3D</span>
+                <span className="xl:hidden font-semibold">3D</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => handleSelectRoute('leaderboard')}
                 title="Mở Bảng xếp hạng học viên"
                 aria-label="Mở Bảng xếp hạng"
@@ -934,8 +953,12 @@ export function Layout({
 
         {/* Main Workspace Canvas */}
         <main
-          className={`relative z-10 flex-1 w-full mx-auto px-3 sm:px-6 lg:px-8 ${
-            focusMode ? 'max-w-5xl pt-4 sm:pt-8 pb-24' : 'max-w-7xl py-4 pb-24 sm:py-8'
+          className={`relative z-10 flex-1 w-full mx-auto ${
+            focusMode
+              ? 'max-w-5xl px-3 sm:px-6 lg:px-8 pt-4 sm:pt-8 pb-24'
+              : currentRoute === 'village-menu'
+                ? 'max-w-none px-2.5 sm:px-5 py-3 pb-10'
+                : 'max-w-7xl px-3 sm:px-6 lg:px-8 py-4 pb-24 sm:py-8'
           }`}
         >
           {children}

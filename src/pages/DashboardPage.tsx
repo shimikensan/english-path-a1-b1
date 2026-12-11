@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   Gem,
+  Map as MapIcon,
   Maximize2,
   MessageSquare,
   Plane,
@@ -335,8 +336,16 @@ export function DashboardPage({
               </button>
               <button
                 type="button"
+                onClick={() => onNavigate('village-menu')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 sm:px-4 py-2.5 sm:py-3 min-h-[44px] rounded-xl border border-emerald-400/55 bg-emerald-500/15 text-xs sm:text-sm font-bold text-emerald-200 hover:bg-emerald-500/25 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <MapIcon className="w-4 h-4 text-emerald-300 shrink-0" />
+                <span>Menu Làng 3D</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => onNavigate('roadmap')}
-                className={`${stats.activeLesson ? 'col-span-2 sm:col-span-1' : ''} inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 min-h-[44px] rounded-xl border border-slate-600/80 bg-slate-800/50 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap`}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 min-h-[44px] rounded-xl border border-slate-600/80 bg-slate-800/50 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap cursor-pointer"
               >
                 Xem đường bay A1–C1
               </button>
