@@ -25,6 +25,7 @@ import {
   Swords,
   Trophy,
   Users,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
@@ -50,6 +51,7 @@ import {
   openMountainInviteComposer,
 } from '../services/mountainClimbService';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
+import { getPilotExpLevel, resolveLeaderboardExp } from '../utils/experiencePoints';
 import { formatAccessDurationVi, formatTimestampVi, toTimestampMillis } from '../utils/helpers';
 import {
   LeaderboardPilotModal,
@@ -69,7 +71,7 @@ interface LeaderboardPanelProps {
 }
 
 type LevelFilter = 'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
-type LeaderboardSortBy = 'completion' | 'gems';
+type LeaderboardSortBy = 'completion' | 'exp' | 'gems';
 
 const NEW_LEARNER_WINDOW_MS = 24 * 60 * 60 * 1000;
 const ONLINE_THRESHOLD_MS = 5 * 60 * 1000;
@@ -392,6 +394,7 @@ export function LeaderboardPanel({
     profile,
     lessons,
     gemBreakdown,
+    expBreakdown,
     hangarState,
     activeMarketListings,
     myProposals,
@@ -662,6 +665,9 @@ export function LeaderboardPanel({
         const gemsCount = isCurrentUser
           ? Math.max(0, Math.floor(gemBreakdown.availableGems))
           : resolveLeaderboardCurrentGems(entry);
+        const expPoints = isCurrentUser
+          ? Math.max(0, Math.floor(expBreakdown.totalExp))
+          : resolveLeaderboardExp(entry);
         const avatarUrl = isCurrentUser ? (profile?.avatarUrl ?? entry.avatarUrl) : entry.avatarUrl;
         const lastLoginAt = isCurrentUser
           ? (profile?.lastLogin ?? entry.lastLoginAt ?? entry.updatedAt)
@@ -673,14 +679,21 @@ export function LeaderboardPanel({
           totalLessons,
           completionPercent,
           gemsCount,
+          expPoints,
         };
       })
       .sort((a, b) => {
+        if (sortBy === 'exp' && b.expPoints !== a.expPoints) {
+          return b.expPoints - a.expPoints;
+        }
         if (sortBy === 'gems' && b.gemsCount !== a.gemsCount) {
           return b.gemsCount - a.gemsCount;
         }
         if (b.completionPercent !== a.completionPercent) {
           return b.completionPercent - a.completionPercent;
+        }
+        if (b.expPoints !== a.expPoints) {
+          return b.expPoints - a.expPoints;
         }
         if (b.gemsCount !== a.gemsCount) {
           return b.gemsCount - a.gemsCount;
@@ -703,6 +716,7 @@ export function LeaderboardPanel({
     profile?.avatarUrl,
     profile?.lastLogin,
     gemBreakdown.availableGems,
+    expBreakdown.totalExp,
     sortBy,
   ]);
 
@@ -1034,6 +1048,14 @@ export function LeaderboardPanel({
                       <span className="inline-flex items-center gap-1 font-bold text-sky-600 dark:text-sky-400">
                         <Gem className="w-3 h-3" />
                         {entry.gemsCount.toLocaleString('vi-VN')} Ngọc
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        title="Điểm kinh nghiệm tương tác thực (không tính treo máy)"
+                        className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400"
+                      >
+                        <Zap className="w-3 h-3" />
+                        Lv.{getPilotExpLevel(entry.expPoints).level} · {entry.expPoints.toLocaleString('vi-VN')} Exp
                       </span>
                     </div>
                     </div>
@@ -1368,11 +1390,20 @@ export function LeaderboardPanel({
 
                 <div className="space-y-2">
                   <div className="flex items-baseline justify-between gap-2 tabular-nums">
-                    <span className="inline-flex items-center gap-1.5 text-sm font-extrabold text-sky-600 dark:text-sky-400">
-                      <Gem className="w-4 h-4 shrink-0" />
-                      {entry.gemsCount.toLocaleString('vi-VN')} Ngọc
-                    </span>
-                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white">
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                      <span className="inline-flex items-center gap-1 text-sm font-extrabold text-sky-600 dark:text-sky-400">
+                        <Gem className="w-4 h-4 shrink-0" />
+                        {entry.gemsCount.toLocaleString('vi-VN')} Ngọc
+                      </span>
+                      <span
+                        title="Điểm kinh nghiệm tương tác học tập thực (không tính thời gian treo máy)"
+                        className="inline-flex items-center gap-1 text-xs font-extrabold text-amber-600 dark:text-amber-400"
+                      >
+                        <Zap className="w-3.5 h-3.5 shrink-0" />
+                        Lv.{getPilotExpLevel(entry.expPoints).level} · {entry.expPoints.toLocaleString('vi-VN')} Exp
+                      </span>
+                    </div>
+                    <span className="text-2xl font-extrabold text-slate-900 dark:text-white shrink-0">
                       {entry.completionPercent}%
                     </span>
                   </div>
@@ -1482,22 +1513,35 @@ export function LeaderboardPanel({
 
           {/* Search input, Sort Toggle & Manual Refresh */}
           <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2 w-full sm:w-auto">
-            <div className="grid grid-cols-2 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
+            <div className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => setSortBy('completion')}
-                className={`px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   sortBy === 'completion'
                     ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                Theo % hoàn thiện
+                Theo % học
+              </button>
+              <button
+                type="button"
+                onClick={() => setSortBy('exp')}
+                title="Xếp hạng theo Điểm kinh nghiệm (Exp) tương tác thực — không tính thời gian treo máy"
+                className={`inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  sortBy === 'exp'
+                    ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                <Zap className="w-3 h-3" />
+                Theo Exp
               </button>
               <button
                 type="button"
                 onClick={() => setSortBy('gems')}
-                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`inline-flex items-center justify-center gap-1 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   sortBy === 'gems'
                     ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-xs'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -1828,11 +1872,15 @@ export function LeaderboardPanel({
                         </div>
                       </div>
 
-                      <div className="text-right shrink-0 tabular-nums">
+                      <div className="text-right shrink-0 tabular-nums space-y-0.5">
                         <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                           {entry.completionPercent}%
                         </div>
-                        <div className="inline-flex items-center gap-0.5 text-[11px] font-bold text-sky-600 dark:text-sky-400">
+                        <div className="inline-flex items-center gap-0.5 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                          <Zap className="w-3 h-3" />
+                          Lv.{getPilotExpLevel(entry.expPoints).level} · {entry.expPoints.toLocaleString('vi-VN')} Exp
+                        </div>
+                        <div className="flex items-center justify-end gap-0.5 text-[11px] font-bold text-sky-600 dark:text-sky-400">
                           <Gem className="w-3 h-3" />
                           {entry.gemsCount.toLocaleString('vi-VN')}
                         </div>
@@ -1955,7 +2003,7 @@ export function LeaderboardPanel({
                   <th className="py-3 px-4 whitespace-nowrap">Tình trạng</th>
                   <th className="py-3 px-4 whitespace-nowrap">Học viên mới</th>
                   <th className="py-3 px-4 min-w-[210px]">Hoàn thành, Ngọc & Bài học</th>
-                  <th className="py-3 px-4 whitespace-nowrap">Hoạt động & Thời gian</th>
+                  <th className="py-3 px-4 whitespace-nowrap">Kinh nghiệm (Exp) & Thời gian</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-sm">
@@ -2195,9 +2243,19 @@ export function LeaderboardPanel({
 
                       <td className="py-3.5 px-4 tabular-nums whitespace-nowrap">
                         <div className="flex flex-col gap-1 text-xs text-slate-700 dark:text-slate-200">
+                          <span
+                            title="Điểm kinh nghiệm (Exp) chỉ tính tương tác học tập thực — không tăng khi treo máy"
+                            className="inline-flex items-center gap-1.5 font-extrabold text-amber-600 dark:text-amber-400"
+                          >
+                            <Zap className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              Lv.{getPilotExpLevel(entry.expPoints).level} ·{' '}
+                              {entry.expPoints.toLocaleString('vi-VN')} Exp
+                            </span>
+                          </span>
                           <span className="inline-flex items-center gap-1.5 font-medium text-sky-600 dark:text-sky-400">
                             <Clock className="w-3.5 h-3.5 shrink-0" />
-                            <span>Tổng thời gian: {formatAccessDurationVi(entry.totalAccessSeconds)}</span>
+                            <span>Mở app: {formatAccessDurationVi(entry.totalAccessSeconds)}</span>
                           </span>
                           <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
                             <CalendarClock className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 shrink-0" />

@@ -1,0 +1,255 @@
+import type {
+  LessonDoc,
+  QuizResultDoc,
+  UserProgressDoc,
+  UserVocabularyDoc,
+} from '../types';
+
+export interface ExpBreakdown {
+  fromLessons: number;
+  fromVocabulary: number;
+  fromQuizzes: number;
+  fromMissions: number;
+  totalExp: number;
+  completedLessonsCount: number;
+  learnedVocabCount: number;
+  quizCount: number;
+}
+
+export interface PilotExpLevelInfo {
+  level: number;
+  titleVi: string;
+  currentLevelFloorExp: number;
+  nextLevelTargetExp: number;
+  expIntoLevel: number;
+  expRequiredForNext: number;
+  expToNextLevel: number;
+  progressPercent: number;
+}
+
+export type EngagementStatus = 'high' | 'active' | 'idle_suspect' | 'starter';
+
+export interface EngagementEvaluation {
+  status: EngagementStatus;
+  labelVi: string;
+  expPerHour: number;
+}
+
+const LEVEL_BASE_EXP: Record<string, number> = {
+  A1: 50,
+  A2: 75,
+  B1: 110,
+  B2: 150,
+  C1: 200,
+  ESP: 180,
+  TOEIC: 160,
+  IELTS: 185,
+};
+
+/**
+ * Deterministic active Experience Points (Exp) reward for completing a lesson.
+ * Scales strictly by CEFR difficulty and lesson content volume (vocabulary + quiz items).
+ */
+export function getLessonExpReward(
+  lesson: Pick<LessonDoc, 'levelId' | 'vocabulary' | 'quiz'>
+): number {
+  const base = LEVEL_BASE_EXP[lesson.levelId] ?? 60;
+  const vocabBonus = Math.min(80, Math.max(0, lesson.vocabulary?.length ?? 0) * 2);
+  const quizBonus = Math.min(60, Math.max(0, lesson.quiz?.length ?? 0) * 2);
+  return base + vocabBonus + quizBonus;
+}
+
+/**
+ * Computes Experience Points (Exp) exclusively from genuine active learning interactions:
+ * - Completed lessons & active lesson progress (>= 3 vocab learned in a lesson)
+ * - Learned vocabulary words (+10 Exp / word)
+ * - Submitted quiz attempts (+20 base + up to +40 accuracy + +20 perfect bonus)
+ * - Completed missions & active interactive learning tasks (`bonusExp`)
+ *
+ * IMPORTANT: Passive open time (`totalAccessSeconds`) contributes strictly 0 Exp.
+ */
+export function computeExpBreakdown(params: {
+  lessons: LessonDoc[];
+  progressMap: Record<string, UserProgressDoc>;
+  vocabMap: Record<string, UserVocabularyDoc>;
+  quizResults: QuizResultDoc[];
+  bonusExp: number;
+}): ExpBreakdown {
+  const { lessons, progressMap, vocabMap, quizResults, bonusExp } = params;
+
+  const lessonById = new Map<string, LessonDoc>();
+  for (const l of lessons) {
+    lessonById.set(l.lessonId, l);
+  }
+
+  let fromLessons = 0;
+  let completedLessonsCount = 0;
+  for (const prog of Object.values(progressMap)) {
+    const lesson = lessonById.get(prog.lessonId);
+    if (prog.lessonCompleted) {
+      completedLessonsCount += 1;
+      fromLessons += lesson
+        ? getLessonExpReward(lesson)
+        : (LEVEL_BASE_EXP[prog.levelId] ?? 60) + 25;
+    } else if ((prog.vocabularyLearned?.length ?? 0) >= 3) {
+      fromLessons += 15;
+    }
+  }
+
+  const learnedVocabCount = Object.values(vocabMap).filter((v) => v.isLearned).length;
+  const fromVocabulary = learnedVocabCount * 10;
+
+  let fromQuizzes = 0;
+  for (const r of quizResults) {
+    const clampedScore = Math.max(0, Math.min(100, Number(r.score) || 0));
+    const accuracyExp = Math.round((clampedScore / 100) * 40);
+    const perfectBonus = clampedScore >= 100 ? 20 : 0;
+    fromQuizzes += 20 + accuracyExp + perfectBonus;
+  }
+
+  const fromMissions = Math.max(0, Math.min(100000000, Math.floor(Number(bonusExp) || 0)));
+  const totalExp = Math.min(100000000, fromLessons + fromVocabulary + fromQuizzes + fromMissions);
+
+  return {
+    fromLessons,
+    fromVocabulary,
+    fromQuizzes,
+    fromMissions,
+    totalExp,
+    completedLessonsCount,
+    learnedVocabCount,
+    quizCount: quizResults.length,
+  };
+}
+
+/**
+ * Fallback Exp estimator for legacy leaderboard rows that haven't synced `expPoints` yet.
+ * Deliberately excludes `totalAccessSeconds` so AFK time never inflates Exp.
+ */
+export function estimateLeaderboardExp(entry: {
+  expPoints?: number;
+  completedLessons: number;
+  learnedVocabCount: number;
+  averageQuizScore: number;
+}): number {
+  if (
+    typeof entry.expPoints === 'number' &&
+    Number.isFinite(entry.expPoints) &&
+    entry.expPoints >= 0
+  ) {
+    return Math.min(100000000, Math.floor(entry.expPoints));
+  }
+  const safeLessons = Math.max(0, Math.floor(Number(entry.completedLessons) || 0));
+  const safeVocab = Math.max(0, Math.floor(Number(entry.learnedVocabCount) || 0));
+  const safeQuiz = Math.max(0, Math.min(100, Number(entry.averageQuizScore) || 0));
+
+  const fromLessons = safeLessons * 95;
+  const fromVocab = safeVocab * 10;
+  const fromQuizEst =
+    safeQuiz > 0 && safeLessons > 0
+      ? Math.round(20 + (safeQuiz / 100) * 40) * safeLessons
+      : 0;
+
+  return Math.min(100000000, fromLessons + fromVocab + fromQuizEst);
+}
+
+/**
+ * Resolves a learner's authoritative Experience Points (Exp) for leaderboard & admin views.
+ */
+export function resolveLeaderboardExp(entry: {
+  expPoints?: number;
+  completedLessons: number;
+  learnedVocabCount: number;
+  averageQuizScore: number;
+}): number {
+  return estimateLeaderboardExp(entry);
+}
+
+function expThresholdForLevel(level: number): number {
+  if (level <= 1) return 0;
+  const n = level - 1;
+  return 150 * n + 50 * n * n;
+}
+
+function getExpTitleVi(level: number): string {
+  if (level >= 25) return 'Huyền thoại Cần mẫn';
+  if (level >= 18) return 'Đại tướng Siêu chăm chỉ';
+  if (level >= 12) return 'Cơ trưởng Bền bỉ';
+  if (level >= 7) return 'Chiến binh Ngôn ngữ';
+  if (level >= 4) return 'Phi công Năng nổ';
+  if (level >= 2) return 'Học viên Tích cực';
+  return 'Tập sự Khởi hành';
+}
+
+/**
+ * Computes Pilot Experience Level & progress bar metrics from total Exp.
+ */
+export function getPilotExpLevel(totalExpInput: number): PilotExpLevelInfo {
+  const safeExp = Math.max(0, Math.floor(Number(totalExpInput) || 0));
+  let level = 1;
+  while (level < 99 && safeExp >= expThresholdForLevel(level + 1)) {
+    level += 1;
+  }
+  const currentLevelFloorExp = expThresholdForLevel(level);
+  const nextLevelTargetExp = expThresholdForLevel(level + 1);
+  const expRequiredForNext = Math.max(1, nextLevelTargetExp - currentLevelFloorExp);
+  const expIntoLevel = Math.max(0, safeExp - currentLevelFloorExp);
+  const expToNextLevel = Math.max(0, nextLevelTargetExp - safeExp);
+  const progressPercent = Math.min(
+    100,
+    Math.max(0, Math.round((expIntoLevel / expRequiredForNext) * 100))
+  );
+
+  return {
+    level,
+    titleVi: getExpTitleVi(level),
+    currentLevelFloorExp,
+    nextLevelTargetExp,
+    expIntoLevel,
+    expRequiredForNext,
+    expToNextLevel,
+    progressPercent,
+  };
+}
+
+/**
+ * Evaluates genuine study engagement by comparing active Exp against open app duration.
+ * Helps admins distinguish truly diligent learners from accounts left open idle.
+ */
+export function evaluateStudyEngagement(
+  expPoints: number,
+  totalAccessSeconds?: number
+): EngagementEvaluation {
+  const safeExp = Math.max(0, Math.floor(Number(expPoints) || 0));
+  const safeSec = Math.max(0, Math.floor(Number(totalAccessSeconds) || 0));
+  const hours = safeSec / 3600;
+  const expPerHour = hours >= 0.08 ? Math.round(safeExp / hours) : safeExp;
+
+  // Open for >= 30 minutes with almost no real learning interaction
+  if ((safeSec >= 1800 && safeExp < 50) || (safeSec >= 3600 && expPerHour < 35)) {
+    return {
+      status: 'idle_suspect',
+      labelVi: 'Treo máy / ít tương tác',
+      expPerHour,
+    };
+  }
+  if (safeExp >= 500 && (hours < 0.25 || expPerHour >= 120)) {
+    return {
+      status: 'high',
+      labelVi: 'Rất chịu khó',
+      expPerHour,
+    };
+  }
+  if (safeExp >= 60) {
+    return {
+      status: 'active',
+      labelVi: 'Tương tác tốt',
+      expPerHour,
+    };
+  }
+  return {
+    status: 'starter',
+    labelVi: 'Mới bắt đầu',
+    expPerHour,
+  };
+}

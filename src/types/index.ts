@@ -249,6 +249,7 @@ export interface LeaderboardEntryDoc {
   weeklyGems?: number;
   weeklyGemsWeekKey?: string;
   weeklyGemsBaseline?: number;
+  expPoints?: number;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
   lastLoginAt?: Timestamp | Date;
@@ -448,6 +449,7 @@ export interface PilotHangarDoc {
   };
   spentGems: number;
   bonusGems: number;
+  bonusExp?: number;
   luckyWheel?: LuckyWheelState;
   dailyCheckIn?: DailyCheckInState;
   updatedAt: unknown;

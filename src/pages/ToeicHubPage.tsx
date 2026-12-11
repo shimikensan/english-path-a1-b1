@@ -319,8 +319,9 @@ export function ToeicHubPage({ onOpenLesson, initialGroupTarget }: ToeicHubPageP
     const accuracy = Math.round((part5CorrectCount / total) * 100);
     if (accuracy >= 60) {
       const reward = accuracy === 100 ? 28 : accuracy >= 80 ? 22 : 15;
+      const rewardExp = accuracy === 100 ? 60 : accuracy >= 80 ? 45 : 30;
       setPart5AwardedGems(reward);
-      awardBonusGems(reward, `Hoàn thành luyện đề TOEIC Part 5 (${accuracy}%)`);
+      awardBonusGems(reward, `Hoàn thành luyện đề TOEIC Part 5 (${accuracy}%)`, rewardExp);
       triggerGemFlight({
         amount: reward,
         lessonCompleted: accuracy >= 80,
@@ -364,8 +365,9 @@ export function ToeicHubPage({ onOpenLesson, initialGroupTarget }: ToeicHubPageP
     const accuracy = Math.round((listeningCorrectCount / total) * 100);
     if (accuracy >= 60) {
       const reward = accuracy === 100 ? 25 : accuracy >= 80 ? 20 : 15;
+      const rewardExp = accuracy === 100 ? 55 : accuracy >= 80 ? 40 : 30;
       setListeningAwardedGems(reward);
-      awardBonusGems(reward, `Hoàn thành luyện nghe từ vựng TOEIC (${accuracy}%)`);
+      awardBonusGems(reward, `Hoàn thành luyện nghe từ vựng TOEIC (${accuracy}%)`, rewardExp);
       triggerGemFlight({
         amount: reward,
         lessonCompleted: accuracy >= 80,

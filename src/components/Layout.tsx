@@ -42,6 +42,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import { FocusStudyTimer } from './FocusStudyTimer';
 import { LEADERBOARD_GEM_IMPACT_EVENT } from './GemLeaderboardFlight';
@@ -50,6 +51,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { useApp } from '../context/AppContext';
 import { APP_BRAND, PILOT_RANKS } from '../data';
 import {
+  DAILY_CHECKIN_REWARD_EXP,
   DAILY_CHECKIN_REWARD_GEMS,
   hasCheckedInToday,
 } from '../data/dailyCheckIn';
@@ -131,6 +133,8 @@ export function Layout({
     isAdmin,
     signOutUser,
     gemBreakdown,
+    expBreakdown,
+    pilotExpLevel,
     hangarState,
     hangarHydrated,
     claimDailyCheckIn,
@@ -289,6 +293,18 @@ export function Layout({
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleSelectRoute('pilot-hangar')}
+            title={`Kinh nghiệm thực: ${expBreakdown.totalExp.toLocaleString('vi-VN')} Exp · ${pilotExpLevel.titleVi}`}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/12 text-amber-800 dark:text-amber-300 text-xs font-extrabold tabular-nums"
+          >
+            <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span>
+              Lv.{pilotExpLevel.level} · {expBreakdown.totalExp.toLocaleString('vi-VN')} Exp
+            </span>
+          </button>
+
           <button
             type="button"
             onClick={() => handleSelectRoute('leaderboard')}
@@ -675,13 +691,13 @@ export function Layout({
                 disabled={!hangarHydrated || claimingCheckIn || checkedInToday}
                 title={
                   checkedInToday
-                    ? `Bạn đã điểm danh hôm nay (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc). Quay lại vào ngày mai nhé!`
-                    : `Điểm danh mỗi ngày để nhận ngay +${DAILY_CHECKIN_REWARD_GEMS} Ngọc`
+                    ? `Bạn đã điểm danh hôm nay (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc & +${DAILY_CHECKIN_REWARD_EXP} Exp). Quay lại vào ngày mai nhé!`
+                    : `Điểm danh mỗi ngày để nhận ngay +${DAILY_CHECKIN_REWARD_GEMS} Ngọc & +${DAILY_CHECKIN_REWARD_EXP} Exp`
                 }
                 aria-label={
                   checkedInToday
                     ? 'Đã điểm danh hôm nay'
-                    : `Điểm danh hôm nay nhận ${DAILY_CHECKIN_REWARD_GEMS} Ngọc`
+                    : `Điểm danh hôm nay nhận ${DAILY_CHECKIN_REWARD_GEMS} Ngọc và ${DAILY_CHECKIN_REWARD_EXP} Exp`
                 }
                 className={`relative items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
                   checkedInToday
@@ -825,6 +841,20 @@ export function Layout({
                 <span>{gemBreakdown.availableGems.toLocaleString('vi-VN')}</span>
                 <span className="hidden xl:inline font-semibold">Ngọc</span>
               </motion.button>
+
+              <button
+                type="button"
+                onClick={() => handleSelectRoute('pilot-hangar')}
+                title={`Điểm kinh nghiệm (Exp): ${expBreakdown.totalExp.toLocaleString('vi-VN')} · Cấp ${pilotExpLevel.level} (${pilotExpLevel.titleVi}) — Chỉ tính tương tác học tập thực, không tính thời gian treo máy`}
+                aria-label={`Kinh nghiệm cấp ${pilotExpLevel.level}: ${expBreakdown.totalExp} Exp`}
+                className="hidden md:inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-300 hover:bg-amber-500/15 text-[11px] sm:text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Zap className="w-3.5 h-3.5 text-amber-500 dark:text-amber-400 shrink-0" />
+                <span>Lv.{pilotExpLevel.level}</span>
+                <span className="text-amber-500/60" aria-hidden="true">·</span>
+                <span>{expBreakdown.totalExp.toLocaleString('vi-VN')}</span>
+                <span className="hidden xl:inline font-semibold">Exp</span>
+              </button>
 
               <div className="hidden 2xl:flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums mr-1">
                 <Flame className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />

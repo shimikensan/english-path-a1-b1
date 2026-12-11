@@ -644,6 +644,7 @@ export async function pickEdenGardenItemTx(params: {
     return preserveExistingHangarMonotonicFields(existingHangarRaw, {
       ...baseHangar,
       bonusGems: Math.min(100000000, (baseHangar.bonusGems || 0) + EDEN_REWARD_PER_ITEM_GEMS),
+      bonusExp: Math.min(100000000, (baseHangar.bonusExp || 0) + 15),
     });
   };
 

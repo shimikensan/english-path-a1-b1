@@ -96,11 +96,13 @@ import type {
 } from '../types';
 import {
   buildNextDailyCheckInState,
+  DAILY_CHECKIN_REWARD_EXP,
   DAILY_CHECKIN_REWARD_GEMS,
   mergeDailyCheckInStates,
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
+import { computeExpBreakdown } from '../utils/experiencePoints';
 import {
   calculateUpdatedStreak,
   getLocalDateString,
@@ -1180,6 +1182,7 @@ export async function syncUserLeaderboardEntry(entry: {
   availableGems?: number;
   weeklyActivityGems?: number;
   weeklyGemsWeekKey?: string;
+  expPoints?: number;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
   lastLoginAt?: Timestamp | Date;
@@ -1222,6 +1225,10 @@ export async function syncUserLeaderboardEntry(entry: {
     0,
     Math.min(10000000, Math.floor(entry.weeklyActivityGems ?? 0))
   );
+  const safeExpPoints =
+    typeof entry.expPoints === 'number' && Number.isFinite(entry.expPoints)
+      ? Math.max(0, Math.min(100000000, Math.floor(entry.expPoints)))
+      : undefined;
   const weekKeyValid =
     typeof entry.weeklyGemsWeekKey === 'string' &&
     /^[0-9]{4}-W[0-5][0-9]$/.test(entry.weeklyGemsWeekKey);
@@ -1242,6 +1249,7 @@ export async function syncUserLeaderboardEntry(entry: {
     streakDays: Math.max(0, Math.min(10000, Math.round(entry.streakDays))),
     gemsEarned: safeGemsEarned,
     availableGems: safeAvailableGems,
+    ...(safeExpPoints !== undefined ? { expPoints: safeExpPoints } : {}),
     isPublic: entry.isPublic ?? true,
     updatedAt: serverTimestamp(),
   };
@@ -1368,7 +1376,7 @@ export async function adminSyncAllUsersLeaderboard(
 
     const hangarByUid = new Map<
       string,
-      { equipped?: LeaderboardPilotEquipped; spentGems: number; bonusGems: number }
+      { equipped?: LeaderboardPilotEquipped; spentGems: number; bonusGems: number; bonusExp: number }
     >();
     if (hangarSnap) {
       hangarSnap.docs.forEach((d) => {
@@ -1382,6 +1390,10 @@ export async function adminSyncAllUsersLeaderboard(
           bonusGems:
             typeof h.bonusGems === 'number' && Number.isFinite(h.bonusGems)
               ? Math.max(0, Math.floor(h.bonusGems))
+              : 0,
+          bonusExp:
+            typeof h.bonusExp === 'number' && Number.isFinite(h.bonusExp)
+              ? Math.max(0, Math.floor(h.bonusExp))
               : 0,
         });
       });
@@ -1571,6 +1583,14 @@ export async function adminSyncAllUsersLeaderboard(
       });
       const gemsEarned = Math.max(0, Math.min(10000000, Math.floor(exactBreakdown.totalEarned)));
       const availableGems = Math.max(0, Math.min(10000000, Math.floor(exactBreakdown.availableGems)));
+      const exactExpBreakdown = computeExpBreakdown({
+        lessons: effectiveLessons,
+        progressMap: progressMapByUid.get(uid) ?? {},
+        vocabMap: vocabMapByUid.get(uid) ?? {},
+        quizResults: quizResultsByUid.get(uid) ?? [],
+        bonusExp: hangarInfo?.bonusExp ?? 0,
+      });
+      const expPoints = Math.max(0, Math.min(100000000, Math.floor(exactExpBreakdown.totalExp)));
 
       const earnedBadges = computeEarnedLevelBadgeIds({
         lessons: effectiveLessons,
@@ -1593,6 +1613,7 @@ export async function adminSyncAllUsersLeaderboard(
         totalAccessSeconds,
         gemsEarned,
         availableGems,
+        expPoints,
         earnedBadges,
         isPublic: true,
         updatedAt: serverTimestamp(),
@@ -2956,6 +2977,7 @@ export function normalizeHangarState(raw?: Partial<PilotHangarDoc> | null): Pilo
     },
     spentGems: Math.max(0, Math.min(100000000, Math.floor(Number(raw.spentGems ?? 0) || 0))),
     bonusGems: Math.max(0, Math.min(100000000, Math.floor(Number(raw.bonusGems ?? 0) || 0))),
+    bonusExp: Math.max(0, Math.min(100000000, Math.floor(Number(raw.bonusExp ?? 0) || 0))),
     luckyWheel: normalizeLuckyWheelState(raw.luckyWheel),
     dailyCheckIn: normalizeDailyCheckInState(raw.dailyCheckIn),
   };
@@ -2985,6 +3007,7 @@ export function buildCleanPilotHangarPayload(
     equipped: cleanEquipped,
     spentGems: safe.spentGems,
     bonusGems: safe.bonusGems,
+    bonusExp: safe.bonusExp,
     luckyWheel: normalizeLuckyWheelState(safe.luckyWheel),
     dailyCheckIn: normalizeDailyCheckInState(safe.dailyCheckIn),
     updatedAt: serverTimestamp(),
@@ -3024,6 +3047,10 @@ export function preserveExistingHangarMonotonicFields(
     bonusGems: Math.min(
       100000000,
       Math.max(candidate.bonusGems, safeExistingMonotonicInt(existingRaw.bonusGems, 100000000))
+    ),
+    bonusExp: Math.min(
+      100000000,
+      Math.max(candidate.bonusExp ?? 0, safeExistingMonotonicInt(existingRaw.bonusExp, 100000000))
     ),
     luckyWheel: {
       ...baseWheel,
@@ -3150,6 +3177,7 @@ export async function savePilotHangarState(
 
     const existingSpent = safeExistingMonotonicInt(existingData.spentGems, 100000000);
     const existingBonus = safeExistingMonotonicInt(existingData.bonusGems, 100000000);
+    const existingBonusExp = safeExistingMonotonicInt(existingData.bonusExp, 100000000);
     const isGenderChange = Boolean(
       existingGender && resolvedGender && existingGender !== resolvedGender
     );
@@ -3158,6 +3186,7 @@ export async function savePilotHangarState(
       : existingSpent;
     const mergedSpent = Math.min(100000000, Math.max(safe.spentGems, minRequiredSpent));
     const mergedBonus = Math.min(100000000, Math.max(safe.bonusGems, existingBonus));
+    const mergedBonusExp = Math.min(100000000, Math.max(safe.bonusExp, existingBonusExp));
     const existingRawWheel =
       existingData.luckyWheel && typeof existingData.luckyWheel === 'object'
         ? existingData.luckyWheel
@@ -3189,6 +3218,7 @@ export async function savePilotHangarState(
       equipped: mergedEquipped,
       spentGems: mergedSpent,
       bonusGems: mergedBonus,
+      bonusExp: mergedBonusExp,
       luckyWheel: mergedWheel,
       dailyCheckIn: mergedCheckIn,
     };
@@ -3305,6 +3335,7 @@ export async function claimDailyCheckInInHangar(
   claimed: boolean;
   alreadyClaimed: boolean;
   rewardGems: number;
+  rewardExp: number;
   hangar: PilotHangarState;
 }> {
   const path = `pilot_hangar/${uid}`;
@@ -3323,6 +3354,7 @@ export async function claimDailyCheckInInHangar(
         claimed: false,
         alreadyClaimed: true,
         rewardGems: 0,
+        rewardExp: 0,
         nextState: base,
       };
     }
@@ -3331,12 +3363,14 @@ export async function claimDailyCheckInInHangar(
     const nextState: PilotHangarState = preserveExistingHangarMonotonicFields(existingRaw, {
       ...base,
       bonusGems: Math.min(100000000, base.bonusGems + DAILY_CHECKIN_REWARD_GEMS),
+      bonusExp: Math.min(100000000, (base.bonusExp || 0) + DAILY_CHECKIN_REWARD_EXP),
       dailyCheckIn: nextCheckIn,
     });
     return {
       claimed: true,
       alreadyClaimed: false,
       rewardGems: DAILY_CHECKIN_REWARD_GEMS,
+      rewardExp: DAILY_CHECKIN_REWARD_EXP,
       nextState,
     };
   };
@@ -3353,6 +3387,7 @@ export async function claimDailyCheckInInHangar(
         claimed: result.claimed,
         alreadyClaimed: result.alreadyClaimed,
         rewardGems: result.rewardGems,
+        rewardExp: result.rewardExp,
         hangar: result.nextState,
       };
     });

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Gem, Gift, Trophy, X } from 'lucide-react';
+import { CheckCircle2, Gem, Gift, Trophy, X, Zap } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../context/AppContext';
 import { playMissionCompleteChime } from '../utils/cockpitAudio';
@@ -278,6 +278,7 @@ export function DailyChallengesCelebration() {
   const [isOpen, setIsOpen] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [alreadyAwardedAmount, setAlreadyAwardedAmount] = useState<number | null>(null);
+  const [alreadyAwardedExp, setAlreadyAwardedExp] = useState<number | null>(null);
   const prevAllCompletedRef = useRef<boolean | null>(null);
   const prevUidDateRef = useRef<string>('');
 
@@ -288,8 +289,10 @@ export function DailyChallengesCelebration() {
       const detail = customEv.detail ?? {};
       if (detail.alreadyAwarded && typeof detail.awardedGems === 'number') {
         setAlreadyAwardedAmount(detail.awardedGems);
+        setAlreadyAwardedExp(typeof detail.awardedExp === 'number' ? detail.awardedExp : null);
       } else {
         setAlreadyAwardedAmount(null);
+        setAlreadyAwardedExp(null);
       }
       setIsOpen(true);
       playMissionCompleteChime();
@@ -367,24 +370,25 @@ export function DailyChallengesCelebration() {
   const handleClaimAndClose = async () => {
     if (!uid || claiming) return;
 
-    if (summary.unclaimedReadyGems > 0) {
+    if (summary.unclaimedReadyGems > 0 || summary.unclaimedReadyExp > 0) {
       setClaiming(true);
       try {
-        const { totalClaimedGems } = claimAllAvailableDailyRewards({
+        const { totalClaimedGems, totalClaimedExp } = claimAllAvailableDailyRewards({
           uid,
           quizResults,
           vocabMap,
         });
         setSyncTick((n) => n + 1);
-        if (totalClaimedGems > 0) {
+        if (totalClaimedGems > 0 || totalClaimedExp > 0) {
           await awardBonusGems(
             totalClaimedGems,
-            'Hoàn thành trọn bộ 3 thử thách hàng ngày'
+            'Hoàn thành trọn bộ 3 thử thách hàng ngày',
+            totalClaimedExp
           );
           triggerGemFlight({
             amount: totalClaimedGems,
             lessonCompleted: true,
-            label: 'Hoàn tất 3/3 thử thách ngày',
+            label: `Hoàn tất 3/3 thử thách · +${totalClaimedExp} Exp`,
           });
         }
       } finally {
@@ -401,7 +405,12 @@ export function DailyChallengesCelebration() {
       ? summary.unclaimedReadyGems
       : alreadyAwardedAmount ?? summary.totalPossibleGems;
 
-  const isPendingClaim = summary.unclaimedReadyGems > 0;
+  const displayRewardExp =
+    summary.unclaimedReadyExp > 0
+      ? summary.unclaimedReadyExp
+      : alreadyAwardedExp ?? summary.totalPossibleExp;
+
+  const isPendingClaim = summary.unclaimedReadyGems > 0 || summary.unclaimedReadyExp > 0;
 
   return (
     <>
@@ -458,15 +467,21 @@ export function DailyChallengesCelebration() {
                   Bạn đã chinh phục trọn vẹn cả 3 nhiệm vụ học tập hôm nay.
                 </p>
 
-                {/* Primary Gem Reward Callout */}
-                <div className="mt-4 inline-flex items-center gap-2 text-2xl font-extrabold text-sky-600 dark:text-sky-400 tabular-nums">
-                  <Gem className="w-6 h-6 shrink-0" />
-                  <span>+{displayRewardGems} Ngọc</span>
+                {/* Primary Gem + Exp Reward Callout */}
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-2xl font-extrabold tabular-nums">
+                  <span className="inline-flex items-center gap-1.5 text-sky-600 dark:text-sky-400">
+                    <Gem className="w-6 h-6 shrink-0" />
+                    <span>+{displayRewardGems} Ngọc</span>
+                  </span>
+                  <span className="inline-flex items-center gap-1 text-amber-500 dark:text-amber-400">
+                    <Zap className="w-6 h-6 shrink-0" />
+                    <span>+{displayRewardExp} Exp</span>
+                  </span>
                 </div>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                   {isPendingClaim
                     ? 'Phần thưởng đang chờ bạn nhận ngay hôm nay'
-                    : 'Đã cộng thẳng vào kho Ngọc & đồng bộ bảng xếp hạng'}
+                    : 'Đã cộng thẳng vào kho Ngọc, Exp & đồng bộ bảng xếp hạng'}
                 </p>
               </div>
 
@@ -483,8 +498,9 @@ export function DailyChallengesCelebration() {
                         {item.titleVi}
                       </span>
                     </div>
-                    <span className="text-xs font-semibold text-sky-600 dark:text-sky-400 tabular-nums shrink-0">
-                      +{item.rewardGems} Ngọc
+                    <span className="text-xs font-semibold tabular-nums shrink-0 flex items-center gap-2">
+                      <span className="text-sky-600 dark:text-sky-400">+{item.rewardGems} Ngọc</span>
+                      <span className="text-amber-600 dark:text-amber-400">+{item.rewardExp} Exp</span>
                     </span>
                   </div>
                 ))}
@@ -496,8 +512,9 @@ export function DailyChallengesCelebration() {
                       Thưởng hoàn tất 3/3 nhiệm vụ
                     </span>
                   </div>
-                  <span className="text-xs font-bold text-[#D94E00] dark:text-[#FF8524] tabular-nums shrink-0">
-                    +{summary.allClearBonusGems} Ngọc
+                  <span className="text-xs font-bold tabular-nums shrink-0 flex items-center gap-2">
+                    <span className="text-[#D94E00] dark:text-[#FF8524]">+{summary.allClearBonusGems} Ngọc</span>
+                    <span className="text-amber-600 dark:text-amber-400">+{summary.allClearBonusExp} Exp</span>
                   </span>
                 </div>
               </div>
@@ -514,7 +531,7 @@ export function DailyChallengesCelebration() {
                   {claiming
                     ? 'Đang cộng thưởng...'
                     : isPendingClaim
-                    ? `Nhận ngay +${summary.unclaimedReadyGems} Ngọc`
+                    ? `Nhận +${summary.unclaimedReadyGems} Ngọc · +${summary.unclaimedReadyExp} Exp`
                     : 'Tuyệt vời, tiếp tục học'}
                 </button>
               </div>

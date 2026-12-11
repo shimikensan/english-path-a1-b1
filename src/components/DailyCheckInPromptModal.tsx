@@ -11,9 +11,11 @@ import {
   Loader2,
   Sparkles,
   X,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  DAILY_CHECKIN_REWARD_EXP,
   DAILY_CHECKIN_REWARD_GEMS,
   getLast7CheckInDays,
   hasCheckedInToday,
@@ -268,9 +270,15 @@ export function DailyCheckInPromptModal() {
                   <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                     Phần thưởng hôm nay
                   </div>
-                  <div className="flex items-center gap-1.5 text-xl font-black tabular-nums text-white">
-                    <Gem className="w-5 h-5 text-sky-400 shrink-0" />
-                    <span>+{DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc</span>
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg sm:text-xl font-black tabular-nums text-white">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Gem className="w-5 h-5 text-sky-400 shrink-0" />
+                      <span>+{DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc</span>
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-amber-300">
+                      <Zap className="w-4 h-4 shrink-0" />
+                      <span>+{DAILY_CHECKIN_REWARD_EXP} Exp</span>
+                    </span>
                   </div>
                 </div>
 
@@ -341,8 +349,8 @@ export function DailyCheckInPromptModal() {
                     )}
                     <span>
                       {claiming
-                        ? 'Đang cộng Ngọc vào kho...'
-                        : `Điểm danh ngay (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc)`}
+                        ? 'Đang cộng thưởng vào kho...'
+                        : `Điểm danh (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc · +${DAILY_CHECKIN_REWARD_EXP} Exp)`}
                     </span>
                   </button>
                   <button

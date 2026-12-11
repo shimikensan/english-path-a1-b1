@@ -14,6 +14,7 @@ import {
   PlayCircle,
   Radar,
   TrendingUp,
+  Zap,
 } from 'lucide-react';
 import {
   Area,
@@ -56,7 +57,7 @@ export function DashboardPage({
   onEnterFocusMode,
   onNavigate,
 }: DashboardPageProps) {
-  const { profile, lessons, progressMap, quizResults, vocabMap, gemBreakdown } = useApp();
+  const { profile, lessons, progressMap, quizResults, vocabMap, gemBreakdown, expBreakdown, pilotExpLevel } = useApp();
   const { theme } = useTheme();
   const [pilotAvatarFailed, setPilotAvatarFailed] = useState(false);
   const [selectedCardLevel, setSelectedCardLevel] = useState<string | null>(null);
@@ -439,16 +440,30 @@ export function DashboardPage({
           </p>
         </div>
 
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5">
+        <div
+          className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-5"
+          title="Điểm kinh nghiệm (Exp) chỉ tăng khi bạn làm nhiệm vụ, học từ vựng, làm bài kiểm tra và tương tác thực — không tính thời gian mở app treo máy."
+        >
           <div className="flex items-center justify-between gap-1 text-[11px] sm:text-xs font-medium text-slate-500 dark:text-slate-400 mb-2 sm:mb-3">
-            <span className="truncate">Thời gian học</span>
-            <Clock className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+            <span className="truncate">Kinh nghiệm (Exp)</span>
+            <Zap className="w-4 h-4 text-amber-500 shrink-0" />
           </div>
-          <div className="text-lg sm:text-3xl font-extrabold text-slate-900 dark:text-white tabular-nums truncate">
-            {formatAccessDurationVi(profile?.totalAccessSeconds)}
+          <div className="flex items-baseline gap-1.5 min-w-0">
+            <span className="text-xl sm:text-3xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums truncate">
+              {expBreakdown.totalExp.toLocaleString('vi-VN')}
+            </span>
+            <span className="text-[11px] sm:text-xs font-extrabold text-slate-700 dark:text-slate-200 tabular-nums shrink-0">
+              Lv.{pilotExpLevel.level}
+            </span>
           </div>
-          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 sm:mt-1.5 leading-snug">
-            Mục tiêu: CEFR {profile?.currentLevel || 'A1'}
+          <div className="mt-1.5 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div
+              className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF6B00] transition-all"
+              style={{ width: `${Math.max(4, pilotExpLevel.progressPercent)}%` }}
+            />
+          </div>
+          <p className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 mt-1 leading-snug truncate tabular-nums">
+            Mở app: {formatAccessDurationVi(profile?.totalAccessSeconds)}
           </p>
         </div>
       </section>

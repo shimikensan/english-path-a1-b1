@@ -2,6 +2,7 @@ import type { DailyCheckInState } from '../types';
 import { getLocalDateString } from '../utils/helpers';
 
 export const DAILY_CHECKIN_REWARD_GEMS = 500;
+export const DAILY_CHECKIN_REWARD_EXP = 30;
 
 export const DEFAULT_DAILY_CHECKIN_STATE: DailyCheckInState = {
   lastCheckInDate: '',

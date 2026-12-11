@@ -3,6 +3,7 @@ import confetti from '../utils/safeConfetti';
 import { CalendarCheck2, Check, CheckCircle2, Flame, Gem, Loader2, Sparkles } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
+  DAILY_CHECKIN_REWARD_EXP,
   DAILY_CHECKIN_REWARD_GEMS,
   getLast7CheckInDays,
   hasCheckedInToday,
@@ -91,14 +92,14 @@ export function DailyCheckInBanner() {
 
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white tracking-tight">
               {checkedToday
-                ? `Bạn đã nhận +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc điểm danh hôm nay!`
-                : `Điểm danh hôm nay để nhận ngay +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc`}
+                ? `Bạn đã nhận +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc & +${DAILY_CHECKIN_REWARD_EXP} Exp điểm danh hôm nay!`
+                : `Điểm danh hôm nay nhận +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc & +${DAILY_CHECKIN_REWARD_EXP} Exp`}
             </h3>
 
             <p className="text-xs text-slate-600 dark:text-slate-400 tabular-nums">
               {checkedToday
-                ? `Tổng đã điểm danh ${checkInState.totalCheckIns} lần · Tích lũy ${checkInState.totalGemsEarned.toLocaleString('vi-VN')} Ngọc từ điểm danh. Quay lại ngày mai để nhận tiếp +500 Ngọc!`
-                : `Mỗi ngày đăng nhập và nhấn Điểm danh nhận miễn phí ${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc vào kho để mua trang bị Phi công 3D và đua Bảng vinh danh.`}
+                ? `Tổng đã điểm danh ${checkInState.totalCheckIns} lần · Tích lũy ${checkInState.totalGemsEarned.toLocaleString('vi-VN')} Ngọc từ điểm danh. Quay lại ngày mai để nhận tiếp nhé!`
+                : `Mỗi ngày đăng nhập và nhấn Điểm danh nhận miễn phí ${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc và ${DAILY_CHECKIN_REWARD_EXP} điểm kinh nghiệm (Exp).`}
             </p>
           </div>
         </div>
@@ -135,7 +136,7 @@ export function DailyCheckInBanner() {
           {checkedToday ? (
             <div className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-extrabold whitespace-nowrap">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
-              <span>Đã điểm danh (+500 Ngọc)</span>
+              <span>Đã điểm danh (+{DAILY_CHECKIN_REWARD_GEMS} Ngọc · +{DAILY_CHECKIN_REWARD_EXP} Exp)</span>
             </div>
           ) : (
             <button
@@ -152,7 +153,7 @@ export function DailyCheckInBanner() {
               <span>
                 {claiming
                   ? 'Đang điểm danh...'
-                  : `Điểm danh ngay (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc)`}
+                  : `Điểm danh (+${DAILY_CHECKIN_REWARD_GEMS} Ngọc · +${DAILY_CHECKIN_REWARD_EXP} Exp)`}
               </span>
             </button>
           )}

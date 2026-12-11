@@ -15,6 +15,7 @@ import {
   Trash2,
   UserX,
   X,
+  Zap,
 } from 'lucide-react';
 import { resolveLeaderboardCurrentGems } from '../../data/pilotGearCatalog';
 import { BOOTSTRAPPED_ADMIN_EMAIL, isFirestoreQuotaError } from '../../firebase';
@@ -30,7 +31,12 @@ import type {
   RevokedUserDoc,
   UserProfile,
 } from '../../types';
-import { formatTimestampVi } from '../../utils/helpers';
+import {
+  evaluateStudyEngagement,
+  getPilotExpLevel,
+  resolveLeaderboardExp,
+} from '../../utils/experiencePoints';
+import { formatAccessDurationVi, formatTimestampVi } from '../../utils/helpers';
 
 const GEM_GRANT_PRESETS = [100, 300, 500, 1000, 2000, 5000, 10000] as const;
 
@@ -54,6 +60,7 @@ interface AdminUsersTabProps {
 }
 
 type RoleFilter = 'ALL' | 'ADMIN' | 'LEARNER';
+type EngagementSort = 'DEFAULT' | 'EXP_DESC' | 'IDLE_FIRST';
 
 export function AdminUsersTab({
   usersList,
@@ -75,6 +82,7 @@ export function AdminUsersTab({
 }: AdminUsersTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
+  const [engagementSort, setEngagementSort] = useState<EngagementSort>('DEFAULT');
 
   // Grant Gems modal state
   const [gemTarget, setGemTarget] = useState<UserProfile | null>(null);
@@ -127,7 +135,7 @@ export function AdminUsersTab({
 
   const filteredUsers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return usersList.filter((u) => {
+    const list = usersList.filter((u) => {
       const isBootstrapped = u.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
       const hasAdminRole = isBootstrapped || adminUidSet.has(u.uid);
       if (roleFilter === 'ADMIN' && !hasAdminRole) return false;
@@ -139,7 +147,32 @@ export function AdminUsersTab({
         u.currentLevel.toLowerCase().includes(q)
       );
     });
-  }, [usersList, adminUidSet, searchQuery, roleFilter]);
+
+    if (engagementSort === 'DEFAULT') return list;
+
+    return [...list].sort((a, b) => {
+      const lbA = leaderboardByUid.get(a.uid);
+      const lbB = leaderboardByUid.get(b.uid);
+      const expA = lbA ? resolveLeaderboardExp(lbA) : 0;
+      const expB = lbB ? resolveLeaderboardExp(lbB) : 0;
+      const secA = Math.max(0, Math.floor(a.totalAccessSeconds ?? lbA?.totalAccessSeconds ?? 0));
+      const secB = Math.max(0, Math.floor(b.totalAccessSeconds ?? lbB?.totalAccessSeconds ?? 0));
+
+      if (engagementSort === 'EXP_DESC') {
+        if (expB !== expA) return expB - expA;
+        return secB - secA;
+      }
+
+      // IDLE_FIRST: prioritize idle_suspect accounts with highest open time first
+      const evalA = evaluateStudyEngagement(expA, secA);
+      const evalB = evaluateStudyEngagement(expB, secB);
+      const rankStatus = (s: typeof evalA.status) =>
+        s === 'idle_suspect' ? 0 : s === 'starter' ? 1 : s === 'active' ? 2 : 3;
+      const diffStatus = rankStatus(evalA.status) - rankStatus(evalB.status);
+      if (diffStatus !== 0) return diffStatus;
+      return secB - secA;
+    });
+  }, [usersList, adminUidSet, leaderboardByUid, searchQuery, roleFilter, engagementSort]);
 
   const openGrantGemsModal = (target: UserProfile) => {
     setGemTarget(target);
@@ -367,6 +400,30 @@ export function AdminUsersTab({
                 </button>
               ))}
             </div>
+            <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start">
+              {(
+                [
+                  { id: 'DEFAULT', label: 'Mặc định' },
+                  { id: 'EXP_DESC', label: 'Exp cao nhất' },
+                  { id: 'IDLE_FIRST', label: 'Nghi treo máy' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setEngagementSort(item.id)}
+                  className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    engagementSort === item.id
+                      ? item.id === 'IDLE_FIRST'
+                        ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs'
+                        : 'bg-white dark:bg-slate-900 text-amber-700 dark:text-amber-400 shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -378,6 +435,7 @@ export function AdminUsersTab({
                 <th className="py-3 px-3">Trình độ</th>
                 <th className="py-3 px-3">Tiến độ BXH</th>
                 <th className="py-3 px-3">Ngọc hiện có</th>
+                <th className="py-3 px-3">Kinh nghiệm (Exp) & Thời gian</th>
                 <th className="py-3 px-3">Chuỗi học</th>
                 <th className="py-3 px-3">Vai trò</th>
                 <th className="py-3 px-3">Ngày tham gia</th>
@@ -403,6 +461,13 @@ export function AdminUsersTab({
                     : lbEntry
                       ? resolveLeaderboardCurrentGems(lbEntry)
                       : null;
+                const expPoints = lbEntry ? resolveLeaderboardExp(lbEntry) : 0;
+                const expLevel = getPilotExpLevel(expPoints);
+                const totalAccessSec = Math.max(
+                  0,
+                  Math.floor(u.totalAccessSeconds ?? lbEntry?.totalAccessSeconds ?? 0)
+                );
+                const engagement = evaluateStudyEngagement(expPoints, totalAccessSec);
 
                 return (
                   <tr
@@ -442,6 +507,36 @@ export function AdminUsersTab({
                       ) : (
                         <span className="text-slate-400 dark:text-slate-500">—</span>
                       )}
+                    </td>
+                    <td className="py-3 px-3 text-xs tabular-nums whitespace-nowrap">
+                      <div className="space-y-0.5">
+                        <div className="inline-flex items-center gap-1 font-extrabold text-amber-700 dark:text-amber-300">
+                          <Zap className="w-3.5 h-3.5 text-amber-500 shrink-0" />
+                          <span>
+                            Lv.{expLevel.level} · {expPoints.toLocaleString('vi-VN')} Exp
+                          </span>
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Mở app: {formatAccessDurationVi(totalAccessSec)}
+                          {engagement.expPerHour !== null ? ` · ${engagement.expPerHour} Exp/g` : ''}
+                        </div>
+                        <div
+                          className={`inline-flex items-center gap-1 text-[11px] font-semibold ${
+                            engagement.status === 'idle_suspect'
+                              ? 'text-rose-600 dark:text-rose-400'
+                              : engagement.status === 'high'
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : engagement.status === 'active'
+                                  ? 'text-sky-600 dark:text-sky-400'
+                                  : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        >
+                          {engagement.status === 'idle_suspect' && (
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                          )}
+                          <span>{engagement.labelVi}</span>
+                        </div>
+                      </div>
                     </td>
                     <td className="py-3 px-3 text-xs text-slate-700 dark:text-slate-300 tabular-nums whitespace-nowrap">
                       {u.streakDays} ngày
@@ -533,7 +628,7 @@ export function AdminUsersTab({
               })}
               {filteredUsers.length === 0 && (
                 <tr>
-                  <td colSpan={8} className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
+                  <td colSpan={9} className="py-8 text-center text-sm text-slate-500 dark:text-slate-400">
                     {usersList.length === 0
                       ? 'Chưa có dữ liệu học viên nào trên Firestore.'
                       : 'Không tìm thấy tài khoản nào khớp bộ lọc hiện tại.'}

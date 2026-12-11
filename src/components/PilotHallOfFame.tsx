@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import {
   ArrowRight,
   Award,
-  Clock,
   Crown,
   Eye,
   Gem,
@@ -10,6 +9,7 @@ import {
   Medal,
   RefreshCw,
   Trophy,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
@@ -22,6 +22,7 @@ import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
 import { openDirectMessageWithPeer } from '../services/directMessageService';
 import type { AppRoute, LeaderboardEntryDoc } from '../types';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
+import { getPilotExpLevel, resolveLeaderboardExp } from '../utils/experiencePoints';
 import { formatAccessDurationVi } from '../utils/helpers';
 import { LevelBadgeStrip } from './LevelBadgeEmblem';
 import {
@@ -40,6 +41,7 @@ type HonorBoardFilter = 'all' | HonorBoardId;
 interface HallOfFamePilot extends RankedLeaderboardEntry {
   rank: number;
   effectiveAccessSeconds: number;
+  effectiveExp: number;
   badges: LevelBadgeDefinition[];
 }
 
@@ -87,11 +89,11 @@ const HONOR_BOARDS: HonorBoardConfig[] = [
   {
     id: 'diligence',
     title: 'Tam đại Cần mẫn',
-    subtitle: 'Top 3 học viên có tổng thời gian truy cập nhiều nhất',
+    subtitle: 'Top 3 học viên có điểm kinh nghiệm (Exp) tương tác thực cao nhất (không tính treo máy)',
     shortTag: 'Cần mẫn',
-    icon: Clock,
-    headerAccentClass: 'text-sky-700 dark:text-sky-400',
-    badgeBgClass: 'bg-sky-500/12 border-sky-500/35 text-sky-700 dark:text-sky-300',
+    icon: Zap,
+    headerAccentClass: 'text-[#D94E00] dark:text-[#FF8524]',
+    badgeBgClass: 'bg-[#FF6B00]/12 border-[#FF6B00]/35 text-[#D94E00] dark:text-[#FF8524]',
     rankLabels: {
       1: 'Hạng 1 · Quán quân Cần mẫn',
       2: 'Hạng 2 · Á quân Cần mẫn',
@@ -195,6 +197,7 @@ export function PilotHallOfFame({
     lessons,
     progressMap,
     gemBreakdown,
+    expBreakdown,
     hangarState,
   } = useApp();
 
@@ -234,6 +237,9 @@ export function PilotHallOfFame({
             Math.floor(profile?.totalAccessSeconds ?? 0)
           )
         : Math.max(0, Math.floor(entry.totalAccessSeconds ?? 0));
+      const effectiveExp = isCurrentUser
+        ? Math.max(0, Math.floor(expBreakdown.totalExp))
+        : resolveLeaderboardExp(entry);
       const effectiveEarnedBadges = isCurrentUser
         ? currentUserEarnedBadgeIds
         : entry.earnedBadges;
@@ -250,6 +256,8 @@ export function PilotHallOfFame({
         avatarUrl,
         totalAccessSeconds: effectiveAccessSeconds,
         effectiveAccessSeconds,
+        expPoints: effectiveExp,
+        effectiveExp,
         earnedBadges: effectiveEarnedBadges,
         badges,
         totalLessons,
@@ -307,14 +315,17 @@ export function PilotHallOfFame({
     });
 
     const diligence = rankBy((a, b) => {
-      if (b.effectiveAccessSeconds !== a.effectiveAccessSeconds) {
-        return b.effectiveAccessSeconds - a.effectiveAccessSeconds;
+      if (b.effectiveExp !== a.effectiveExp) {
+        return b.effectiveExp - a.effectiveExp;
+      }
+      if (b.completedLessons !== a.completedLessons) {
+        return b.completedLessons - a.completedLessons;
+      }
+      if (b.learnedVocabCount !== a.learnedVocabCount) {
+        return b.learnedVocabCount - a.learnedVocabCount;
       }
       if (b.streakDays !== a.streakDays) {
         return b.streakDays - a.streakDays;
-      }
-      if (b.completionPercent !== a.completionPercent) {
-        return b.completionPercent - a.completionPercent;
       }
       return b.gemsCount - a.gemsCount;
     });
@@ -331,6 +342,7 @@ export function PilotHallOfFame({
     profile?.avatarUrl,
     profile?.totalAccessSeconds,
     gemBreakdown.availableGems,
+    expBreakdown.totalExp,
     currentUserEarnedBadgeIds,
   ]);
 
@@ -527,8 +539,9 @@ export function PilotHallOfFame({
                         </span>
                       )}
                       {board.id === 'diligence' && (
-                        <span className="font-semibold text-sky-700 dark:text-sky-400">
-                          {formatAccessDurationVi(currentUserRankInfo.effectiveAccessSeconds)}
+                        <span className="font-semibold text-[#D94E00] dark:text-[#FF8524]">
+                          Lv.{getPilotExpLevel(currentUserRankInfo.effectiveExp).level} ·{' '}
+                          {currentUserRankInfo.effectiveExp.toLocaleString('vi-VN')} Exp
                         </span>
                       )}
                       {currentUserRankInfo.rank > 3 && thirdPilot && board.id === 'wealth' && (
@@ -540,6 +553,19 @@ export function PilotHallOfFame({
                               thirdPilot.gemsCount - currentUserRankInfo.gemsCount + 1
                             ).toLocaleString('vi-VN')}{' '}
                             Ngọc
+                          </strong>{' '}
+                          để vào Top 3
+                        </span>
+                      )}
+                      {currentUserRankInfo.rank > 3 && thirdPilot && board.id === 'diligence' && (
+                        <span className="block text-[11px] text-slate-500 dark:text-slate-400">
+                          Cần thêm{' '}
+                          <strong className="text-[#D94E00] dark:text-[#FF8524]">
+                            {Math.max(
+                              1,
+                              thirdPilot.effectiveExp - currentUserRankInfo.effectiveExp + 1
+                            ).toLocaleString('vi-VN')}{' '}
+                            Exp
                           </strong>{' '}
                           để vào Top 3
                         </span>
@@ -697,13 +723,14 @@ export function PilotHallOfFame({
                                     rankPos === 1 ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl'
                                   } ${visual.metricTextClass}`}
                                 >
-                                  <Clock
+                                  <Zap
                                     className={rankPos === 1 ? 'w-5 h-5 shrink-0' : 'w-4 h-4 shrink-0'}
                                   />
-                                  <span>{formatAccessDurationVi(pilot.effectiveAccessSeconds)}</span>
+                                  <span>{pilot.effectiveExp.toLocaleString('vi-VN')} Exp</span>
                                 </div>
                                 <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                                  Thời gian truy cập · {pilot.streakDays} ngày bay
+                                  Lv.{getPilotExpLevel(pilot.effectiveExp).level} · Mở app:{' '}
+                                  {formatAccessDurationVi(pilot.effectiveAccessSeconds)}
                                 </span>
                               </>
                             )}

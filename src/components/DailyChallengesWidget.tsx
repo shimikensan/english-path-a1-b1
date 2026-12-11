@@ -9,6 +9,7 @@ import {
   Gift,
   MessageSquare,
   Target,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { AppRoute } from '../types';
@@ -92,11 +93,15 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
       if (!newlyClaimed) return;
       setSyncTick((n) => n + 1);
       playCorrectBeep();
-      await awardBonusGems(item.rewardGems, `Thử thách hàng ngày: ${item.titleVi}`);
+      await awardBonusGems(
+        item.rewardGems,
+        `Thử thách hàng ngày: ${item.titleVi}`,
+        item.rewardExp
+      );
       triggerGemFlight({
         amount: item.rewardGems,
         lessonCompleted: false,
-        label: item.titleVi,
+        label: `${item.titleVi} · +${item.rewardExp} Exp`,
       });
     } finally {
       setClaimingId(null);
@@ -114,15 +119,17 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
       playCorrectBeep();
       await awardBonusGems(
         summary.allClearBonusGems,
-        'Hoàn tất toàn bộ 3 thử thách hàng ngày'
+        'Hoàn tất toàn bộ 3 thử thách hàng ngày',
+        summary.allClearBonusExp
       );
       triggerGemFlight({
         amount: summary.allClearBonusGems,
         lessonCompleted: true,
-        label: 'Hoàn tất 3/3 thử thách ngày',
+        label: `Hoàn tất 3/3 thử thách · +${summary.allClearBonusExp} Exp`,
       });
       triggerDailyCelebrationPopup({
         awardedGems: summary.allClearBonusGems,
+        awardedExp: summary.allClearBonusExp,
         alreadyAwarded: true,
       });
     } finally {
@@ -158,10 +165,21 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-700 dark:text-slate-200 tabular-nums sm:text-right">
-          <Gem className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
-          <span>
-            {summary.claimedGemsToday}/{summary.totalPossibleGems} Ngọc hôm nay
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 tabular-nums sm:justify-end">
+          <span className="inline-flex items-center gap-1">
+            <Gem className="w-4 h-4 text-sky-500 dark:text-sky-400 shrink-0" />
+            <span>
+              {summary.claimedGemsToday}/{summary.totalPossibleGems} Ngọc
+            </span>
+          </span>
+          <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+            ·
+          </span>
+          <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400">
+            <Zap className="w-4 h-4 shrink-0" />
+            <span>
+              {summary.claimedExpToday}/{summary.totalPossibleExp} Exp
+            </span>
           </span>
         </div>
       </div>
@@ -205,10 +223,16 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
                     >
                       {item.titleVi}
                     </h3>
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-sky-600 dark:text-sky-400 tabular-nums shrink-0">
-                      <Gem className="w-3.5 h-3.5" />
-                      +{item.rewardGems} Ngọc
-                    </span>
+                    <div className="inline-flex items-center gap-2.5 text-xs font-semibold tabular-nums shrink-0">
+                      <span className="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400">
+                        <Gem className="w-3.5 h-3.5" />
+                        +{item.rewardGems} Ngọc
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 text-amber-600 dark:text-amber-400">
+                        <Zap className="w-3.5 h-3.5" />
+                        +{item.rewardExp} Exp
+                      </span>
+                    </div>
                   </div>
 
                   <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -249,7 +273,9 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 min-h-[40px] rounded-xl bg-[#FF6B00] hover:bg-[#D94E00] disabled:opacity-60 text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer shadow-xs"
                   >
                     <Gem className="w-3.5 h-3.5" />
-                    {isClaiming ? 'Đang nhận...' : `Nhận +${item.rewardGems} Ngọc`}
+                    {isClaiming
+                      ? 'Đang nhận...'
+                      : `Nhận +${item.rewardGems} Ngọc · +${item.rewardExp} Exp`}
                   </button>
                 ) : (
                   <button
@@ -282,17 +308,17 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
           <span>
             {summary.allClearBonusClaimed ? (
               <strong className="font-semibold text-emerald-700 dark:text-emerald-400">
-                Xuất sắc! Bạn đã nhận trọn bộ +{summary.totalPossibleGems} Ngọc thử thách hôm nay.
+                Xuất sắc! Bạn đã nhận trọn bộ +{summary.totalPossibleGems} Ngọc & +{summary.totalPossibleExp} Exp thử thách hôm nay.
               </strong>
             ) : summary.allCompleted ? (
               <strong className="font-semibold text-slate-900 dark:text-white">
-                Đã hoàn tất 3/3 nhiệm vụ — mở rương thưởng thêm +{summary.allClearBonusGems} Ngọc!
+                Đã hoàn tất 3/3 nhiệm vụ — mở rương thưởng thêm +{summary.allClearBonusGems} Ngọc & +{summary.allClearBonusExp} Exp!
               </strong>
             ) : (
               <>
                 Hoàn thành cả 3 nhiệm vụ trong ngày để nhận thưởng thêm{' '}
                 <strong className="font-semibold text-slate-800 dark:text-slate-200 tabular-nums">
-                  +{summary.allClearBonusGems} Ngọc
+                  +{summary.allClearBonusGems} Ngọc & +{summary.allClearBonusExp} Exp
                 </strong>
                 .
               </>
@@ -310,7 +336,7 @@ export function DailyChallengesWidget({ onNavigate }: DailyChallengesWidgetProps
             <Gift className="w-3.5 h-3.5" />
             {claimingId === DAILY_ALL_CLEAR_BONUS_ID
               ? 'Đang nhận...'
-              : `Nhận thưởng +${summary.allClearBonusGems} Ngọc`}
+              : `Nhận +${summary.allClearBonusGems} Ngọc · +${summary.allClearBonusExp} Exp`}
           </button>
         )}
       </div>

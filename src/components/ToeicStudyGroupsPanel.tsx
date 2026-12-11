@@ -466,10 +466,12 @@ export function ToeicStudyGroupsPanel({
     const accuracy = Math.round((me.correctCount / Math.max(1, selectedChallenge.questionCount)) * 100);
     const isTopBonus = (myRank === 1 && ranked.length > 1) || accuracy >= 80;
     const reward = 20 + (isTopBonus ? 10 : 0);
+    const rewardExp = 40 + (isTopBonus ? 20 : 0);
 
     awardBonusGems(
       reward,
-      `Hoàn thành thách đấu nhóm TOEIC "${selectedChallenge.title}" (${accuracy}%)`
+      `Hoàn thành thách đấu nhóm TOEIC "${selectedChallenge.title}" (${accuracy}%)`,
+      rewardExp
     );
     triggerGemFlight({
       amount: reward,

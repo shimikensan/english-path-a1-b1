@@ -115,7 +115,7 @@ export function VocabGamesPage({
 
   const handleWordMastered = useCallback(() => {
     recordStudyActivity();
-    awardBonusGems(2);
+    awardBonusGems(2, undefined, 5);
     persistScores((prev) => ({
       ...prev,
       wordsMastered: prev.wordsMastered + 1,

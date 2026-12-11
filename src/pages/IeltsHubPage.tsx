@@ -379,8 +379,9 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
     const accuracy = Math.round((readingCorrectCount / total) * 100);
     if (accuracy >= 60) {
       const reward = accuracy === 100 ? 30 : accuracy >= 80 ? 22 : 15;
+      const rewardExp = accuracy === 100 ? 60 : accuracy >= 80 ? 45 : 30;
       setReadingAwardedGems(reward);
-      awardBonusGems(reward, `Hoàn thành luyện Reading IELTS (${accuracy}%)`);
+      awardBonusGems(reward, `Hoàn thành luyện Reading IELTS (${accuracy}%)`, rewardExp);
       triggerGemFlight({
         amount: reward,
         lessonCompleted: accuracy >= 80,
@@ -420,7 +421,7 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
     } catch {
       // Ignore storage quota errors
     }
-    awardBonusGems(10, `Hoàn thành luyện nói IELTS: ${activeSpeakingPrompt.categoryVi}`);
+    awardBonusGems(10, `Hoàn thành luyện nói IELTS: ${activeSpeakingPrompt.categoryVi}`, 35);
     triggerGemFlight({
       amount: 10,
       lessonCompleted: false,
@@ -462,8 +463,9 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
     const accuracy = Math.round((listeningCorrectCount / total) * 100);
     if (accuracy >= 60) {
       const reward = accuracy === 100 ? 25 : accuracy >= 80 ? 20 : 15;
+      const rewardExp = accuracy === 100 ? 55 : accuracy >= 80 ? 40 : 30;
       setListeningAwardedGems(reward);
-      awardBonusGems(reward, `Hoàn thành luyện nghe từ vựng IELTS (${accuracy}%)`);
+      awardBonusGems(reward, `Hoàn thành luyện nghe từ vựng IELTS (${accuracy}%)`, rewardExp);
       triggerGemFlight({
         amount: reward,
         lessonCompleted: accuracy >= 80,

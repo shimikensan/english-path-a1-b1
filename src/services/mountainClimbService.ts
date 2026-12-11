@@ -999,6 +999,7 @@ export async function claimMountainClimbGemsTx(params: {
       const safeHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...remoteHangar,
         bonusGems: Math.min(100000000, remoteHangar.bonusGems + delta),
+        bonusExp: Math.min(100000000, (remoteHangar.bonusExp || 0) + Math.max(10, Math.round(delta / 4))),
       });
 
       tx.set(hangarRef, buildCleanPilotHangarPayload(uid, safeHangar));
@@ -1214,6 +1215,10 @@ export async function settleMountainTimeoutPenaltyTx(params: {
         candidateHangar = {
           ...remoteHangar,
           bonusGems: Math.min(100000000, remoteHangar.bonusGems + creditedGems),
+          bonusExp: Math.min(
+            100000000,
+            (remoteHangar.bonusExp || 0) + Math.max(10, Math.round(creditedGems / 4))
+          ),
         };
       }
 

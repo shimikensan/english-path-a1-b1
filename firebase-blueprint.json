@@ -566,6 +566,10 @@
           "type": "number",
           "description": "Snapshot of cumulative gemsEarned at the start of weeklyGemsWeekKey to track incremental weekly gem gains accurately."
         },
+        "expPoints": {
+          "type": "number",
+          "description": "Cumulative active learning Experience Points (Exp) earned strictly from completing lessons, learning vocabulary, submitting quizzes, daily missions, and interactive exercises (excludes passive idle time; 0 to 100,000,000)."
+        },
         "totalAccessSeconds": {
           "type": "number",
           "description": "Cumulative active seconds the learner has spent accessing the application (0 to 315360000)."
@@ -1119,6 +1123,10 @@
         "bonusGems": {
           "type": "number",
           "description": "Additional gems earned from mini-games, daily check-ins (+500 gems/day), daily lucky wheel spins, marketplace sales, admin grants, and special activities (0 to 100,000,000)."
+        },
+        "bonusExp": {
+          "type": "number",
+          "description": "Additional Experience Points (Exp) earned from completing daily challenges, daily check-ins, vocabulary/TOEIC/IELTS practice, and interactive English learning missions (0 to 100,000,000)."
         },
         "luckyWheel": {
           "type": "object",

@@ -5,6 +5,7 @@ export type DailyChallengeId = 'daily_quiz' | 'daily_vocab_10' | 'daily_ai_chat'
 
 export const DAILY_ALL_CLEAR_BONUS_ID = 'daily_all_clear_bonus';
 export const DAILY_ALL_CLEAR_BONUS_GEMS = 25;
+export const DAILY_ALL_CLEAR_BONUS_EXP = 70;
 export const DAILY_CHALLENGES_UPDATED_EVENT = 'pilot-daily-challenges-updated';
 export const DAILY_CHALLENGES_CELEBRATE_EVENT = 'pilot-daily-challenges-celebrate';
 
@@ -18,6 +19,7 @@ export interface DailyChallengeDefinition {
   target: number;
   unitVi: string;
   rewardGems: number;
+  rewardExp: number;
   actionLabelVi: string;
   route: AppRoute;
 }
@@ -30,6 +32,7 @@ export const DAILY_CHALLENGE_DEFINITIONS: DailyChallengeDefinition[] = [
     target: 1,
     unitVi: 'bài',
     rewardGems: 25,
+    rewardExp: 60,
     actionLabelVi: 'Làm kiểm tra',
     route: 'quizzes',
   },
@@ -40,6 +43,7 @@ export const DAILY_CHALLENGE_DEFINITIONS: DailyChallengeDefinition[] = [
     target: 10,
     unitVi: 'từ',
     rewardGems: 30,
+    rewardExp: 80,
     actionLabelVi: 'Học từ vựng',
     route: 'vocabulary',
   },
@@ -50,6 +54,7 @@ export const DAILY_CHALLENGE_DEFINITIONS: DailyChallengeDefinition[] = [
     target: 1,
     unitVi: 'tin nhắn',
     rewardGems: 20,
+    rewardExp: 40,
     actionLabelVi: 'Nhắn tin AI',
     route: 'ai-tutor',
   },
@@ -79,11 +84,15 @@ export interface DailyChallengesSummary {
   totalCount: number;
   totalPossibleGems: number;
   claimedGemsToday: number;
+  totalPossibleExp: number;
+  claimedExpToday: number;
   allCompleted: boolean;
   allClearBonusGems: number;
+  allClearBonusExp: number;
   allClearBonusClaimed: boolean;
   unclaimedReadyCount: number;
   unclaimedReadyGems: number;
+  unclaimedReadyExp: number;
   celebrationShown: boolean;
 }
 
@@ -234,9 +243,9 @@ export function claimAllAvailableDailyRewards(params: {
   uid?: string | null;
   quizResults: QuizResultDoc[];
   vocabMap: Record<string, UserVocabularyDoc>;
-}): { totalClaimedGems: number; claimedIds: string[] } {
+}): { totalClaimedGems: number; totalClaimedExp: number; claimedIds: string[] } {
   const uid = params.uid;
-  if (!uid) return { totalClaimedGems: 0, claimedIds: [] };
+  if (!uid) return { totalClaimedGems: 0, totalClaimedExp: 0, claimedIds: [] };
   const summary = computeDailyChallengesState(params);
   const today = summary.dateKey;
   const current = readStoredProgress(uid, today);
@@ -244,12 +253,14 @@ export function claimAllAvailableDailyRewards(params: {
   const nextClaimed = new Set<string>(current.claimedIds);
   const newlyClaimedIds: string[] = [];
   let totalClaimedGems = 0;
+  let totalClaimedExp = 0;
 
   for (const item of summary.items) {
     if (item.completed && !nextClaimed.has(item.id)) {
       nextClaimed.add(item.id);
       newlyClaimedIds.push(item.id);
       totalClaimedGems += item.rewardGems;
+      totalClaimedExp += item.rewardExp;
     }
   }
 
@@ -257,6 +268,7 @@ export function claimAllAvailableDailyRewards(params: {
     nextClaimed.add(DAILY_ALL_CLEAR_BONUS_ID);
     newlyClaimedIds.push(DAILY_ALL_CLEAR_BONUS_ID);
     totalClaimedGems += summary.allClearBonusGems;
+    totalClaimedExp += summary.allClearBonusExp;
   }
 
   if (newlyClaimedIds.length > 0 || !current.celebrationShown) {
@@ -269,12 +281,14 @@ export function claimAllAvailableDailyRewards(params: {
 
   return {
     totalClaimedGems,
+    totalClaimedExp,
     claimedIds: newlyClaimedIds,
   };
 }
 
 export interface DailyCelebrationTriggerDetail {
   awardedGems?: number;
+  awardedExp?: number;
   alreadyAwarded?: boolean;
 }
 
@@ -353,6 +367,13 @@ export function computeDailyChallengesState(params: {
     items.reduce((sum, item) => sum + (item.claimed ? item.rewardGems : 0), 0) +
     (allClearBonusClaimed ? DAILY_ALL_CLEAR_BONUS_GEMS : 0);
 
+  const missionExpTotal = items.reduce((sum, item) => sum + item.rewardExp, 0);
+  const totalPossibleExp = missionExpTotal + DAILY_ALL_CLEAR_BONUS_EXP;
+
+  const claimedExpToday =
+    items.reduce((sum, item) => sum + (item.claimed ? item.rewardExp : 0), 0) +
+    (allClearBonusClaimed ? DAILY_ALL_CLEAR_BONUS_EXP : 0);
+
   const unclaimedReadyCount =
     items.filter((item) => item.completed && !item.claimed).length +
     (allCompleted && !allClearBonusClaimed ? 1 : 0);
@@ -360,6 +381,10 @@ export function computeDailyChallengesState(params: {
   const unclaimedReadyGems =
     items.reduce((sum, item) => sum + (item.completed && !item.claimed ? item.rewardGems : 0), 0) +
     (allCompleted && !allClearBonusClaimed ? DAILY_ALL_CLEAR_BONUS_GEMS : 0);
+
+  const unclaimedReadyExp =
+    items.reduce((sum, item) => sum + (item.completed && !item.claimed ? item.rewardExp : 0), 0) +
+    (allCompleted && !allClearBonusClaimed ? DAILY_ALL_CLEAR_BONUS_EXP : 0);
 
   return {
     dateKey: today,
@@ -369,11 +394,15 @@ export function computeDailyChallengesState(params: {
     totalCount: items.length,
     totalPossibleGems,
     claimedGemsToday,
+    totalPossibleExp,
+    claimedExpToday,
     allCompleted,
     allClearBonusGems: DAILY_ALL_CLEAR_BONUS_GEMS,
+    allClearBonusExp: DAILY_ALL_CLEAR_BONUS_EXP,
     allClearBonusClaimed,
     unclaimedReadyCount,
     unclaimedReadyGems,
+    unclaimedReadyExp,
     celebrationShown: Boolean(stored.celebrationShown),
   };
 }

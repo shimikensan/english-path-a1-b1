@@ -28,6 +28,7 @@ import {
   Store,
   Timer,
   X,
+  Zap,
 } from 'lucide-react';
 import { LuckyWheelModal } from '../components/LuckyWheelModal';
 import { AircraftPurchaseAnimation } from '../components/pilot3d/AircraftPurchaseAnimation';
@@ -73,6 +74,7 @@ import {
   playLevelFanfare,
   playTileClick,
 } from '../utils/gameSfx';
+import { getLessonExpReward } from '../utils/experiencePoints';
 import { formatAccessDurationVi, formatTimestampVi } from '../utils/helpers';
 
 interface PilotHangarPageProps {
@@ -112,6 +114,8 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
     progressMap,
     hangarState,
     gemBreakdown,
+    expBreakdown,
+    pilotExpLevel,
     selectPilotGender,
     purchasePilotGear,
     equipPilotGear,
@@ -486,6 +490,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
       .map((lesson) => ({
         lesson,
         gems: getLessonGemReward(lesson),
+        exp: getLessonExpReward(lesson),
         completed: Boolean(progressMap[lesson.lessonId]?.lessonCompleted),
       }))
       .sort((a, b) => {
@@ -827,6 +832,21 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
               <div className="mt-1 text-[11px] text-slate-400 tabular-nums">
                 Tổng tích lũy: {gemBreakdown.totalEarned.toLocaleString('vi-VN')} · Đã mua:{' '}
                 {gemBreakdown.spentGems.toLocaleString('vi-VN')}
+              </div>
+              <div className="mt-2.5 pt-2.5 border-t border-slate-700/80 space-y-1">
+                <div className="flex items-center justify-between gap-2 text-[11px] tabular-nums">
+                  <span className="inline-flex items-center gap-1 font-bold text-amber-300">
+                    <Zap className="w-3.5 h-3.5 shrink-0" />
+                    Lv.{pilotExpLevel.level} · {expBreakdown.totalExp.toLocaleString('vi-VN')} Exp
+                  </span>
+                  <span className="text-slate-400">{pilotExpLevel.progressPercent}%</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-amber-400 to-[#FF6B00] transition-all"
+                    style={{ width: `${Math.max(4, pilotExpLevel.progressPercent)}%` }}
+                  />
+                </div>
               </div>
             </div>
 
@@ -1748,17 +1768,58 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
               })}
             </div>
           </div>
+          {/* Active Experience Points (Exp) Breakdown — Zero Idle Time */}
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400 inline-flex items-center gap-1.5">
+                <Zap className="w-3.5 h-3.5" />
+                Điểm kinh nghiệm (Exp · Tương tác thực)
+              </div>
+              <span className="text-xs font-extrabold text-amber-600 dark:text-amber-400 tabular-nums">
+                Lv.{pilotExpLevel.level} · {expBreakdown.totalExp.toLocaleString('vi-VN')} Exp
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+              Exp chỉ tăng khi bạn chủ động hoàn thành bài học, thuộc từ vựng, nộp bài kiểm tra và làm nhiệm vụ. Mở ứng dụng treo máy nhận <strong className="text-slate-700 dark:text-slate-200">0 Exp</strong>.
+            </p>
+            <div className="grid grid-cols-2 gap-2 text-xs tabular-nums">
+              <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300 truncate">Bài học</span>
+                <span className="font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                  +{expBreakdown.fromLessons.toLocaleString('vi-VN')}
+                </span>
+              </div>
+              <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300 truncate">Từ vựng</span>
+                <span className="font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                  +{expBreakdown.fromVocabulary.toLocaleString('vi-VN')}
+                </span>
+              </div>
+              <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300 truncate">Kiểm tra</span>
+                <span className="font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                  +{expBreakdown.fromQuizzes.toLocaleString('vi-VN')}
+                </span>
+              </div>
+              <div className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex items-center justify-between gap-2">
+                <span className="text-slate-600 dark:text-slate-300 truncate">Nhiệm vụ</span>
+                <span className="font-extrabold text-amber-600 dark:text-amber-400 shrink-0">
+                  +{expBreakdown.fromMissions.toLocaleString('vi-VN')}
+                </span>
+              </div>
+            </div>
+          </div>
         </div>
 
-        {/* Right: Lesson-Dependent Gem Rewards Picker */}
+        {/* Right: Lesson-Dependent Gem & Exp Rewards Picker */}
         <div className="lg:col-span-7 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="min-w-0">
               <h3 className="text-base font-extrabold text-slate-900 dark:text-white">
-                Nhiệm vụ bài học kiếm nhiều Ngọc
+                Nhiệm vụ bài học kiếm nhiều Ngọc & Exp
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Bài cấp độ càng cao (B1, B2, C1, Chuyên ngành) và nhiều từ vựng sẽ thưởng số Ngọc càng lớn.
+                Bài cấp độ càng cao (B1, B2, C1, Chuyên ngành) và nhiều từ vựng sẽ thưởng càng nhiều Ngọc & điểm kinh nghiệm (Exp).
               </p>
             </div>
             <div className="w-full sm:w-auto flex items-center gap-1 p-1 rounded-lg bg-slate-100 dark:bg-slate-800 self-start overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap">
@@ -1780,7 +1841,7 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
           </div>
 
           <div className="divide-y divide-slate-100 dark:divide-slate-800">
-            {lessonQuests.map(({ lesson, gems, completed }) => (
+            {lessonQuests.map(({ lesson, gems, exp, completed }) => (
               <div
                 key={lesson.lessonId}
                 className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -1809,16 +1870,28 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                 </div>
 
                 <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-                  <span
-                    className={`inline-flex items-center gap-1 text-xs font-extrabold tabular-nums ${
-                      completed
-                        ? 'text-emerald-600 dark:text-emerald-400'
-                        : 'text-sky-600 dark:text-sky-400'
-                    }`}
-                  >
-                    <Gem className="w-3.5 h-3.5" />
-                    {completed ? `Đã nhận +${gems}` : `+${gems} Ngọc`}
-                  </span>
+                  <div className="flex items-center gap-2.5 text-xs font-extrabold tabular-nums">
+                    <span
+                      className={`inline-flex items-center gap-1 ${
+                        completed
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-sky-600 dark:text-sky-400'
+                      }`}
+                    >
+                      <Gem className="w-3.5 h-3.5" />
+                      {completed ? `Đã nhận +${gems}` : `+${gems} Ngọc`}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-0.5 ${
+                        completed
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-amber-600 dark:text-amber-400'
+                      }`}
+                    >
+                      <Zap className="w-3.5 h-3.5" />
+                      +{exp} Exp
+                    </span>
+                  </div>
 
                   <button
                     type="button"

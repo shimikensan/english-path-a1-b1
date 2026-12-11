@@ -105,6 +105,7 @@ export interface PilotHangarState {
   equipped: EquippedPilotGear;
   spentGems: number;
   bonusGems: number;
+  bonusExp: number;
   luckyWheel: LuckyWheelState;
   dailyCheckIn: DailyCheckInState;
 }
@@ -161,6 +162,7 @@ export const DEFAULT_HANGAR_STATE: PilotHangarState = {
   equipped: { ...DEFAULT_EQUIPPED_GEAR },
   spentGems: 0,
   bonusGems: 0,
+  bonusExp: 0,
   luckyWheel: { ...DEFAULT_LUCKY_WHEEL_STATE, recentHistory: [] },
   dailyCheckIn: { ...DEFAULT_DAILY_CHECKIN_STATE, recentDates: [] },
 };

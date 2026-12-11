@@ -15,11 +15,18 @@ import {
 } from 'firebase/auth';
 import { ALL_DEFAULT_LESSONS, DEFAULT_LEVELS, DEFAULT_READING_PASSAGES } from '../data';
 import {
+  DAILY_CHECKIN_REWARD_EXP,
   DAILY_CHECKIN_REWARD_GEMS,
   hasCheckedInToday,
   mergeDailyCheckInStates,
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
+import {
+  computeExpBreakdown,
+  getPilotExpLevel,
+  type ExpBreakdown,
+  type PilotExpLevelInfo,
+} from '../utils/experiencePoints';
 import { computeEarnedLevelBadgeIds } from '../data/levelBadges';
 import {
   getLuckyWheelAvailability,
@@ -284,6 +291,8 @@ interface AppContextValue {
   hangarState: PilotHangarState;
   hangarHydrated: boolean;
   gemBreakdown: GemBreakdown;
+  expBreakdown: ExpBreakdown;
+  pilotExpLevel: PilotExpLevelInfo;
   gemFlightEvent: GemFlightEvent | null;
   triggerGemFlight: (params: Omit<GemFlightEvent, 'key'>) => void;
   clearGemFlight: () => void;
@@ -297,11 +306,12 @@ interface AppContextValue {
   updateMyStallListingPrice: (listingId: string, askingPriceGems: number) => Promise<boolean>;
   cancelMyStallListing: (listingId: string) => Promise<boolean>;
   buyFromPlayerStall: (listingId: string) => Promise<boolean>;
-  awardBonusGems: (amount: number, reason?: string) => void;
+  awardBonusGems: (amount: number, reason?: string, bonusExp?: number) => void;
   claimDailyCheckIn: () => Promise<{
     claimed: boolean;
     alreadyClaimed?: boolean;
     rewardGems: number;
+    rewardExp?: number;
   }>;
   consumeLuckyWheelTurn: () => boolean;
   consumePaidLuckyWheelTurn: () => boolean;
@@ -831,6 +841,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                   bonusGems: isConfirmedServer
                     ? remoteHangar.bonusGems
                     : Math.max(prev.bonusGems, remoteHangar.bonusGems),
+                  bonusExp: isConfirmedServer
+                    ? remoteHangar.bonusExp
+                    : Math.max(prev.bonusExp ?? 0, remoteHangar.bonusExp ?? 0),
                   luckyWheel: isConfirmedServer
                     ? remoteHangar.luckyWheel
                     : mergeLuckyWheelStates(prev.luckyWheel, remoteHangar.luckyWheel),
@@ -1010,6 +1023,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             },
             spentGems: Math.max(0, Math.floor(Number(parsed.spentGems ?? 0) || 0)),
             bonusGems: Math.max(0, Math.floor(Number(parsed.bonusGems ?? 0) || 0)),
+            bonusExp: Math.max(0, Math.floor(Number(parsed.bonusExp ?? 0) || 0)),
             luckyWheel: normalizeLuckyWheelState(parsed.luckyWheel),
             dailyCheckIn: normalizeDailyCheckInState(parsed.dailyCheckIn),
           });
@@ -1352,6 +1366,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile, lessons, progressMap, vocabMap, quizResults, hangarState.bonusGems, hangarState.spentGems]
   );
 
+  const expBreakdown = useMemo(
+    () =>
+      computeExpBreakdown({
+        lessons,
+        progressMap,
+        vocabMap,
+        quizResults,
+        bonusExp: hangarState.bonusExp ?? 0,
+      }),
+    [lessons, progressMap, vocabMap, quizResults, hangarState.bonusExp]
+  );
+
+  const pilotExpLevel = useMemo(
+    () => getPilotExpLevel(expBreakdown.totalExp),
+    [expBreakdown.totalExp]
+  );
+
   // Automatically sync verified learner's public completion stats to /leaderboard/{uid}
   useEffect(() => {
     if (
@@ -1411,6 +1442,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const lastLoginMs = toTimestampMillis(lastLoginAt) ?? '';
     const gemsEarned = Math.max(0, Math.floor(gemBreakdown.totalEarned));
     const availableGems = Math.max(0, Math.floor(gemBreakdown.availableGems));
+    const expPoints = Math.max(0, Math.floor(expBreakdown.totalExp));
     const earnedBadges = computeEarnedLevelBadgeIds({
       lessons: publishedLessons,
       progressMap,
@@ -1465,6 +1497,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       effectiveAccessSeconds,
       gemsEarned,
       availableGems,
+      expPoints,
       badgesSig,
       weeklyActivityGems,
       weekInfo.weekKey,
@@ -1492,6 +1525,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       totalAccessSeconds: effectiveAccessSeconds,
       gemsEarned,
       availableGems,
+      expPoints,
       earnedBadges,
       weeklyActivityGems,
       weeklyGemsWeekKey: weekInfo.weekKey,
@@ -1518,6 +1552,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             totalAccessSeconds: effectiveAccessSeconds,
             gemsEarned,
             availableGems,
+            expPoints,
             earnedBadges,
             weeklyGems: resolvedWeekly?.weeklyGems ?? weeklyActivityGems,
             weeklyGemsWeekKey: resolvedWeekly?.weeklyGemsWeekKey ?? weekInfo.weekKey,
@@ -1539,6 +1574,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       totalAccessSeconds: Math.max(e.totalAccessSeconds ?? 0, effectiveAccessSeconds),
                       gemsEarned,
                       availableGems,
+                      expPoints,
                       earnedBadges,
                       weeklyGems: resolvedWeekly?.weeklyGems ?? Math.max(e.weeklyGems ?? 0, weeklyActivityGems),
                       weeklyGemsWeekKey: resolvedWeekly?.weeklyGemsWeekKey ?? weekInfo.weekKey,
@@ -1583,6 +1619,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     quizResults,
     gemBreakdown.totalEarned,
     gemBreakdown.availableGems,
+    expBreakdown.totalExp,
     hangarState.pilotGender,
     hangarState.equipped,
     notifyQuotaExceeded,
@@ -2125,18 +2162,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, [firebaseUser, quotaExceeded, isOnline, myMountainClimbs, gemBreakdown.availableGems, addToast]);
 
   const awardBonusGems = useCallback(
-    (amount: number, reason?: string) => {
+    (amount: number, reason?: string, bonusExp: number = 0) => {
       const uid = profile?.uid || firebaseUser?.uid;
       const safeAdd = Math.max(0, Math.min(1000, Math.floor(amount)));
-      if (!uid || safeAdd <= 0) return;
+      const safeExpAdd = Math.max(0, Math.min(5000, Math.floor(bonusExp)));
+      if (!uid || (safeAdd <= 0 && safeExpAdd <= 0)) return;
       const current = hangarStateRef.current;
       const next: PilotHangarState = {
         ...current,
-        bonusGems: current.bonusGems + safeAdd,
+        bonusGems: Math.min(100000000, current.bonusGems + safeAdd),
+        bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + safeExpAdd),
       };
       void persistHangar(uid, next);
       if (reason) {
-        addToast('success', `${reason} (+${safeAdd} Ngọc)`);
+        const rewardParts: string[] = [];
+        if (safeAdd > 0) rewardParts.push(`+${safeAdd} Ngọc`);
+        if (safeExpAdd > 0) rewardParts.push(`+${safeExpAdd} Exp`);
+        addToast('success', `${reason} (${rewardParts.join(' · ')})`);
       }
     },
     [profile?.uid, firebaseUser?.uid, persistHangar, addToast]
@@ -2146,19 +2188,20 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     claimed: boolean;
     alreadyClaimed?: boolean;
     rewardGems: number;
+    rewardExp?: number;
   }> => {
     const uid = profile?.uid || firebaseUser?.uid;
     if (!uid) {
-      addToast('info', 'Vui lòng đăng nhập để điểm danh nhận +500 Ngọc mỗi ngày.');
-      return { claimed: false, rewardGems: 0 };
+      addToast('info', 'Vui lòng đăng nhập để điểm danh nhận +500 Ngọc & +30 Exp mỗi ngày.');
+      return { claimed: false, rewardGems: 0, rewardExp: 0 };
     }
     if (!navigator.onLine) {
-      addToast('info', 'Bạn cần kết nối mạng để điểm danh và lưu +500 Ngọc lên hệ thống.');
-      return { claimed: false, rewardGems: 0 };
+      addToast('info', 'Bạn cần kết nối mạng để điểm danh và lưu thưởng lên hệ thống.');
+      return { claimed: false, rewardGems: 0, rewardExp: 0 };
     }
     if (hasCheckedInToday(hangarStateRef.current.dailyCheckIn)) {
-      addToast('info', 'Bạn đã điểm danh hôm nay rồi! Hẹn gặp lại vào ngày mai để nhận thêm +500 Ngọc.');
-      return { claimed: false, alreadyClaimed: true, rewardGems: 0 };
+      addToast('info', 'Bạn đã điểm danh hôm nay rồi! Hẹn gặp lại vào ngày mai nhé.');
+      return { claimed: false, alreadyClaimed: true, rewardGems: 0, rewardExp: 0 };
     }
     try {
       const result = await claimDailyCheckInInHangar(uid, hangarStateRef.current);
@@ -2170,20 +2213,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         // Ignore storage quota errors
       }
       if (result.alreadyClaimed) {
-        addToast('info', 'Bạn đã điểm danh hôm nay rồi! Quay lại vào ngày mai để nhận tiếp +500 Ngọc.');
-        return { claimed: false, alreadyClaimed: true, rewardGems: 0 };
+        addToast('info', 'Bạn đã điểm danh hôm nay rồi! Quay lại vào ngày mai nhé.');
+        return { claimed: false, alreadyClaimed: true, rewardGems: 0, rewardExp: 0 };
       }
+      const gainedExp = result.rewardExp || DAILY_CHECKIN_REWARD_EXP;
       triggerGemFlight({
         amount: result.rewardGems || DAILY_CHECKIN_REWARD_GEMS,
         lessonCompleted: false,
-        label: `Điểm danh hôm nay · +${DAILY_CHECKIN_REWARD_GEMS} Ngọc`,
+        label: `Điểm danh hôm nay · +${DAILY_CHECKIN_REWARD_GEMS} Ngọc · +${gainedExp} Exp`,
       });
       addToast(
         'success',
-        `Điểm danh thành công! Bạn nhận được +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc (chuỗi ${result.hangar.dailyCheckIn.streakDays} ngày).`,
+        `Điểm danh thành công! Bạn nhận được +${DAILY_CHECKIN_REWARD_GEMS.toLocaleString('vi-VN')} Ngọc và +${gainedExp} Exp (chuỗi ${result.hangar.dailyCheckIn.streakDays} ngày).`,
         { durationMs: 5500 }
       );
-      return { claimed: true, rewardGems: result.rewardGems };
+      return { claimed: true, rewardGems: result.rewardGems, rewardExp: gainedExp };
     } catch (err) {
       if (isFirestoreQuotaError(err)) {
         notifyQuotaExceeded();
@@ -2193,7 +2237,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           ? err.message
           : 'Không thể điểm danh lúc này. Vui lòng thử lại sau.';
       addToast('error', msg);
-      return { claimed: false, rewardGems: 0 };
+      return { claimed: false, rewardGems: 0, rewardExp: 0 };
     }
   }, [profile?.uid, firebaseUser?.uid, addToast, triggerGemFlight, notifyQuotaExceeded]);
 
@@ -2860,6 +2904,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         },
         spentGems: Math.min(100000000, current.spentGems + item.priceGems),
         bonusGems: current.bonusGems,
+        bonusExp: current.bonusExp,
         luckyWheel: current.luckyWheel,
         dailyCheckIn: current.dailyCheckIn,
       };
@@ -3869,6 +3914,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         hangarState,
         hangarHydrated,
         gemBreakdown,
+        expBreakdown,
+        pilotExpLevel,
         gemFlightEvent,
         triggerGemFlight,
         clearGemFlight,
