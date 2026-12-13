@@ -1155,7 +1155,7 @@ function sanitizeLeaderboardPilotEquipped(
 ): LeaderboardPilotEquipped | undefined {
   if (!raw || typeof raw !== 'object') return undefined;
   const pick = (val: unknown, fallback: string): string =>
-    typeof val === 'string' && VALID_FIRESTORE_ID_REGEX.test(val) ? val : fallback;
+    typeof val === 'string' && val.length <= 64 && VALID_FIRESTORE_ID_REGEX.test(val) ? val : fallback;
   const safeGender: PilotGender | undefined =
     raw.gender === 'male' || raw.gender === 'female' ? raw.gender : undefined;
   return {
@@ -1283,7 +1283,15 @@ export async function syncUserLeaderboardEntry(entry: {
   }
 
   try {
-    const snap = await getDoc(ref);
+    let snap;
+    try {
+      snap = await getDocFromServer(ref);
+    } catch (readErr) {
+      if (isFirestoreQuotaError(readErr)) {
+        throw readErr;
+      }
+      snap = await getDoc(ref);
+    }
     const resolvedMetrics: {
       weeklyGems?: number;
       weeklyGemsWeekKey?: string;
@@ -1301,11 +1309,11 @@ export async function syncUserLeaderboardEntry(entry: {
       const existingAccess =
         typeof existingData.totalAccessSeconds === 'number' &&
         Number.isFinite(existingData.totalAccessSeconds)
-          ? Math.max(0, Math.floor(existingData.totalAccessSeconds))
+          ? Math.max(0, Math.min(315360000, Math.floor(existingData.totalAccessSeconds)))
           : 0;
       const updatePayload: Record<string, unknown> = {
         ...baseMutableFields,
-        totalAccessSeconds: Math.max(existingAccess, safeAccessSeconds),
+        totalAccessSeconds: Math.min(315360000, Math.max(existingAccess, safeAccessSeconds)),
       };
 
       if (weekKeyValid && entry.weeklyGemsWeekKey) {

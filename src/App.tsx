@@ -61,7 +61,6 @@ import { IeltsHubPage } from './pages/IeltsHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
 import { VocabularyHubPage } from './pages/VocabularyHubPage';
 import { IpaChartPage } from './pages/IpaChartPage';
-import { VillageMenuPage } from './pages/VillageMenuPage';
 import type { AppRoute, LessonTab } from './types';
 import {
   buildStudyReminderCopy,
@@ -74,7 +73,6 @@ import {
 
 const ROUTE_TITLES: Record<AppRoute, string> = {
   dashboard: 'Buồng lái · Trang chủ',
-  'village-menu': 'Menu Ngôi Làng 3D',
   'pilot-hangar': 'Hangar Phi công 3D & Kho Ngọc',
   roadmap: 'Đường bay CEFR A1–C1 & Chuyên ngành',
   specialized: 'Tiếng Anh Chuyên ngành (ESP)',
@@ -465,9 +463,6 @@ function AppShell() {
                 onEnterFocusMode={(id) => handleEnterFocusMode(id, 'vocabulary')}
                 onNavigate={handleNavigate}
               />
-            )}
-            {route === 'village-menu' && (
-              <VillageMenuPage onNavigate={handleNavigate} />
             )}
             {route === 'pilot-hangar' && (
               <PilotHangarPage

@@ -62,13 +62,11 @@ service cloud.firestore {
         && (
           val == ''
           || (
-            val.size() >= 25
-            && val.size() <= 160
+            val.size() <= 160
             && val.matches('^/src/assets/images/pilot_avatar_[a-z0-9_]+\\.(jpg|jpeg|png|webp)$')
           )
           || (
-            val.size() >= 30
-            && val.size() <= 80000
+            val.size() <= 80000
             && val.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$')
           )
         );
@@ -241,13 +239,21 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPilotEquippedMap(p) {
+      return p is map
+        && p.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
+        && p.get('gender', 'male') in ['male', 'female']
+        && p.helmet is string && p.helmet.size() <= 64
+        && p.goggles is string && p.goggles.size() <= 64
+        && p.suit is string && p.suit.size() <= 64
+        && p.scarf is string && p.scarf.size() <= 64
+        && p.backpack is string && p.backpack.size() <= 64
+        && p.companion is string && p.companion.size() <= 64
+        && p.get('aircraft', '') is string && p.get('aircraft', '').size() <= 64;
+    }
+
     function isValidLeaderboardEntry(data) {
-      return data.keys().hasAll([
-          'uid', 'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
-          'completionPercent', 'learnedVocabCount', 'averageQuizScore', 'streakDays',
-          'isPublic', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
           'completionPercent', 'learnedVocabCount', 'averageQuizScore', 'streakDays',
           'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
@@ -255,43 +261,31 @@ service cloud.firestore {
           'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline',
           'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
         ])
-        && isValidId(data.uid)
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
-        && data.currentLevel is string && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
-        && data.completedLessons is number && data.completedLessons >= 0 && data.completedLessons <= 500
-        && data.totalLessons is number && data.totalLessons >= 1 && data.totalLessons <= 500
-        && data.completionPercent is number && data.completionPercent >= 0 && data.completionPercent <= 100
-        && data.learnedVocabCount is number && data.learnedVocabCount >= 0 && data.learnedVocabCount <= 5000
-        && data.averageQuizScore is number && data.averageQuizScore >= 0 && data.averageQuizScore <= 100
-        && data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 10000
-        && (!('gemsEarned' in data) || (data.gemsEarned is number && data.gemsEarned >= 0 && data.gemsEarned <= 10000000))
-        && (!('availableGems' in data) || (data.availableGems is number && data.availableGems >= 0 && data.availableGems <= 10000000))
-        && (!('weeklyGems' in data) || (data.weeklyGems is number && data.weeklyGems >= 0 && data.weeklyGems <= 10000000))
-        && (!('weeklyGemsWeekKey' in data) || (data.weeklyGemsWeekKey is string && data.weeklyGemsWeekKey.size() >= 7 && data.weeklyGemsWeekKey.size() <= 12 && data.weeklyGemsWeekKey.matches('^[0-9]{4}-W[0-5][0-9]$')))
-        && (!('weeklyGemsBaseline' in data) || (data.weeklyGemsBaseline is number && data.weeklyGemsBaseline >= 0 && data.weeklyGemsBaseline <= 10000000))
-        && (!('expPoints' in data) || (data.expPoints is number && data.expPoints >= 0 && data.expPoints <= 100000000))
-        && (!('weeklyExp' in data) || (data.weeklyExp is number && data.weeklyExp >= 0 && data.weeklyExp <= 100000000))
-        && (!('weeklyExpWeekKey' in data) || (data.weeklyExpWeekKey is string && data.weeklyExpWeekKey.size() >= 7 && data.weeklyExpWeekKey.size() <= 12 && data.weeklyExpWeekKey.matches('^[0-9]{4}-W[0-5][0-9]$')))
-        && (!('weeklyExpBaseline' in data) || (data.weeklyExpBaseline is number && data.weeklyExpBaseline >= 0 && data.weeklyExpBaseline <= 100000000))
-        && (!('monthlyExp' in data) || (data.monthlyExp is number && data.monthlyExp >= 0 && data.monthlyExp <= 100000000))
-        && (!('monthlyExpMonthKey' in data) || (data.monthlyExpMonthKey is string && data.monthlyExpMonthKey.size() == 7 && data.monthlyExpMonthKey.matches('^[0-9]{4}-(0[1-9]|1[0-2])$')))
-        && (!('monthlyExpBaseline' in data) || (data.monthlyExpBaseline is number && data.monthlyExpBaseline >= 0 && data.monthlyExpBaseline <= 100000000))
-        && (!('totalAccessSeconds' in data) || (data.totalAccessSeconds is number && data.totalAccessSeconds >= 0 && data.totalAccessSeconds <= 315360000))
+        && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && data.completedLessons >= 0 && data.completedLessons <= 500
+        && data.totalLessons >= 1 && data.totalLessons <= 500
+        && data.completionPercent >= 0 && data.completionPercent <= 100
+        && data.learnedVocabCount >= 0 && data.learnedVocabCount <= 5000
+        && data.averageQuizScore >= 0 && data.averageQuizScore <= 100
+        && data.streakDays >= 0 && data.streakDays <= 10000
+        && data.get('gemsEarned', 0) >= 0 && data.get('gemsEarned', 0) <= 10000000
+        && data.get('availableGems', 0) >= 0 && data.get('availableGems', 0) <= 10000000
+        && data.get('weeklyGems', 0) >= 0 && data.get('weeklyGems', 0) <= 10000000
+        && data.get('weeklyGemsWeekKey', '2026-W01').matches('^[0-9]{4}-W[0-5][0-9]$')
+        && data.get('weeklyGemsBaseline', 0) >= 0 && data.get('weeklyGemsBaseline', 0) <= 10000000
+        && data.get('expPoints', 0) >= 0 && data.get('expPoints', 0) <= 100000000
+        && data.get('weeklyExp', 0) >= 0 && data.get('weeklyExp', 0) <= 100000000
+        && data.get('weeklyExpWeekKey', '2026-W01').matches('^[0-9]{4}-W[0-5][0-9]$')
+        && data.get('weeklyExpBaseline', 0) >= 0 && data.get('weeklyExpBaseline', 0) <= 100000000
+        && data.get('monthlyExp', 0) >= 0 && data.get('monthlyExp', 0) <= 100000000
+        && data.get('monthlyExpMonthKey', '2026-01').matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+        && data.get('monthlyExpBaseline', 0) >= 0 && data.get('monthlyExpBaseline', 0) <= 100000000
+        && data.get('totalAccessSeconds', 0) >= 0 && data.get('totalAccessSeconds', 0) <= 315360000
         && (!('firstLoginAt' in data) || data.firstLoginAt is timestamp)
         && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)
-        && (!('pilotEquipped' in data) || (
-          data.pilotEquipped is map
-          && data.pilotEquipped.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
-          && data.pilotEquipped.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
-          && (!('gender' in data.pilotEquipped) || (data.pilotEquipped.gender is string && data.pilotEquipped.gender in ['male', 'female']))
-          && data.pilotEquipped.helmet is string && data.pilotEquipped.helmet.size() >= 1 && data.pilotEquipped.helmet.size() <= 64
-          && data.pilotEquipped.goggles is string && data.pilotEquipped.goggles.size() >= 1 && data.pilotEquipped.goggles.size() <= 64
-          && data.pilotEquipped.suit is string && data.pilotEquipped.suit.size() >= 1 && data.pilotEquipped.suit.size() <= 64
-          && data.pilotEquipped.scarf is string && data.pilotEquipped.scarf.size() >= 1 && data.pilotEquipped.scarf.size() <= 64
-          && data.pilotEquipped.backpack is string && data.pilotEquipped.backpack.size() >= 1 && data.pilotEquipped.backpack.size() <= 64
-          && data.pilotEquipped.companion is string && data.pilotEquipped.companion.size() >= 1 && data.pilotEquipped.companion.size() <= 64
-          && (!('aircraft' in data.pilotEquipped) || (data.pilotEquipped.aircraft is string && data.pilotEquipped.aircraft.size() >= 1 && data.pilotEquipped.aircraft.size() <= 64))
-        ))
+        && (!('pilotEquipped' in data) || isValidPilotEquippedMap(data.pilotEquipped))
         && (!('earnedBadges' in data) || (
           data.earnedBadges is list
           && data.earnedBadges.size() <= 5
@@ -1679,38 +1673,31 @@ service cloud.firestore {
       allow get: if isValidId(userId) && (
         isOwner(userId)
         || isAdmin()
-        || (resource != null && existing().isPublic == true)
+        || (resource != null && resource.data.isPublic == true)
       );
-      allow list: if existing().isPublic == true || isAdmin();
+      allow list: if resource.data.isPublic == true || isAdmin();
       allow create: if isVerifiedUser()
         && isValidId(userId)
-        && isValidLeaderboardEntry(incoming())
-        && incoming().uid == userId
+        && isValidLeaderboardEntry(request.resource.data)
+        && request.resource.data.uid == userId
         && (request.auth.uid == userId || isAdmin())
-        && (!('firstLoginAt' in incoming()) || incoming().firstLoginAt <= request.time + duration.value(5, 'm'))
-        && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt <= request.time + duration.value(5, 'm'))
-        && incoming().updatedAt == request.time
+        && (!('firstLoginAt' in request.resource.data) || request.resource.data.firstLoginAt <= request.time + duration.value(15, 'm'))
+        && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt <= request.time + duration.value(15, 'm'))
+        && request.resource.data.updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(userId));
       allow update: if isVerifiedUser()
         && isValidId(userId)
-        && isValidLeaderboardEntry(incoming())
-        && incoming().uid == existing().uid
-        && incoming().updatedAt == request.time
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.updatedAt == request.time
+        && isValidLeaderboardEntry(request.resource.data)
         && (
           (
             isOwner(userId)
-            && (!('firstLoginAt' in incoming()) || incoming().firstLoginAt <= request.time + duration.value(5, 'm'))
-            && (!('firstLoginAt' in existing()) || incoming().firstLoginAt == existing().firstLoginAt)
-            && (!('lastLoginAt' in incoming()) || incoming().lastLoginAt <= request.time + duration.value(5, 'm'))
-            && (!('totalAccessSeconds' in existing()) || !('totalAccessSeconds' in incoming()) || incoming().totalAccessSeconds >= existing().totalAccessSeconds)
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
-              'completionPercent', 'learnedVocabCount', 'averageQuizScore',
-              'streakDays', 'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
-              'expPoints', 'weeklyExp', 'weeklyExpWeekKey', 'weeklyExpBaseline',
-              'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline',
-              'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
-            ])
+            && (!('firstLoginAt' in request.resource.data) || request.resource.data.firstLoginAt <= request.time + duration.value(15, 'm'))
+            && (!('firstLoginAt' in resource.data) || request.resource.data.firstLoginAt == resource.data.firstLoginAt)
+            && (!('lastLoginAt' in request.resource.data) || request.resource.data.lastLoginAt <= request.time + duration.value(15, 'm'))
+            && request.resource.data.get('totalAccessSeconds', 0) >= resource.data.get('totalAccessSeconds', 0)
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['uid'])
           )
           || isAdmin()
         );
