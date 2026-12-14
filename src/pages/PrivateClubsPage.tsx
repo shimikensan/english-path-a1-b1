@@ -1913,6 +1913,22 @@ export function PrivateClubsPage() {
                               <button
                                 type="button"
                                 onClick={() =>
+                                  openRpsChallengeComposer({
+                                    opponentUid: member.uid,
+                                    opponentName: member.displayName,
+                                    opponentGems: member.gemsCount,
+                                    source: 'leaderboard',
+                                  })
+                                }
+                                title="Thách đấu Oẳn Tù Tì"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/45 text-[11px] font-bold text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/10 transition-colors cursor-pointer"
+                              >
+                                <Swords className="w-3.5 h-3.5" />
+                                <span>Oẳn Tù Tì</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
                                   setFarmTarget({
                                     uid: member.uid,
                                     displayName: member.displayName,
