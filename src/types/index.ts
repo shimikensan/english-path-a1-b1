@@ -333,6 +333,7 @@ export interface ClubMemberDoc {
   isOnline: boolean;
   joinedAt?: Timestamp | Date;
   lastActiveAt?: Timestamp | Date;
+  lastActiveAtMs?: number;
 }
 
 export interface ClubMessageDoc {

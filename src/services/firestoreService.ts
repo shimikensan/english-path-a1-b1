@@ -6,6 +6,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  limit,
   onSnapshot,
   query,
   runTransaction,
@@ -2587,12 +2588,23 @@ export async function upsertClubMemberPresence(params: {
   }
 }
 
+export async function heartbeatClubMemberPresence(uid: string): Promise<void> {
+  if (!uid) return;
+  const ref = doc(db, 'club_members', uid);
+  try {
+    await updateDoc(ref, {
+      isOnline: true,
+      lastActiveAt: serverTimestamp(),
+    });
+  } catch {
+    // Best-effort heartbeat; ignore quota or not-yet-created errors
+  }
+}
+
 export async function setClubMemberOffline(uid: string): Promise<void> {
   if (!uid) return;
   const ref = doc(db, 'club_members', uid);
   try {
-    const existing = await getDoc(ref);
-    if (!existing.exists()) return;
     await updateDoc(ref, {
       isOnline: false,
       lastActiveAt: serverTimestamp(),
@@ -2607,16 +2619,25 @@ export function subscribeClubMembers(
   onError?: (error: unknown) => void
 ): Unsubscribe {
   const path = 'club_members';
+  // Only subscribe to members flagged online in the 3D room (bounded for quota efficiency;
+  // staleness TTL is enforced client-side using lastActiveAtMs)
+  const q = query(collection(db, path), where('isOnline', '==', true), limit(60));
   return onSnapshot(
-    collection(db, path),
+    q,
     (snapshot) => {
       const items = snapshot.docs
-        .map((d) => d.data() as ClubMemberDoc)
-        .filter((m) => Boolean(m && m.uid))
-        .sort((a, b) => {
-          if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
-          return getTimestampMillis(b.lastActiveAt) - getTimestampMillis(a.lastActiveAt);
-        });
+        .map((d) => {
+          const data = d.data() as ClubMemberDoc;
+          const lastActiveAtMs = d.metadata.hasPendingWrites
+            ? 0
+            : getTimestampMillis(data.lastActiveAt);
+          return {
+            ...data,
+            lastActiveAtMs,
+          };
+        })
+        .filter((m) => Boolean(m && m.uid && m.isOnline))
+        .sort((a, b) => (b.lastActiveAtMs ?? 0) - (a.lastActiveAtMs ?? 0));
       onData(items);
     },
     (error) => {

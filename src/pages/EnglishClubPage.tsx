@@ -36,6 +36,7 @@ import { DEFAULT_EQUIPPED_GEAR, PILOT_GEAR_CATALOG } from '../data/pilotGearCata
 import {
   buildClubPairId,
   DEFAULT_CLUB_MUSIC_CONFIG,
+  heartbeatClubMemberPresence,
   sendClubDirectMessage,
   setClubMemberOffline,
   subscribeClubMembers,
@@ -60,6 +61,9 @@ import { ClubMusicEngine } from '../utils/clubMusicEngine';
 
 const STORAGE_STATUS_KEY = 'pilot_club_status_text_v1';
 const STORAGE_NIGHT_MODE_KEY = 'pilot_club_night_mode_v1';
+const CLUB_HEARTBEAT_INTERVAL_MS = 45_000;
+const CLUB_PRESENCE_TTL_MS = 120_000;
+const CLUB_PRESENCE_SWEEP_MS = 20_000;
 
 const PRESET_GREETINGS = [
   'Hi! Let’s practice English together!',
@@ -169,6 +173,8 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
   // UI state inside 3D club
   const [selectedPartnerUid, setSelectedPartnerUid] = useState<string | null>(null);
+  const [selectedPartnerSnapshot, setSelectedPartnerSnapshot] = useState<ClubMemberDoc | null>(null);
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   const [readCountsByPartner, setReadCountsByPartner] = useState<Record<string, number>>({});
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [rosterOpen, setRosterOpen] = useState(false);
@@ -190,11 +196,29 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     seq: 0,
   });
 
-  // Refs for WebSocket, chat bubble sequence, & throttled position sync
+  // Refs for WebSocket, chat bubble sequence, presence freshness, & throttled position sync
   const wsRef = useRef<WebSocket | null>(null);
   const localPosRef = useRef(getInitialSpawnPosition(currentUid || 'pilot'));
+  const localProfileRef = useRef({
+    displayName: currentDisplayName,
+    currentLevel,
+    avatarGender: localAvatarGender,
+    pilotEquipped: localPilotEquipped,
+    statusText: statusText.trim(),
+  });
+  localProfileRef.current = {
+    displayName: currentDisplayName,
+    currentLevel,
+    avatarGender: localAvatarGender,
+    pilotEquipped: localPilotEquipped,
+    statusText: statusText.trim(),
+  };
   const hydratedInitialPosRef = useRef(false);
   const lastFirestorePosSyncRef = useRef<number>(0);
+  const serverClockOffsetRef = useRef<number>(0);
+  const lastPresenceWriteAtRef = useRef<number>(0);
+  const lastOwnServerActiveAtRef = useRef<number>(0);
+  const recentlyLeftAtRef = useRef<Record<string, number>>({});
   const bubbleSeqRef = useRef<number>(0);
   const emojiSeqRef = useRef<number>(0);
   const clubEnteredAtRef = useRef<number>(Date.now());
@@ -267,8 +291,25 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     const unsubMembers = subscribeClubMembers(
       (members) => {
         setFirestoreMembers(members);
+        setPresenceNowMs(Date.now());
+
+        const existingMe = members.find((m) => m.uid === currentUid);
+        if (existingMe) {
+          // Calibrate server-vs-local clock offset strictly from our own confirmed presence writes
+          const ownServerMs = existingMe.lastActiveAtMs ?? 0;
+          const nowLocal = Date.now();
+          if (
+            ownServerMs > 0 &&
+            ownServerMs !== lastOwnServerActiveAtRef.current &&
+            lastPresenceWriteAtRef.current > 0 &&
+            nowLocal - lastPresenceWriteAtRef.current < 15_000
+          ) {
+            lastOwnServerActiveAtRef.current = ownServerMs;
+            serverClockOffsetRef.current = ownServerMs - nowLocal;
+          }
+        }
+
         if (!hydratedInitialPosRef.current) {
-          const existingMe = members.find((m) => m.uid === currentUid);
           if (existingMe && Number.isFinite(existingMe.posX) && Number.isFinite(existingMe.posZ)) {
             localPosRef.current = {
               posX: existingMe.posX,
@@ -306,7 +347,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     };
   }, [currentUid]);
 
-  // Auto-enter 3D Club immediately with the synced 3D Pilot character (no character selection lobby)
+  // Auto-enter 3D Club immediately with the synced 3D Pilot character & propagate profile/gear updates
   useEffect(() => {
     if (!currentUid) return;
 
@@ -315,6 +356,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
       recordStudyActivity();
     }
 
+    lastPresenceWriteAtRef.current = Date.now();
     void upsertClubMemberPresence({
       uid: currentUid,
       displayName: currentDisplayName,
@@ -326,7 +368,26 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
       posZ: localPosRef.current.posZ,
       rotationY: localPosRef.current.rotationY,
       isOnline: true,
+    }).then(() => {
+      lastPresenceWriteAtRef.current = Date.now();
     });
+
+    if (wsRef.current?.readyState === WebSocket.OPEN) {
+      wsRef.current.send(
+        JSON.stringify({
+          type: 'club:join',
+          uid: currentUid,
+          displayName: currentDisplayName,
+          currentLevel,
+          avatarGender: localAvatarGender,
+          pilotEquipped: localPilotEquipped,
+          statusText: statusText.trim(),
+          posX: localPosRef.current.posX,
+          posZ: localPosRef.current.posZ,
+          rotationY: localPosRef.current.rotationY,
+        })
+      );
+    }
   }, [
     currentUid,
     currentDisplayName,
@@ -336,6 +397,61 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     statusText,
     recordStudyActivity,
   ]);
+
+  // Keep Firestore presence fresh while inside the 3D club & periodically sweep stale members
+  useEffect(() => {
+    if (!currentUid) return;
+
+    const sendHeartbeat = () => {
+      if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      lastPresenceWriteAtRef.current = Date.now();
+      void heartbeatClubMemberPresence(currentUid).then(() => {
+        lastPresenceWriteAtRef.current = Date.now();
+      });
+    };
+
+    const heartbeatTimer = window.setInterval(sendHeartbeat, CLUB_HEARTBEAT_INTERVAL_MS);
+    const sweepTimer = window.setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, CLUB_PRESENCE_SWEEP_MS);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine !== false) {
+        sendHeartbeat();
+        setPresenceNowMs(Date.now());
+      }
+    };
+
+    const handleOnline = () => {
+      const latest = localProfileRef.current;
+      lastPresenceWriteAtRef.current = Date.now();
+      void upsertClubMemberPresence({
+        uid: currentUid,
+        displayName: latest.displayName,
+        currentLevel: latest.currentLevel,
+        avatarGender: latest.avatarGender,
+        pilotEquipped: latest.pilotEquipped,
+        statusText: latest.statusText,
+        posX: localPosRef.current.posX,
+        posZ: localPosRef.current.posZ,
+        rotationY: localPosRef.current.rotationY,
+        isOnline: true,
+      }).then(() => {
+        lastPresenceWriteAtRef.current = Date.now();
+      });
+      setPresenceNowMs(Date.now());
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      window.clearInterval(heartbeatTimer);
+      window.clearInterval(sweepTimer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('online', handleOnline);
+    };
+  }, [currentUid]);
 
   // Surface floating 3D chat bubbles for brand-new incoming Firestore messages while in club
   useEffect(() => {
@@ -379,15 +495,16 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
           socket.close();
           return;
         }
+        const latest = localProfileRef.current;
         socket.send(
           JSON.stringify({
             type: 'club:join',
             uid: currentUid,
-            displayName: currentDisplayName,
-            currentLevel,
-            avatarGender: localAvatarGender,
-            pilotEquipped: localPilotEquipped,
-            statusText: statusText.trim(),
+            displayName: latest.displayName,
+            currentLevel: latest.currentLevel,
+            avatarGender: latest.avatarGender,
+            pilotEquipped: latest.pilotEquipped,
+            statusText: latest.statusText,
             posX: localPosRef.current.posX,
             posZ: localPosRef.current.posZ,
             rotationY: localPosRef.current.rotationY,
@@ -407,7 +524,10 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         if (data.type === 'club:roster' && Array.isArray(data.members)) {
           const nextMap: Record<string, WsLiveMember> = {};
           (data.members as WsLiveMember[]).forEach((m) => {
-            if (m && m.uid) nextMap[m.uid] = m;
+            if (m && m.uid) {
+              nextMap[m.uid] = m;
+              delete recentlyLeftAtRef.current[m.uid];
+            }
           });
           setWsLiveMap(nextMap);
           return;
@@ -416,6 +536,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         if (data.type === 'club:member_joined' && data.member) {
           const m = data.member as WsLiveMember;
           if (!m.uid) return;
+          delete recentlyLeftAtRef.current[m.uid];
           setWsLiveMap((prev) => ({ ...prev, [m.uid]: m }));
           return;
         }
@@ -440,6 +561,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
         if (data.type === 'club:member_left' && typeof data.uid === 'string') {
           const leftUid = data.uid;
+          recentlyLeftAtRef.current[leftUid] = Date.now();
           setWsLiveMap((prev) => {
             if (!prev[leftUid]) return prev;
             const copy = { ...prev };
@@ -447,6 +569,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
             return copy;
           });
           setTypingUids((prev) => ({ ...prev, [leftUid]: false }));
+          setPresenceNowMs(Date.now());
           return;
         }
 
@@ -513,43 +636,64 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
 
     connectWs();
 
-    const handleBeforeUnload = () => {
+    const notifyLeave = () => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(JSON.stringify({ type: 'club:leave' }));
+        } catch {
+          // Ignore send failures during unload
+        }
+      }
       void setClubMemberOffline(currentUid);
     };
-    window.addEventListener('beforeunload', handleBeforeUnload);
+
+    window.addEventListener('pagehide', notifyLeave);
+    window.addEventListener('beforeunload', notifyLeave);
 
     return () => {
       cancelled = true;
-      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', notifyLeave);
+      window.removeEventListener('beforeunload', notifyLeave);
       if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
       if (wsRef.current) {
+        if (wsRef.current.readyState === WebSocket.OPEN) {
+          try {
+            wsRef.current.send(JSON.stringify({ type: 'club:leave' }));
+          } catch {
+            // Ignore send failures on cleanup
+          }
+        }
         wsRef.current.close();
         wsRef.current = null;
       }
       setWsLiveMap({});
       void setClubMemberOffline(currentUid);
     };
-  }, [
-    currentUid,
-    currentDisplayName,
-    currentLevel,
-    localPilotEquipped,
-    statusText,
-    showChatBubble,
-    triggerEmojiBurst,
-  ]);
+  }, [currentUid, showChatBubble, triggerEmojiBurst]);
 
-  // Merge Firestore persistent members + live WebSocket roster (zero fake bots!)
+  // Show ONLY members who are currently inside the 3D Club AND online (zero offline/stale ghosts!)
   const mergedMembers = useMemo<ClubMemberDoc[]>(() => {
     const map = new Map<string, ClubMemberDoc>();
+    const adjustedNowMs = presenceNowMs + serverClockOffsetRef.current;
 
-    // Seed from Firestore first
+    // 1. Include Firestore members ONLY if marked online AND freshly heartbeated within TTL
     firestoreMembers.forEach((m) => {
-      map.set(m.uid, { ...m });
+      if (!m.uid || m.uid === currentUid || !m.isOnline) return;
+      const lastMs = m.lastActiveAtMs ?? 0;
+      if (lastMs <= 0) return;
+      if (adjustedNowMs - lastMs > CLUB_PRESENCE_TTL_MS) return;
+
+      const leftLocalMs = recentlyLeftAtRef.current[m.uid];
+      if (leftLocalMs && lastMs <= leftLocalMs + serverClockOffsetRef.current + 1500) {
+        return;
+      }
+
+      map.set(m.uid, { ...m, isOnline: true });
     });
 
-    // Overlay real-time WebSocket positions, Pilot gear & live online presence
+    // 2. Overlay live WebSocket roster (actively connected to /ws/club right now)
     Object.values(wsLiveMap).forEach((live) => {
+      if (!live.uid || live.uid === currentUid) return;
       const existing = map.get(live.uid);
       map.set(live.uid, {
         uid: live.uid,
@@ -567,7 +711,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
       });
     });
 
-    // Always guarantee local user appears immediately with their synced 3D Pilot gear
+    // 3. Always guarantee local user appears immediately while inside the 3D club
     if (currentUid) {
       map.set(currentUid, {
         uid: currentUid,
@@ -586,12 +730,12 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     return Array.from(map.values()).sort((a, b) => {
       if (a.uid === currentUid) return -1;
       if (b.uid === currentUid) return 1;
-      if (a.isOnline !== b.isOnline) return a.isOnline ? -1 : 1;
       return a.displayName.localeCompare(b.displayName);
     });
   }, [
     firestoreMembers,
     wsLiveMap,
+    presenceNowMs,
     currentUid,
     currentDisplayName,
     currentLevel,
@@ -647,13 +791,30 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     );
   }, [selectedPartnerUid, incomingCountByUid]);
 
-  const selectedPartner = useMemo(
+  const liveSelectedPartner = useMemo(
     () =>
       selectedPartnerUid
         ? mergedMembers.find((m) => m.uid === selectedPartnerUid && m.uid !== currentUid) || null
         : null,
     [mergedMembers, selectedPartnerUid, currentUid]
   );
+
+  useEffect(() => {
+    if (liveSelectedPartner) {
+      setSelectedPartnerSnapshot(liveSelectedPartner);
+    } else if (!selectedPartnerUid) {
+      setSelectedPartnerSnapshot(null);
+    }
+  }, [liveSelectedPartner, selectedPartnerUid]);
+
+  const selectedPartner = useMemo<ClubMemberDoc | null>(() => {
+    if (!selectedPartnerUid) return null;
+    if (liveSelectedPartner) return liveSelectedPartner;
+    if (selectedPartnerSnapshot && selectedPartnerSnapshot.uid === selectedPartnerUid) {
+      return { ...selectedPartnerSnapshot, isOnline: false };
+    }
+    return null;
+  }, [selectedPartnerUid, liveSelectedPartner, selectedPartnerSnapshot]);
 
   const activeConversationMessages = useMemo(() => {
     if (!selectedPartnerUid || !currentUid) return [];
@@ -763,7 +924,19 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
     setStatusPopoverOpen(false);
     setEmojiPopoverOpen(false);
     setSelectedPartnerUid(null);
+    setSelectedPartnerSnapshot(null);
     setRosterOpen(false);
+    if (wsRef.current) {
+      if (wsRef.current.readyState === WebSocket.OPEN) {
+        try {
+          wsRef.current.send(JSON.stringify({ type: 'club:leave' }));
+        } catch {
+          // Ignore send failures on leave
+        }
+      }
+      wsRef.current.close();
+      wsRef.current = null;
+    }
     if (currentUid) {
       await setClubMemberOffline(currentUid);
     }
@@ -826,6 +999,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
       const now = Date.now();
       if (isFinal && now - lastFirestorePosSyncRef.current > 2500 && currentUid) {
         lastFirestorePosSyncRef.current = now;
+        lastPresenceWriteAtRef.current = now;
         void upsertClubMemberPresence({
           uid: currentUid,
           displayName: currentDisplayName,
@@ -837,6 +1011,8 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
           posZ,
           rotationY,
           isOnline: true,
+        }).then(() => {
+          lastPresenceWriteAtRef.current = Date.now();
         });
       }
     },
@@ -1135,7 +1311,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
         <div className="absolute bottom-28 left-1/2 -translate-x-1/2 z-20 w-[min(360px,calc(100%-1.5rem))] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-2xl shadow-2xl overflow-hidden">
           <div className="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
             <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-              Thành viên Câu lạc bộ ({mergedMembers.length})
+              Đang online trong phòng ({mergedMembers.length})
             </span>
             <button
               type="button"
@@ -1394,7 +1570,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
                 }`}
               >
                 <Users className="w-3.5 h-3.5 shrink-0" />
-                <span className="tabular-nums">Thành viên ({mergedMembers.length})</span>
+                <span className="tabular-nums">Trong phòng ({mergedMembers.length})</span>
               </button>
 
               <button
@@ -1550,6 +1726,7 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
           }
           onClose={() => {
             setSelectedPartnerUid(null);
+            setSelectedPartnerSnapshot(null);
             setLocalTyping(false);
             setTtsSpeakerUid(null);
           }}

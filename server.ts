@@ -609,6 +609,44 @@ async function startServer() {
   };
 
   const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+  const clubAliveMap = new WeakMap<WebSocket, boolean>();
+
+  const removeClubSocketAndNotify = (sock: WebSocket) => {
+    const leaving = clubSockets.get(sock);
+    if (!leaving) return;
+    clubSockets.delete(sock);
+
+    // Only broadcast leave if no other open tab belongs to this uid
+    let stillConnected = false;
+    clubSockets.forEach((client) => {
+      if (client.uid === leaving.uid) stillConnected = true;
+    });
+    if (!stillConnected) {
+      broadcastClub({
+        type: 'club:member_left',
+        uid: leaving.uid,
+      });
+    }
+  };
+
+  // Sweep unresponsive/zombie club sockets every 30s so disconnected users never linger in the room
+  const clubPingTimer = setInterval(() => {
+    wss.clients.forEach((client) => {
+      if (clubAliveMap.get(client) === false) {
+        removeClubSocketAndNotify(client);
+        client.terminate();
+        return;
+      }
+      clubAliveMap.set(client, false);
+      try {
+        client.ping();
+      } catch {
+        removeClubSocketAndNotify(client);
+        client.terminate();
+      }
+    });
+  }, 30_000);
+  clubPingTimer.unref();
 
   server.on('upgrade', (req, socket, head) => {
     let pathname = '';
@@ -626,7 +664,13 @@ async function startServer() {
   });
 
   wss.on('connection', (ws) => {
+    clubAliveMap.set(ws, true);
+    ws.on('pong', () => {
+      clubAliveMap.set(ws, true);
+    });
+
     ws.on('message', (rawData) => {
+      clubAliveMap.set(ws, true);
       let msg: Record<string, unknown>;
       try {
         msg = JSON.parse(String(rawData)) as Record<string, unknown>;
@@ -692,6 +736,11 @@ async function startServer() {
           },
           ws
         );
+        return;
+      }
+
+      if (msg.type === 'club:leave') {
+        removeClubSocketAndNotify(ws);
         return;
       }
 
@@ -813,25 +862,11 @@ async function startServer() {
     });
 
     ws.on('close', () => {
-      const leaving = clubSockets.get(ws);
-      if (!leaving) return;
-      clubSockets.delete(ws);
-
-      // Only broadcast leave if no other open tab belongs to this uid
-      let stillConnected = false;
-      clubSockets.forEach((client) => {
-        if (client.uid === leaving.uid) stillConnected = true;
-      });
-      if (!stillConnected) {
-        broadcastClub({
-          type: 'club:member_left',
-          uid: leaving.uid,
-        });
-      }
+      removeClubSocketAndNotify(ws);
     });
 
     ws.on('error', () => {
-      clubSockets.delete(ws);
+      removeClubSocketAndNotify(ws);
     });
   });
 
