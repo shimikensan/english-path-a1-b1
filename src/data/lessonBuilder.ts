@@ -152,19 +152,47 @@ export function buildLesson(bp: LessonBlueprint): LessonDoc {
 
   chosenFill.forEach((target, qOffset) => {
     const regex = new RegExp(`\\b${escapeRegExp(target.word)}\\b`, 'i');
-    const blankSentence = regex.test(target.exampleEn)
+    const hasBlankMatch = regex.test(target.exampleEn);
+    const blankSentence = hasBlankMatch
       ? target.exampleEn.replace(regex, '_______')
       : `Choose the best word meaning "${target.meaningVi}": _______`;
-    const targetIdx = vocabulary.findIndex((v) => v.id === target.id);
-    const distractors = [
-      vocabulary[(targetIdx + 1) % vocabulary.length].word,
-      vocabulary[(targetIdx + 4) % vocabulary.length].word,
-      vocabulary[(targetIdx + 7) % vocabulary.length].word,
-    ];
+
+    // Prefer distractors with a DIFFERENT part of speech so only the target word fits grammatically
+    const targetLower = target.word.toLowerCase();
+    const otherWords = vocabulary.filter(
+      (v) => v.id !== target.id && v.word.toLowerCase() !== targetLower
+    );
+    const differentPosPool = otherWords.filter((v) => v.partOfSpeech !== target.partOfSpeech);
+    const samePosPool = otherWords.filter((v) => v.partOfSpeech === target.partOfSpeech);
+
+    const pickRotated = (pool: VocabularyItem[], count: number, offset: number): VocabularyItem[] => {
+      if (pool.length === 0 || count <= 0) return [];
+      const start = offset % pool.length;
+      const result: VocabularyItem[] = [];
+      for (let i = 0; i < Math.min(count, pool.length); i++) {
+        result.push(pool[(start + i) % pool.length]);
+      }
+      return result;
+    };
+
+    const chosenDifferentPos = pickRotated(differentPosPool, 3, bp.order + qOffset * 2);
+    const remainingNeeded = 3 - chosenDifferentPos.length;
+    const chosenSamePos = pickRotated(samePosPool, remainingNeeded, bp.order + qOffset * 3 + 1);
+    const distractorItems = [...chosenDifferentPos, ...chosenSamePos];
+    const distractors = distractorItems.map((v) => v.word);
+    const hasSamePosDistractor = chosenSamePos.length > 0;
+
     const { options, correctIndex } = buildOptions(target.word, distractors, bp.order + qOffset + 2);
+    // When a lesson lacks 3 different-POS words and a same-POS distractor is included,
+    // display the Vietnamese sentence meaning so only one answer is unambiguously correct.
+    const meaningCue =
+      hasBlankMatch && hasSamePosDistractor && target.exampleVi
+        ? ` (Nghĩa: "${target.exampleVi}")`
+        : '';
+
     generatedQuiz.push({
       type: 'fill_blank',
-      question: `Điền từ thích hợp vào chỗ trống: "${blankSentence}"`,
+      question: `Điền từ thích hợp vào chỗ trống: "${blankSentence}"${meaningCue}`,
       options,
       correctIndex,
       explanationVi: `Đáp án đúng là "${target.word}" (${target.meaningVi}). Câu hoàn chỉnh: "${target.exampleEn}" — "${target.exampleVi}".`,

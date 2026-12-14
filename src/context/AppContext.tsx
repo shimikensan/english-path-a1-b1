@@ -1214,7 +1214,39 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       baseFirestore = baseFirestore.filter((l) => l.levelId !== 'IELTS');
     }
 
-    const existingIds = new Set(baseFirestore.map((l) => l.lessonId));
+    const stripMeaningCue = (text: string): string =>
+      text.replace(/\s*\(Nghĩa:\s*"[\s\S]*"\)\s*$/i, '').trim();
+
+    const defaultLessonMap = new Map(ALL_DEFAULT_LESSONS.map((l) => [l.lessonId, l]));
+    const normalizedBase = baseFirestore.map((lesson) => {
+      const def = defaultLessonMap.get(lesson.lessonId);
+      if (!def || !Array.isArray(lesson.quiz) || lesson.quiz.length === 0) return lesson;
+      const defFills = def.quiz.filter((q) => q.type === 'fill_blank');
+      if (defFills.length === 0) return lesson;
+      const defFillById = new Map(defFills.map((q) => [q.id, q]));
+      const defFillByStem = new Map(
+        defFills.map((q) => [stripMeaningCue(q.question), q])
+      );
+      let changed = false;
+      const nextQuiz = lesson.quiz.map((q) => {
+        if (q.type !== 'fill_blank') return q;
+        const stem = typeof q.question === 'string' ? stripMeaningCue(q.question) : '';
+        const upgraded = defFillById.get(q.id) ?? (stem ? defFillByStem.get(stem) : undefined);
+        if (!upgraded) return q;
+        const currentAns = q.options?.[q.correctIndex];
+        const upgradedAns = upgraded.options?.[upgraded.correctIndex];
+        const isLegacyAutoFill =
+          typeof q.question === 'string' &&
+          q.question.startsWith('Điền từ thích hợp vào chỗ trống:') &&
+          currentAns === upgradedAns;
+        if (!isLegacyAutoFill) return q;
+        changed = true;
+        return { ...upgraded, id: q.id || upgraded.id };
+      });
+      return changed ? { ...lesson, quiz: nextQuiz } : lesson;
+    });
+
+    const existingIds = new Set(normalizedBase.map((l) => l.lessonId));
     const missingExtended = ALL_DEFAULT_LESSONS.filter(
       (l) =>
         (l.levelId === 'B2' ||
@@ -1224,7 +1256,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           l.levelId === 'IELTS') &&
         !existingIds.has(l.lessonId)
     );
-    return [...baseFirestore, ...missingExtended].sort((a, b) => {
+    return [...normalizedBase, ...missingExtended].sort((a, b) => {
       const rankDiff = getLevelSortRank(a.levelId, 99) - getLevelSortRank(b.levelId, 99);
       if (rankDiff !== 0) return rankDiff;
       return a.order - b.order;
