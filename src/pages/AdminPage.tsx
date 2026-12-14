@@ -505,6 +505,16 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
     setRevokedUsersList((prev) => prev.filter((r) => r.uid !== restoredUid));
   }, []);
 
+  const handleUserRenamed = useCallback(
+    async (targetUid: string, newFullName: string) => {
+      setUsersList((prev) =>
+        prev.map((u) => (u.uid === targetUid ? { ...u, fullName: newFullName } : u))
+      );
+      await refreshLeaderboard(true);
+    },
+    [refreshLeaderboard]
+  );
+
   const globalAvgScore = useMemo(() => {
     if (allQuizResults.length === 0) return 0;
     const sum = allQuizResults.reduce((acc, r) => acc + r.score, 0);
@@ -1501,6 +1511,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
           onUserDeleted={handleUserDeleted}
           onRevokedUserRestored={handleRevokedUserRestored}
           onGemsGranted={() => refreshLeaderboard(true)}
+          onUserRenamed={handleUserRenamed}
           addToast={addToast}
         />
       )}

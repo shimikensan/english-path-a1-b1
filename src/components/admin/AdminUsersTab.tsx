@@ -6,6 +6,7 @@ import {
   Gem,
   KeyRound,
   Mail,
+  Pencil,
   RefreshCw,
   RotateCcw,
   Search,
@@ -22,6 +23,7 @@ import { BOOTSTRAPPED_ADMIN_EMAIL, isFirestoreQuotaError } from '../../firebase'
 import {
   adminDeleteUserAccount,
   adminGrantGemsToUser,
+  adminRenameUser,
   adminRestoreRevokedUser,
   adminSendUserPasswordResetEmail,
 } from '../../services/firestoreService';
@@ -55,6 +57,7 @@ interface AdminUsersTabProps {
   onToggleAdminRole: (target: UserProfile, currentlyAdmin: boolean) => void;
   onUserDeleted: (deletedUid: string, revokedRecord: RevokedUserDoc, deletedDocsCount: number) => void;
   onRevokedUserRestored: (restoredUid: string) => void;
+  onUserRenamed?: (targetUid: string, newFullName: string) => Promise<void> | void;
   onGemsGranted?: () => Promise<void> | void;
   addToast: (type: 'success' | 'error' | 'info' | 'reminder', message: string) => void;
 }
@@ -77,12 +80,19 @@ export function AdminUsersTab({
   onToggleAdminRole,
   onUserDeleted,
   onRevokedUserRestored,
+  onUserRenamed,
   onGemsGranted,
   addToast,
 }: AdminUsersTabProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL');
   const [engagementSort, setEngagementSort] = useState<EngagementSort>('DEFAULT');
+
+  // Rename user modal state
+  const [renameTarget, setRenameTarget] = useState<UserProfile | null>(null);
+  const [renameInput, setRenameInput] = useState('');
+  const [renameSubmitting, setRenameSubmitting] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
 
   // Grant Gems modal state
   const [gemTarget, setGemTarget] = useState<UserProfile | null>(null);
@@ -111,15 +121,16 @@ export function AdminUsersTab({
   const [restoreSubmitting, setRestoreSubmitting] = useState(false);
 
   useEffect(() => {
-    if (!gemTarget) return;
+    if (!gemTarget && !renameTarget) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !gemSubmitting) {
-        setGemTarget(null);
+      if (e.key === 'Escape') {
+        if (gemTarget && !gemSubmitting) setGemTarget(null);
+        if (renameTarget && !renameSubmitting) setRenameTarget(null);
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [gemTarget, gemSubmitting]);
+  }, [gemTarget, gemSubmitting, renameTarget, renameSubmitting]);
 
   const adminUidSet = useMemo(() => new Set(adminsList.map((a) => a.uid)), [adminsList]);
   const leaderboardByUid = useMemo(() => {
@@ -173,6 +184,69 @@ export function AdminUsersTab({
       return secB - secA;
     });
   }, [usersList, adminUidSet, leaderboardByUid, searchQuery, roleFilter, engagementSort]);
+
+  const openRenameModal = (target: UserProfile) => {
+    setRenameTarget(target);
+    setRenameInput(target.fullName);
+    setRenameError(null);
+  };
+
+  const normalizedRenameValue = useMemo(
+    () => renameInput.replace(/\s+/g, ' ').trim(),
+    [renameInput]
+  );
+
+  const isRenameValid = Boolean(
+    renameTarget &&
+      normalizedRenameValue.length >= 1 &&
+      normalizedRenameValue.length <= 100 &&
+      normalizedRenameValue !== renameTarget.fullName.trim()
+  );
+
+  const handleConfirmRenameUser = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    if (!renameTarget || renameSubmitting) return;
+    if (!normalizedRenameValue) {
+      setRenameError('Vui lòng nhập tên hiển thị mới (tối đa 100 ký tự).');
+      return;
+    }
+    if (normalizedRenameValue.length > 100) {
+      setRenameError('Tên hiển thị không được vượt quá 100 ký tự.');
+      return;
+    }
+    if (normalizedRenameValue === renameTarget.fullName.trim()) {
+      setRenameError('Tên mới đang trùng với tên hiện tại.');
+      return;
+    }
+
+    setRenameSubmitting(true);
+    setRenameError(null);
+    try {
+      const result = await adminRenameUser({
+        targetUid: renameTarget.uid,
+        newFullName: normalizedRenameValue,
+      });
+      addToast(
+        'success',
+        `Đã đổi tên "${renameTarget.fullName}" thành "${result.fullName}" và đồng bộ hiển thị.`
+      );
+      const renamedUid = renameTarget.uid;
+      setRenameTarget(null);
+      if (onUserRenamed) {
+        await onUserRenamed(renamedUid, result.fullName);
+      }
+    } catch (err) {
+      const msg = isFirestoreQuotaError(err)
+        ? 'Firestore đang tạm chạm giới hạn lượt đọc/ghi hôm nay. Vui lòng thử lại sau.'
+        : err instanceof Error && !err.message.trim().startsWith('{')
+          ? err.message
+          : 'Không thể đổi tên tài khoản lúc này. Vui lòng thử lại.';
+      setRenameError(msg);
+      addToast('error', msg);
+    } finally {
+      setRenameSubmitting(false);
+    }
+  };
 
   const openGrantGemsModal = (target: UserProfile) => {
     setGemTarget(target);
@@ -566,6 +640,19 @@ export function AdminUsersTab({
                           <Gem className="w-3.5 h-3.5" />
                           + Ngọc
                         </button>
+
+                        {canSendReset && (
+                          <button
+                            type="button"
+                            disabled={busyUserUid === u.uid}
+                            onClick={() => openRenameModal(u)}
+                            title="Đổi tên hiển thị của tài khoản này"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-indigo-300 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/35 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-950/65 text-xs font-semibold transition-colors disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                            Đổi tên
+                          </button>
+                        )}
 
                         {canSendReset && (
                           <button
@@ -1135,6 +1222,116 @@ export function AdminUsersTab({
                       : isGemAmountValid
                         ? `Bổ sung +${parsedGemAmount.toLocaleString('vi-VN')} Ngọc`
                         : 'Xác nhận bổ sung'}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>,
+          document.body
+        )}
+
+      {/* MODAL 5 (PORTALED): ADMIN RENAME USER */}
+      {renameTarget &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[90] bg-slate-950/70 backdrop-blur-xs flex items-center justify-center p-4"
+            onClick={() => {
+              if (!renameSubmitting) setRenameTarget(null);
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-rename-user-title"
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 border border-indigo-200 dark:border-indigo-900/70 rounded-2xl max-w-md w-full flex flex-col overflow-hidden shadow-2xl"
+            >
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-indigo-100 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 flex items-center justify-center shrink-0">
+                    <Pencil className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <h3
+                      id="admin-rename-user-title"
+                      className="text-base font-bold text-slate-900 dark:text-white"
+                    >
+                      Đổi tên người dùng
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                      {renameTarget.fullName} · {renameTarget.email}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  disabled={renameSubmitting}
+                  onClick={() => setRenameTarget(null)}
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+                  aria-label="Đóng cửa sổ đổi tên"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              <form onSubmit={(e) => void handleConfirmRenameUser(e)} className="p-5 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="admin-rename-user-input"
+                      className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      Tên hiển thị mới
+                    </label>
+                    <span className="text-[11px] text-slate-400 tabular-nums">
+                      {normalizedRenameValue.length}/100
+                    </span>
+                  </div>
+                  <input
+                    id="admin-rename-user-input"
+                    type="text"
+                    autoFocus
+                    maxLength={100}
+                    disabled={renameSubmitting}
+                    value={renameInput}
+                    onChange={(e) => {
+                      setRenameInput(e.target.value);
+                      setRenameError(null);
+                    }}
+                    placeholder="Nhập họ tên mới cho học viên..."
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-950 text-sm font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1.5 leading-relaxed">
+                    Tên mới sẽ được cập nhật trực tiếp vào hồ sơ tài khoản và tự động đồng bộ sang
+                    Bảng xếp hạng, Club riêng, Câu lạc bộ 3D và thông tin cặp đôi (nếu có).
+                  </p>
+                </div>
+
+                {renameError && (
+                  <div
+                    role="alert"
+                    className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-xs text-rose-700 dark:text-rose-300"
+                  >
+                    {renameError}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    disabled={renameSubmitting}
+                    onClick={() => setRenameTarget(null)}
+                    className="px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    Hủy
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={!isRenameValid || renameSubmitting}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-sm font-semibold text-white transition-colors"
+                  >
+                    <Pencil className="w-4 h-4" />
+                    {renameSubmitting ? 'Đang lưu tên mới...' : 'Lưu tên mới'}
                   </button>
                 </div>
               </form>

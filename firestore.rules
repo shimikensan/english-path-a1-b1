@@ -1780,7 +1780,7 @@ service cloud.firestore {
       allow update: if isVerifiedUser()
         && !isRevokedUser()
         && isValidId(userId)
-        && isOwner(userId)
+        && (isOwner(userId) || isAdmin())
         && isValidClubMember(incoming())
         && incoming().uid == existing().uid
         && incoming().joinedAt == existing().joinedAt

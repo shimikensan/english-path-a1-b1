@@ -3699,6 +3699,114 @@ export async function adminGrantGemsToUser(params: {
   }
 }
 
+export async function adminRenameUser(params: {
+  targetUid: string;
+  newFullName: string;
+}): Promise<{
+  fullName: string;
+  syncedLeaderboard: boolean;
+}> {
+  const targetUid = params.targetUid.trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(targetUid)) {
+    throw new Error('Mã định danh tài khoản người dùng không hợp lệ.');
+  }
+
+  const normalized = params.newFullName.replace(/\s+/g, ' ').trim();
+  const cleanName = truncate(normalized, 100);
+  if (!cleanName) {
+    throw new Error('Tên hiển thị không được để trống.');
+  }
+
+  const userPath = `users/${targetUid}`;
+  const userRef = doc(db, 'users', targetUid);
+
+  try {
+    await updateDoc(userRef, {
+      fullName: cleanName,
+    });
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw new Error('Firestore đang tạm chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
+    }
+    handleFirestoreError(error, OperationType.UPDATE, userPath);
+  }
+
+  // Mirror new display name onto leaderboard entry if present
+  let syncedLeaderboard = false;
+  try {
+    const lbRef = doc(db, 'leaderboard', targetUid);
+    const lbSnap = await getDoc(lbRef);
+    if (lbSnap.exists()) {
+      await updateDoc(lbRef, {
+        displayName: cleanName,
+        updatedAt: serverTimestamp(),
+      });
+      syncedLeaderboard = true;
+      clearLeaderboardCache();
+    }
+  } catch (lbErr) {
+    console.warn('Could not mirror admin rename onto leaderboard entry:', lbErr);
+  }
+
+  // Best-effort sync to 3D club presence, private club leaderName, and marriage records
+  try {
+    const clubMemberRef = doc(db, 'club_members', targetUid);
+    const clubMemberSnap = await getDoc(clubMemberRef);
+    if (clubMemberSnap.exists()) {
+      await updateDoc(clubMemberRef, {
+        displayName: cleanName,
+        lastActiveAt: serverTimestamp(),
+      });
+    }
+  } catch {
+    // Non-critical secondary sync
+  }
+
+  try {
+    const ledClubsSnap = await getDocs(
+      query(collection(db, 'private_clubs'), where('leaderUid', '==', targetUid))
+    );
+    for (const clubDoc of ledClubsSnap.docs) {
+      const data = clubDoc.data() as { leaderName?: string };
+      if (data.leaderName !== cleanName) {
+        await updateDoc(clubDoc.ref, {
+          leaderName: cleanName,
+          updatedAt: serverTimestamp(),
+        }).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Non-critical secondary sync
+  }
+
+  try {
+    const marSnap = await getDocs(
+      query(collection(db, 'pilot_marriages'), where('coupleUids', 'array-contains', targetUid))
+    );
+    for (const docSnap of marSnap.docs) {
+      const data = docSnap.data() as Record<string, unknown>;
+      const updates: Record<string, unknown> = {};
+      if (data.groomUid === targetUid && data.groomName !== cleanName) {
+        updates.groomName = cleanName;
+      }
+      if (data.brideUid === targetUid && data.brideName !== cleanName) {
+        updates.brideName = cleanName;
+      }
+      if (Object.keys(updates).length > 0) {
+        updates.updatedAt = serverTimestamp();
+        await updateDoc(docSnap.ref, updates).catch(() => undefined);
+      }
+    }
+  } catch {
+    // Non-critical secondary sync
+  }
+
+  return {
+    fullName: cleanName,
+    syncedLeaderboard,
+  };
+}
+
 // --- Player-to-Player 3D Pilot Gear Marketplace (Stalls) ---
 
 function normalizeMarketListingDoc(
