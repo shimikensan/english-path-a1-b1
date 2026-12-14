@@ -1,10 +1,16 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import { CheckCircle2, CloudOff, HardDriveDownload, Heart, Search, Volume2, Printer } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import type { UserVocabularyDoc } from '../types';
 import { formatTimestampVi } from '../utils/helpers';
 import { speakEnglish } from '../utils/speech';
 import { ExportPdfModal } from '../components/ExportPdfModal';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 
 interface SavedWordsPageProps {
   onOpenLesson: (lessonId: string) => void;
@@ -13,6 +19,7 @@ interface SavedWordsPageProps {
 export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
   const { lessons, vocabMap, offlineVocabSyncedAt, isOnline, toggleVocabState, addToast } = useApp();
   const [tab, setTab] = useState<'learned' | 'favorites'>('learned');
+  const tabDirection = useTabDirection(tab, ['learned', 'favorites'] as const);
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -105,33 +112,47 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
             </button>
 
             <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start shrink-0">
-            <button
-              type="button"
-              onClick={() => setTab('learned')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                tab === 'learned'
-                  ? 'bg-white dark:bg-slate-900 text-emerald-600 dark:text-emerald-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <CheckCircle2 className="w-3.5 h-3.5" />
-              Từ đã thuộc ({learnedCount})
-            </button>
-            <button
-              type="button"
-              onClick={() => setTab('favorites')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                tab === 'favorites'
-                  ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
-              }`}
-            >
-              <Heart className="w-3.5 h-3.5" />
-              Từ yêu thích ({favCount})
-            </button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setTab('learned')}
+                className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  tab === 'learned'
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {tab === 'learned' && (
+                  <TabActiveIndicator
+                    layoutId="saved-words-active-tab"
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs"
+                  />
+                )}
+                <CheckCircle2 className="relative z-10 w-3.5 h-3.5" />
+                <span className="relative z-10">Từ đã thuộc ({learnedCount})</span>
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.97 }}
+                onClick={() => setTab('favorites')}
+                className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+                  tab === 'favorites'
+                    ? 'text-rose-600 dark:text-rose-400'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                }`}
+              >
+                {tab === 'favorites' && (
+                  <TabActiveIndicator
+                    layoutId="saved-words-active-tab"
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs"
+                  />
+                )}
+                <Heart className="relative z-10 w-3.5 h-3.5" />
+                <span className="relative z-10">Từ yêu thích ({favCount})</span>
+              </motion.button>
+            </div>
           </div>
         </div>
-      </div>
 
         {/* Offline cache readiness strip */}
         <div
@@ -183,18 +204,28 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
                 key={lvl}
                 type="button"
                 onClick={() => setLevelFilter(lvl)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`relative px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   levelFilter === lvl
-                    ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'text-[#D94E00] dark:text-[#FF8524]'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                {lvl === 'ALL' ? 'Tất cả' : lvl === 'ESP' ? 'Chuyên ngành' : lvl}
+                {levelFilter === lvl && (
+                  <TabActiveIndicator
+                    layoutId="saved-words-level-filter"
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+                  />
+                )}
+                <span className="relative z-10">
+                  {lvl === 'ALL' ? 'Tất cả' : lvl === 'ESP' ? 'Chuyên ngành' : lvl}
+                </span>
               </button>
             ))}
           </div>
         </div>
       </div>
+
+      <AnimatedTabPanel activeKey={`${tab}-${levelFilter}`} direction={tabDirection}>
 
       {items.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-10 text-center space-y-2">
@@ -291,6 +322,7 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
           ))}
         </div>
       )}
+      </AnimatedTabPanel>
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Flower2,
@@ -12,6 +13,10 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import {
   GoldMinerVocabGame,
   toGameVocabEntry,
@@ -67,6 +72,7 @@ export function VocabGamesPage({
 }: VocabGamesPageProps) {
   const { profile, lessons, recordStudyActivity, awardBonusGems } = useApp();
   const [activeGame, setActiveGame] = useState<ActiveVocabGame>('wordalot');
+  const gameDirection = useTabDirection(activeGame, ['wordalot', 'gold-miner', 'catcher'] as const);
   const [sfxMuted, setSfxMuted] = useState<boolean>(() => isGameSfxMuted());
 
   const storageKey = `pilot_vocab_games_scores_v1_${profile?.uid || 'guest'}`;
@@ -346,13 +352,16 @@ export function VocabGamesPage({
           const Icon = game.icon;
           const isSelected = activeGame === game.id;
           return (
-            <button
+            <motion.button
               key={game.id}
               type="button"
               role="tab"
               aria-selected={isSelected}
+              whileHover={{ y: -2 }}
+              whileTap={{ scale: 0.985 }}
+              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
               onClick={() => setActiveGame(game.id)}
-              className={`text-left rounded-2xl border p-4 transition-all cursor-pointer ${
+              className={`text-left rounded-2xl border p-4 transition-colors cursor-pointer ${
                 isSelected
                   ? game.accentActive
                   : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:border-slate-300 dark:hover:border-slate-700'
@@ -390,35 +399,37 @@ export function VocabGamesPage({
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">
                 {game.description}
               </p>
-            </button>
+            </motion.button>
           );
         })}
       </div>
 
       {/* Active Game Arena */}
       <section aria-live="polite">
-        {activeGame === 'wordalot' && (
-          <WordalotGame
-            onScoreUpdate={handleWordalotScore}
-            onWordMastered={handleWordMastered}
-          />
-        )}
+        <AnimatedTabPanel activeKey={activeGame} direction={gameDirection}>
+          {activeGame === 'wordalot' && (
+            <WordalotGame
+              onScoreUpdate={handleWordalotScore}
+              onWordMastered={handleWordMastered}
+            />
+          )}
 
-        {activeGame === 'gold-miner' && (
-          <GoldMinerVocabGame
-            vocabPool={vocabPool}
-            onHighScore={handleGoldMinerScore}
-            onWordMastered={handleWordMastered}
-          />
-        )}
+          {activeGame === 'gold-miner' && (
+            <GoldMinerVocabGame
+              vocabPool={vocabPool}
+              onHighScore={handleGoldMinerScore}
+              onWordMastered={handleWordMastered}
+            />
+          )}
 
-        {activeGame === 'catcher' && (
-          <VocabCatcherGame
-            vocabPool={vocabPool}
-            onHighScore={handleCatcherScore}
-            onWordMastered={handleWordMastered}
-          />
-        )}
+          {activeGame === 'catcher' && (
+            <VocabCatcherGame
+              vocabPool={vocabPool}
+              onHighScore={handleCatcherScore}
+              onWordMastered={handleWordMastered}
+            />
+          )}
+        </AnimatedTabPanel>
       </section>
     </div>
   );

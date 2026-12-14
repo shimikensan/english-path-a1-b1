@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   BookOpen,
@@ -19,6 +20,11 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import { VisualVocabDeck } from '../components/specialized/VisualVocabDeck';
 import { useApp } from '../context/AppContext';
 import {
@@ -60,6 +66,13 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
   const { lessons, progressMap, vocabMap } = useApp();
   const [selectedTrackId, setSelectedTrackId] = useState<EspTrackId>('ew_uav');
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('lessons');
+  const workspaceTabDirection = useTabDirection(workspaceTab, [
+    'lessons',
+    'visual_cards',
+    'acronyms',
+    'scenarios',
+    'listening',
+  ] as const);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [accent, setAccent] = useState<SpeechAccent>('en-US');
 
@@ -258,13 +271,19 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
                 key={item.id}
                 type="button"
                 onClick={() => setAccent(item.id)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`relative px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   accent === item.id
-                    ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
-                    : 'text-slate-600 dark:text-slate-400'
+                    ? 'text-[#D94E00] dark:text-[#FF8524]'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
                 }`}
               >
-                {item.label}
+                {accent === item.id && (
+                  <TabActiveIndicator
+                    layoutId="esp-accent-toggle"
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+                  />
+                )}
+                <span className="relative z-10">{item.label}</span>
               </button>
             ))}
           </div>
@@ -421,24 +440,32 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
               const TabIcon = tab.icon;
               const active = workspaceTab === tab.id;
               return (
-                <button
+                <motion.button
                   key={tab.id}
                   type="button"
+                  whileTap={{ scale: 0.98 }}
                   onClick={() => setWorkspaceTab(tab.id)}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                  className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[#FF6B00] text-white shadow-[0_0_14px_rgba(255,107,0,0.28)]'
+                      ? 'text-white'
                       : 'text-slate-600 dark:text-slate-300 hover:bg-white/80 dark:hover:bg-slate-800'
                   }`}
                 >
-                  <TabIcon className="w-4 h-4 shrink-0" />
-                  <span>{tab.label}</span>
-                </button>
+                  {active && (
+                    <TabActiveIndicator
+                      layoutId="esp-workspace-active-tab"
+                      className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-[0_0_14px_rgba(255,107,0,0.28)]"
+                    />
+                  )}
+                  <TabIcon className="relative z-10 w-4 h-4 shrink-0" />
+                  <span className="relative z-10">{tab.label}</span>
+                </motion.button>
               );
             })}
           </div>
         </div>
 
+        <AnimatedTabPanel activeKey={`${selectedTrackId}-${workspaceTab}`} direction={workspaceTabDirection}>
         {/* TAB 1: SPECIALIZED LESSONS */}
         {workspaceTab === 'lessons' && (
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -1024,6 +1051,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
             ) : null}
           </div>
         )}
+        </AnimatedTabPanel>
       </section>
     </div>
   );

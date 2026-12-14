@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'framer-motion';
 import confetti from '../utils/safeConfetti';
 import {
   AlertTriangle,
@@ -18,6 +19,11 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from './MotionTabTransition';
 import { useApp } from '../context/AppContext';
 import {
   DIVORCE_COST_GEMS,
@@ -36,6 +42,57 @@ const QUICK_PROPOSAL_MESSAGES = [
   'Làm bạn đồng hành suốt chặng đường cùng mình nha!',
   'Đồng ý làm vợ/chồng của mình nhé!',
 ] as const;
+
+const MAX_WEDDING_CELEBRATION_SHOWS = 10;
+const WEDDING_CELEBRATION_COUNT_KEY_PREFIX = 'pilot_wedding_celebration_counts_v1_';
+const sessionShownCelebrationKeys = new Set<string>();
+
+function readWeddingCelebrationCounts(uid: string): Record<string, number> {
+  if (typeof window === 'undefined' || !uid) return {};
+  try {
+    const raw = window.localStorage.getItem(`${WEDDING_CELEBRATION_COUNT_KEY_PREFIX}${uid}`);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const result: Record<string, number> = {};
+    for (const [key, val] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof val === 'number' && Number.isFinite(val) && val >= 0) {
+        result[key] = Math.floor(val);
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function consumeWeddingCelebrationQuota(uid: string, marriageId: string): boolean {
+  if (!uid || !marriageId) return false;
+  const sessionKey = `${uid}:${marriageId}`;
+  if (sessionShownCelebrationKeys.has(sessionKey)) {
+    return false;
+  }
+  const counts = readWeddingCelebrationCounts(uid);
+  const currentCount = counts[marriageId] ?? 0;
+  if (currentCount >= MAX_WEDDING_CELEBRATION_SHOWS) {
+    sessionShownCelebrationKeys.add(sessionKey);
+    return false;
+  }
+  const nextCount = currentCount + 1;
+  sessionShownCelebrationKeys.add(sessionKey);
+  if (typeof window !== 'undefined') {
+    try {
+      const entries = Object.entries({ ...counts, [marriageId]: nextCount }).slice(-30);
+      window.localStorage.setItem(
+        `${WEDDING_CELEBRATION_COUNT_KEY_PREFIX}${uid}`,
+        JSON.stringify(Object.fromEntries(entries))
+      );
+    } catch {
+      // Ignore storage quota or private-mode errors
+    }
+  }
+  return true;
+}
 
 function fireWeddingConfetti(): void {
   try {
@@ -116,6 +173,7 @@ export function MarriageHubManager({
 
   const [hubOpen, setHubOpen] = useState(false);
   const [hubTab, setHubTab] = useState<'incoming' | 'sent' | 'status'>('incoming');
+  const hubTabDirection = useTabDirection(hubTab, ['incoming', 'sent', 'status'] as const);
   const [actingProposalId, setActingProposalId] = useState<string | null>(null);
 
   const [divorceConfirmOpen, setDivorceConfirmOpen] = useState(false);
@@ -126,6 +184,8 @@ export function MarriageHubManager({
   const seenIncomingIdsRef = useRef<Set<string>>(new Set());
   const seenMarriageIdRef = useRef<string | null>(null);
   const initializedRef = useRef(false);
+  const currentUidRef = useRef(currentUid);
+  currentUidRef.current = currentUid;
 
   // Listen to global UI events from Leaderboard / PilotHangarPage
   useEffect(() => {
@@ -139,9 +199,17 @@ export function MarriageHubManager({
       } else if (event.type === 'open-divorce') {
         setDivorceConfirmOpen(true);
       } else if (event.type === 'celebrate-marriage') {
-        setCelebratingMarriage(event.marriage);
-        playLevelFanfare();
-        fireWeddingConfetti();
+        const uid = currentUidRef.current;
+        if (
+          event.marriage.status === 'married' &&
+          event.marriage.marriageId &&
+          (!uid || consumeWeddingCelebrationQuota(uid, event.marriage.marriageId))
+        ) {
+          seenMarriageIdRef.current = event.marriage.marriageId;
+          setCelebratingMarriage(event.marriage);
+          playLevelFanfare();
+          fireWeddingConfetti();
+        }
       }
     });
   }, []);
@@ -151,9 +219,12 @@ export function MarriageHubManager({
     seenIncomingIdsRef.current.clear();
     seenMarriageIdRef.current = null;
     initializedRef.current = false;
+    if (!currentUid) {
+      sessionShownCelebrationKeys.clear();
+    }
   }, [currentUid]);
 
-  // Live toast notification when a new proposal arrives or when partner completes the wedding
+  // Live toast notification when a new proposal arrives
   useEffect(() => {
     if (!currentUid) return;
 
@@ -163,9 +234,6 @@ export function MarriageHubManager({
 
     if (!initializedRef.current) {
       incomingPending.forEach((p) => seenIncomingIdsRef.current.add(p.proposalId));
-      if (myMarriage) {
-        seenMarriageIdRef.current = myMarriage.marriageId;
-      }
       initializedRef.current = true;
       return;
     }
@@ -185,14 +253,29 @@ export function MarriageHubManager({
         });
       }
     }
+  }, [currentUid, myProposals, liveNameByUid, addToast]);
 
-    if (myMarriage && seenMarriageIdRef.current !== myMarriage.marriageId) {
-      seenMarriageIdRef.current = myMarriage.marriageId;
-      setCelebratingMarriage(myMarriage);
-      playLevelFanfare();
-      fireWeddingConfetti();
+  // Show wedding celebration modal at most 10 times after getting married
+  useEffect(() => {
+    if (
+      !currentUid ||
+      !myMarriage ||
+      myMarriage.status !== 'married' ||
+      !myMarriage.marriageId
+    ) {
+      return;
     }
-  }, [currentUid, myProposals, myMarriage, liveNameByUid, addToast]);
+    if (seenMarriageIdRef.current === myMarriage.marriageId) {
+      return;
+    }
+    seenMarriageIdRef.current = myMarriage.marriageId;
+    if (!consumeWeddingCelebrationQuota(currentUid, myMarriage.marriageId)) {
+      return;
+    }
+    setCelebratingMarriage(myMarriage);
+    playLevelFanfare();
+    fireWeddingConfetti();
+  }, [currentUid, myMarriage]);
 
   const incomingProposals = useMemo(
     () => myProposals.filter((p) => p.recipientUid === currentUid),
@@ -513,42 +596,40 @@ export function MarriageHubManager({
 
               {/* Tabs */}
               <div className="shrink-0 px-5 pt-3 pb-2 border-b border-slate-200 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto">
-                <button
-                  type="button"
-                  onClick={() => setHubTab('incoming')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    hubTab === 'incoming'
-                      ? 'bg-rose-500 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span>Lời cầu hôn đến ({pendingIncoming.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHubTab('sent')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    hubTab === 'sent'
-                      ? 'bg-rose-500 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span>Đã gửi ({sentProposals.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setHubTab('status')}
-                  className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
-                    hubTab === 'status'
-                      ? 'bg-rose-500 text-white'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-                  }`}
-                >
-                  <span>Tình trạng hôn nhân</span>
-                </button>
+                {(
+                  [
+                    { id: 'incoming' as const, label: `Lời cầu hôn đến (${pendingIncoming.length})` },
+                    { id: 'sent' as const, label: `Đã gửi (${sentProposals.length})` },
+                    { id: 'status' as const, label: 'Tình trạng hôn nhân' },
+                  ] as const
+                ).map((t) => {
+                  const active = hubTab === t.id;
+                  return (
+                    <motion.button
+                      key={t.id}
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => setHubTab(t.id)}
+                      className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                        active
+                          ? 'text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {active && (
+                        <TabActiveIndicator
+                          layoutId="marriage-hub-active-tab"
+                          className="absolute inset-0 rounded-xl bg-rose-500 shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">{t.label}</span>
+                    </motion.button>
+                  );
+                })}
               </div>
 
-              <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-3">
+              <div className="min-h-0 flex-1 overflow-y-auto p-5">
+                <AnimatedTabPanel activeKey={hubTab} direction={hubTabDirection} className="space-y-3">
                 {hubTab === 'incoming' && (
                   <>
                     {incomingProposals.length === 0 ? (
@@ -854,6 +935,7 @@ export function MarriageHubManager({
                     )}
                   </div>
                 )}
+                </AnimatedTabPanel>
               </div>
             </div>
           </div>,

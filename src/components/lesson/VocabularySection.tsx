@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   CheckCircle2,
   ChevronLeft,
@@ -10,6 +11,11 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../MotionTabTransition';
 import { useApp } from '../../context/AppContext';
 import { ESP_VOCAB_IMAGE_MAP } from '../../data';
 import type { LessonDoc, VocabularyItem } from '../../types';
@@ -26,6 +32,7 @@ type VocabViewMode = 'flashcard' | 'list' | 'review_learned';
 export function VocabularySection({ lesson, onNextSection }: VocabularySectionProps) {
   const { vocabMap, toggleVocabState, addToast } = useApp();
   const [viewMode, setViewMode] = useState<VocabViewMode>('flashcard');
+  const viewModeDirection = useTabDirection(viewMode, ['flashcard', 'list', 'review_learned'] as const);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [accent, setAccent] = useState<SpeechAccent>('en-US');
@@ -91,50 +98,71 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
       {/* Mode Controls & Accent Switch */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="inline-flex items-center gap-1 p-1 bg-slate-200/70 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl self-start">
-          <button
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={() => {
               setViewMode('flashcard');
               setCurrentIndex(0);
               setIsFlipped(false);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               viewMode === 'flashcard'
-                ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                ? 'text-[#D94E00] dark:text-[#FF8524]'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Layers className="w-3.5 h-3.5" />
-            Flashcard ({lesson.vocabulary.length})
-          </button>
-          <button
+            {viewMode === 'flashcard' && (
+              <TabActiveIndicator
+                layoutId="vocab-section-view-mode"
+                className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+              />
+            )}
+            <Layers className="relative z-10 w-3.5 h-3.5" />
+            <span className="relative z-10">Flashcard ({lesson.vocabulary.length})</span>
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={() => setViewMode('list')}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               viewMode === 'list'
-                ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                ? 'text-[#D94E00] dark:text-[#FF8524]'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <List className="w-3.5 h-3.5" />
-            Danh sách từ
-          </button>
-          <button
+            {viewMode === 'list' && (
+              <TabActiveIndicator
+                layoutId="vocab-section-view-mode"
+                className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+              />
+            )}
+            <List className="relative z-10 w-3.5 h-3.5" />
+            <span className="relative z-10">Danh sách từ</span>
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={() => {
               setViewMode('review_learned');
               setCurrentIndex(0);
               setIsFlipped(false);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               viewMode === 'review_learned'
-                ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                ? 'text-[#D94E00] dark:text-[#FF8524]'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            Ôn từ đã học ({learnedIds.size})
-          </button>
+            {viewMode === 'review_learned' && (
+              <TabActiveIndicator
+                layoutId="vocab-section-view-mode"
+                className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+              />
+            )}
+            <CheckCircle2 className="relative z-10 w-3.5 h-3.5" />
+            <span className="relative z-10">Ôn từ đã học ({learnedIds.size})</span>
+          </motion.button>
         </div>
 
         <div className="flex items-center gap-3 text-xs">
@@ -143,30 +171,43 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
             <button
               type="button"
               onClick={() => setAccent('en-US')}
-              className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+              className={`relative px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                 accent === 'en-US'
-                  ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524]'
+                  ? 'text-[#D94E00] dark:text-[#FF8524]'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
-              Anh – Mỹ (US)
+              {accent === 'en-US' && (
+                <TabActiveIndicator
+                  layoutId="vocab-section-accent"
+                  className="absolute inset-0 rounded-md bg-white dark:bg-slate-900 shadow-xs"
+                />
+              )}
+              <span className="relative z-10">Anh – Mỹ (US)</span>
             </button>
             <button
               type="button"
               onClick={() => setAccent('en-GB')}
-              className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
+              className={`relative px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                 accent === 'en-GB'
-                  ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524]'
+                  ? 'text-[#D94E00] dark:text-[#FF8524]'
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
-              Anh – Anh (UK)
+              {accent === 'en-GB' && (
+                <TabActiveIndicator
+                  layoutId="vocab-section-accent"
+                  className="absolute inset-0 rounded-md bg-white dark:bg-slate-900 shadow-xs"
+                />
+              )}
+              <span className="relative z-10">Anh – Anh (UK)</span>
             </button>
           </div>
         </div>
       </div>
 
       {/* Flashcard / Review Learned Mode */}
+      <AnimatedTabPanel activeKey={viewMode} direction={viewModeDirection}>
       {viewMode !== 'list' ? (
         activeDeck.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-10 text-center space-y-3">
@@ -514,6 +555,7 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
           })}
         </div>
       )}
+      </AnimatedTabPanel>
 
       {/* Next section CTA */}
       <div className="flex justify-end pt-2">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRight,
   Award,
@@ -26,6 +27,11 @@ import {
   Volume2,
   XCircle,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import { useApp } from '../context/AppContext';
 import {
   IELTS_BAND_UPGRADES,
@@ -85,6 +91,13 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
   } = useApp();
 
   const [activeTab, setActiveTab] = useState<IeltsWorkspaceTab>('topics');
+  const tabDirection = useTabDirection(activeTab, [
+    'topics',
+    'reading',
+    'writing',
+    'speaking',
+    'listening',
+  ] as const);
   const [accent, setAccent] = useState<SpeechAccent>('en-GB');
   const [bannerFailed, setBannerFailed] = useState(false);
 
@@ -598,21 +611,28 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
-              <button
+              <motion.button
                 key={tab.id}
                 type="button"
                 role="tab"
                 aria-selected={active}
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                    ? 'text-[#D94E00] dark:text-[#FF8524]'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
+                {active && (
+                  <TabActiveIndicator
+                    layoutId="ielts-workspace-active-tab"
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+                  />
+                )}
+                <Icon className="relative z-10 w-4 h-4 shrink-0" />
+                <span className="relative z-10">{tab.label}</span>
+              </motion.button>
             );
           })}
         </div>
@@ -730,6 +750,7 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
         </div>
       )}
 
+      <AnimatedTabPanel activeKey={activeTab} direction={tabDirection} className="space-y-6">
       {/* ================================================================= */}
       {/* TAB 1: 24 CHỦ ĐỀ IELTS ACADEMIC (1 – 24)                          */}
       {/* ================================================================= */}
@@ -1854,6 +1875,7 @@ export function IeltsHubPage({ onOpenLesson }: IeltsHubPageProps) {
           )}
         </div>
       )}
+      </AnimatedTabPanel>
     </div>
   );
 }

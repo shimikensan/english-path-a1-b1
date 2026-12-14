@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowRightLeft,
   Award,
@@ -32,6 +33,11 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
 import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
@@ -184,6 +190,7 @@ export function PrivateClubsPage() {
   const [announcementsLoading, setAnnouncementsLoading] = useState(false);
 
   const [honorPeriod, setHonorPeriod] = useState<HonorPeriod>('week');
+  const honorPeriodDirection = useTabDirection(honorPeriod, ['week', 'month'] as const);
   const [sortBy, setSortBy] = useState<ClubSortBy>('weeklyExp');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -1069,38 +1076,53 @@ export function PrivateClubsPage() {
 
                 {/* Week / Month Toggle */}
                 <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800/70 self-start sm:self-auto">
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => {
                       setHonorPeriod('week');
                       setSortBy('weeklyExp');
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                    className={`relative px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
                       honorPeriod === 'week'
-                        ? 'bg-[#FF6B00] text-white shadow-xs'
+                        ? 'text-white'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    Theo Tuần
-                  </button>
-                  <button
+                    {honorPeriod === 'week' && (
+                      <TabActiveIndicator
+                        layoutId="private-club-honor-period"
+                        className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">Theo Tuần</span>
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => {
                       setHonorPeriod('month');
                       setSortBy('monthlyExp');
                     }}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                    className={`relative px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
                       honorPeriod === 'month'
-                        ? 'bg-[#FF6B00] text-white shadow-xs'
+                        ? 'text-white'
                         : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    Theo Tháng
-                  </button>
+                    {honorPeriod === 'month' && (
+                      <TabActiveIndicator
+                        layoutId="private-club-honor-period"
+                        className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">Theo Tháng</span>
+                  </motion.button>
                 </div>
               </div>
 
               {/* Top 3 Honor Podium */}
+              <AnimatedTabPanel activeKey={honorPeriod} direction={honorPeriodDirection}>
               {podiumOrder.length === 0 ? (
                 <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">
                   Chưa có dữ liệu vinh danh trong nhóm.
@@ -1199,6 +1221,7 @@ export function PrivateClubsPage() {
                   })}
                 </div>
               )}
+              </AnimatedTabPanel>
 
               {/* Compact Top 4–6 honorable mentions if club has >3 members */}
               {honorRankedMembers.length > 3 && (

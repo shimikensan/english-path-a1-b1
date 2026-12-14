@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -19,6 +20,11 @@ import {
   Type,
   Volume2,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import {
   TopicPracticeBoard,
   type TopicPracticeLevel,
@@ -77,6 +83,7 @@ export function ReadingHubPage() {
   } = useApp();
 
   const [viewMode, setViewMode] = useState<ReadingViewMode>('explore');
+  const viewModeDirection = useTabDirection(viewMode, ['explore', 'topic_practice'] as const);
 
   // Explore mode filters
   const [levelFilter, setLevelFilter] = useState<'ALL' | LearnerCEFRLevel>('ALL');
@@ -396,30 +403,44 @@ export function ReadingHubPage() {
         {/* Mode Switcher Bar */}
         <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => handleSwitchMode('explore')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                 viewMode === 'explore'
-                  ? 'bg-white dark:bg-slate-800 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                  ? 'text-[#D94E00] dark:text-[#FF8524]'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <LayoutGrid className="w-4 h-4" />
-              Thẻ đọc tự do ({publishedPassages.length})
-            </button>
-            <button
+              {viewMode === 'explore' && (
+                <TabActiveIndicator
+                  layoutId="reading-hub-view-mode"
+                  className="absolute inset-0 rounded-lg bg-white dark:bg-slate-800 shadow-xs ring-1 ring-[#FF6B00]/30"
+                />
+              )}
+              <LayoutGrid className="relative z-10 w-4 h-4" />
+              <span className="relative z-10">Thẻ đọc tự do ({publishedPassages.length})</span>
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => handleSwitchMode('topic_practice')}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-all ${
+              className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
                 viewMode === 'topic_practice'
-                  ? 'bg-[#FF6B00] text-white shadow-[0_4px_14px_-4px_rgba(255,107,0,0.5)]'
+                  ? 'text-white'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Layers className="w-4 h-4" />
-              Luyện tập theo chủ đề
-            </button>
+              {viewMode === 'topic_practice' && (
+                <TabActiveIndicator
+                  layoutId="reading-hub-view-mode"
+                  className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-[0_4px_14px_-4px_rgba(255,107,0,0.5)]"
+                />
+              )}
+              <Layers className="relative z-10 w-4 h-4" />
+              <span className="relative z-10">Luyện tập theo chủ đề</span>
+            </motion.button>
           </div>
 
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -430,6 +451,11 @@ export function ReadingHubPage() {
         </div>
       </section>
 
+      <AnimatedTabPanel
+        activeKey={isShowingTopicBoard ? 'topic-board' : `${viewMode}-${practiceTopic ?? 'all'}`}
+        direction={viewModeDirection}
+        className="space-y-6"
+      >
       {/* TOPIC PRACTICE MODE: Board Overview */}
       {isShowingTopicBoard && (
         <TopicPracticeBoard
@@ -1171,6 +1197,7 @@ export function ReadingHubPage() {
           )}
         </section>
       )}
+      </AnimatedTabPanel>
     </div>
   );
 }

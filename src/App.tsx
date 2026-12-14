@@ -5,7 +5,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookMarked, Plane, Volume2, WifiOff, X } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
+import { TAB_PANEL_EASE, useTabDirection } from './components/MotionTabTransition';
 import { DailyChallengesCelebration } from './components/DailyChallengesCelebration';
 import { DailyCheckInPromptModal } from './components/DailyCheckInPromptModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -101,6 +102,36 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   admin: 'Quản trị hệ thống',
 };
 
+const ROUTE_NAV_ORDER: readonly AppRoute[] = [
+  'dashboard',
+  'pilot-hangar',
+  'roadmap',
+  'ipa-chart',
+  'specialized',
+  'toeic',
+  'ielts',
+  'ai-tutor',
+  'english-club',
+  'private-clubs',
+  'vocabulary',
+  'patterns',
+  'reading',
+  'stories',
+  'games',
+  'sunflower-farm',
+  'mountain-climb',
+  'eden-garden',
+  'practice',
+  'quizzes',
+  'saved',
+  'progress',
+  'leaderboard',
+  'feedback',
+  'account',
+  'admin',
+  'lesson',
+];
+
 function AppShell() {
   const {
     firebaseUser,
@@ -118,6 +149,7 @@ function AppShell() {
   const [route, setRoute] = useState<AppRoute>('dashboard');
   const routeRef = useRef<AppRoute>(route);
   routeRef.current = route;
+  const routeDirection = useTabDirection(route, ROUTE_NAV_ORDER);
   const [selectedLessonId, setSelectedLessonId] = useState<string>('');
   const [initialLessonTab, setInitialLessonTab] = useState<LessonTab>('vocabulary');
   const [focusMode, setFocusMode] = useState<boolean>(false);
@@ -449,13 +481,17 @@ function AppShell() {
         onToggleFocusMode={handleToggleFocusMode}
         onExitFocusMode={handleExitFocusMode}
       >
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={route === 'lesson' ? `lesson-${effectiveLessonId}-${initialLessonTab}` : route}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.16, ease: 'easeOut' }}
+            initial={{ opacity: 0, y: routeDirection * 12, scale: 0.994 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: routeDirection * -8, scale: 0.996 }}
+            transition={{
+              opacity: { duration: 0.16, ease: TAB_PANEL_EASE },
+              y: { duration: 0.22, ease: TAB_PANEL_EASE },
+              scale: { duration: 0.22, ease: TAB_PANEL_EASE },
+            }}
           >
             {route === 'dashboard' && (
               <DashboardPage
@@ -617,13 +653,15 @@ function AppShell() {
 
 export default function App() {
   return (
-    <ErrorBoundary>
-      <ThemeProvider>
-        <AppProvider>
-          <AppShell />
-          <TooltipDictionary />
-        </AppProvider>
-      </ThemeProvider>
-    </ErrorBoundary>
+    <MotionConfig reducedMotion="user">
+      <ErrorBoundary>
+        <ThemeProvider>
+          <AppProvider>
+            <AppShell />
+            <TooltipDictionary />
+          </AppProvider>
+        </ThemeProvider>
+      </ErrorBoundary>
+    </MotionConfig>
   );
 }

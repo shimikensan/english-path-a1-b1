@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
+import { TAB_INDICATOR_SPRING, TAB_PANEL_EASE } from './MotionTabTransition';
 import {
   BarChart3,
   BookMarked,
@@ -254,7 +255,9 @@ export function Layout({
     setMobileMenuOpen(false);
   };
 
-  const renderSidebarContent = () => (
+  const renderSidebarContent = (variant: 'desktop' | 'mobile') => {
+    const navIndicatorId = `sidebar-active-nav-${variant}`;
+    return (
     <div className="flex flex-col h-full">
       {/* Brand mark */}
       <div className="px-5 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
@@ -381,21 +384,30 @@ export function Layout({
               type="button"
               data-gem-target={isLeaderboardItem ? 'leaderboard' : undefined}
               onClick={() => handleSelectRoute(item.id)}
+              whileTap={{ scale: 0.985 }}
               animate={
                 isImpacted
                   ? { scale: [1, 1.045, 0.99, 1.02, 1] }
                   : { scale: 1 }
               }
-              transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-              className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+              className={`relative w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 isImpacted
                   ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300 font-bold ring-2 ring-sky-400/70 shadow-[0_0_18px_rgba(56,189,248,0.35)]'
                   : active
-                    ? 'bg-[#FF6B00]/12 dark:bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524] font-semibold ring-1 ring-[#FF6B00]/30'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white'
+                    ? 'text-[#D94E00] dark:text-[#FF8524] font-semibold'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <span className="flex items-center gap-3 min-w-0">
+              {active && !isImpacted && (
+                <motion.span
+                  layoutId={navIndicatorId}
+                  aria-hidden="true"
+                  transition={TAB_INDICATOR_SPRING}
+                  className="pointer-events-none absolute inset-0 rounded-lg bg-[#FF6B00]/12 dark:bg-[#FF6B00]/16 ring-1 ring-[#FF6B00]/30"
+                />
+              )}
+              <span className="relative z-10 flex items-center gap-3 min-w-0">
                 <motion.span
                   animate={
                     isImpacted
@@ -406,7 +418,7 @@ export function Layout({
                   className="inline-flex shrink-0"
                 >
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
+                    className={`w-4 h-4 shrink-0 transition-colors duration-200 ${
                       isImpacted
                         ? 'text-amber-500 dark:text-amber-300'
                         : active
@@ -418,27 +430,27 @@ export function Layout({
                 <span className="truncate">{item.label}</span>
               </span>
               {isImpacted && leaderboardImpact && leaderboardImpact.amount > 0 ? (
-                <span className="text-[11px] font-extrabold text-sky-600 dark:text-sky-300 tabular-nums shrink-0">
+                <span className="relative z-10 text-[11px] font-extrabold text-sky-600 dark:text-sky-300 tabular-nums shrink-0">
                   +{leaderboardImpact.amount}
                 </span>
               ) : isLeaderboardItem && rpsPendingCount > 0 ? (
                 <span
                   title={`Có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
-                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF6B00] text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shadow-[0_0_10px_rgba(255,107,0,0.45)] shrink-0"
+                  className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF6B00] text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shadow-[0_0_10px_rgba(255,107,0,0.45)] shrink-0"
                 >
                   {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
                 </span>
               ) : isMountainItem && pendingMountainInvitesCount > 0 ? (
                 <span
                   title={`Có ${pendingMountainInvitesCount} lời mời Leo Núi 3D đang chờ`}
-                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                  className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
                 >
                   {pendingMountainInvitesCount > 99 ? '99+' : pendingMountainInvitesCount}
                 </span>
               ) : isEdenItem && pendingEdenInvitesCount > 0 ? (
                 <span
                   title={`Có ${pendingEdenInvitesCount} lời mời Vườn địa đàng đang chờ`}
-                  className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                  className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
                 >
                   {pendingEdenInvitesCount > 99 ? '99+' : pendingEdenInvitesCount}
                 </span>
@@ -490,18 +502,27 @@ export function Layout({
 
         {isAdmin && (
           <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.985 }}
               onClick={() => handleSelectRoute('admin')}
-              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
                 currentRoute === 'admin'
-                  ? 'bg-[#FF6B00]/15 dark:bg-[#FF6B00]/18 text-[#D94E00] dark:text-[#FF8524] font-semibold ring-1 ring-[#FF6B00]/40'
+                  ? 'text-[#D94E00] dark:text-[#FF8524] font-semibold'
                   : 'text-amber-700 dark:text-[#FF8524] hover:bg-[#FF6B00]/10'
               }`}
             >
-              <ShieldCheck className="w-4 h-4 shrink-0" />
-              <span className="truncate">Quản trị Admin</span>
-            </button>
+              {currentRoute === 'admin' && (
+                <motion.span
+                  layoutId={navIndicatorId}
+                  aria-hidden="true"
+                  transition={TAB_INDICATOR_SPRING}
+                  className="pointer-events-none absolute inset-0 rounded-lg bg-[#FF6B00]/15 dark:bg-[#FF6B00]/18 ring-1 ring-[#FF6B00]/40"
+                />
+              )}
+              <ShieldCheck className="relative z-10 w-4 h-4 shrink-0" />
+              <span className="relative z-10 truncate">Quản trị Admin</span>
+            </motion.button>
           </div>
         )}
       </nav>
@@ -558,28 +579,41 @@ export function Layout({
       </div>
     </div>
   );
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar (hidden in Focus Mode) */}
       {!focusMode && (
         <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-30">
-          {renderSidebarContent()}
+          {renderSidebarContent('desktop')}
         </aside>
       )}
 
       {/* Mobile Drawer (hidden in Focus Mode) */}
-      {!focusMode && mobileMenuOpen && (
-        <div className="fixed inset-0 z-40 lg:hidden flex">
-          <div
-            className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-72 max-w-[82vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 z-50">
-            {renderSidebarContent()}
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {!focusMode && mobileMenuOpen && (
+          <div className="fixed inset-0 z-40 lg:hidden flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: TAB_PANEL_EASE }}
+              className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 420, damping: 38, mass: 0.8 }}
+              className="relative w-72 max-w-[82vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 z-50"
+            >
+              {renderSidebarContent('mobile')}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       {/* Main Content Wrapper */}
       <div className={`flex-1 flex flex-col min-w-0 ${focusMode ? '' : 'lg:pl-64'}`}>
@@ -681,9 +715,18 @@ export function Layout({
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <h1 className="text-[13px] sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white truncate">
-                {pageTitle}
-              </h1>
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.h1
+                  key={pageTitle}
+                  initial={{ opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.16, ease: TAB_PANEL_EASE }}
+                  className="text-[13px] sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white truncate"
+                >
+                  {pageTitle}
+                </motion.h1>
+              </AnimatePresence>
             </div>
 
             <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { motion } from 'framer-motion';
 import confetti, { type ConfettiOptions } from '../utils/safeConfetti';
 import {
   BellRing,
@@ -21,6 +22,10 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+} from './MotionTabTransition';
 import { useApp } from '../context/AppContext';
 import {
   acceptAndResolveRpsChallenge,
@@ -1429,18 +1434,25 @@ export function RpsDuelManager() {
               ).map((t) => {
                 const active = activeTab === t.id;
                 return (
-                  <button
+                  <motion.button
                     key={t.id}
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => setModal({ kind: 'hub', tab: t.id })}
-                    className={`px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold whitespace-nowrap text-center transition-colors cursor-pointer tabular-nums ${
+                    className={`relative px-2 sm:px-3 py-1.5 rounded-lg text-[11px] sm:text-xs font-extrabold whitespace-nowrap text-center transition-colors cursor-pointer tabular-nums ${
                       active
-                        ? 'bg-[#FF6B00] text-white shadow-xs'
+                        ? 'text-white'
                         : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/80 dark:hover:bg-slate-800'
                     }`}
                   >
-                    {t.label}
-                  </button>
+                    {active && (
+                      <TabActiveIndicator
+                        layoutId="rps-hub-active-tab"
+                        className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
+                      />
+                    )}
+                    <span className="relative z-10">{t.label}</span>
+                  </motion.button>
                 );
               })}
             </div>
@@ -1458,7 +1470,8 @@ export function RpsDuelManager() {
           </div>
 
           {/* Scrollable List */}
-          <div className="p-4 space-y-2.5 overflow-y-auto flex-1">
+          <div className="p-4 overflow-y-auto flex-1">
+            <AnimatedTabPanel activeKey={activeTab} className="space-y-2.5">
             {activeTab === 'incoming' &&
               (incomingPending.length === 0 ? (
                 <div className="py-10 text-center space-y-2">
@@ -1666,6 +1679,7 @@ export function RpsDuelManager() {
                   );
                 })
               ))}
+            </AnimatedTabPanel>
           </div>
         </div>
       </div>

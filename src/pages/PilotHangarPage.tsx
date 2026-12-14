@@ -2,6 +2,11 @@ import { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
+import {
   ArrowRight,
   Award,
   BookOpen,
@@ -132,7 +137,9 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
   } = useApp();
 
   const [shopSection, setShopSection] = useState<ShopSection>('gear');
+  const shopSectionDirection = useTabDirection(shopSection, ['gear', 'aircraft', 'stall'] as const);
   const [stallSubTab, setStallSubTab] = useState<StallSubTab>('active');
+  const stallSubTabDirection = useTabDirection(stallSubTab, ['active', 'inventory', 'sold'] as const);
   const [activeSlot, setActiveSlot] = useState<Exclude<PilotGearSlot, 'aircraft'>>('helmet');
   const [aircraftFilter, setAircraftFilter] = useState<AircraftFilter>('ALL');
   const [previewGear, setPreviewGear] = useState<Partial<EquippedPilotGear>>({});
@@ -1235,46 +1242,68 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
         <div className="xl:col-span-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 space-y-4">
           {/* Primary Store Switcher */}
           <div className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/90 border border-slate-200/70 dark:border-slate-700/70">
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => handleSwitchShopSection('gear')}
-              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`relative inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 shopSection === 'gear'
-                  ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                  ? 'text-[#D94E00] dark:text-[#FF8524]'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <ShoppingBag className="w-3.5 h-3.5 shrink-0" />
-              <span>Trang bị</span>
-            </button>
-            <button
+              {shopSection === 'gear' && (
+                <TabActiveIndicator
+                  layoutId="pilot-hangar-shop-section"
+                  className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+                />
+              )}
+              <ShoppingBag className="relative z-10 w-3.5 h-3.5 shrink-0" />
+              <span className="relative z-10">Trang bị</span>
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => handleSwitchShopSection('aircraft')}
-              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`relative inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
                 shopSection === 'aircraft'
-                  ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                  ? 'text-[#D94E00] dark:text-[#FF8524]'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Plane className="w-3.5 h-3.5 shrink-0" />
-              <span>Máy bay</span>
-            </button>
-            <button
+              {shopSection === 'aircraft' && (
+                <TabActiveIndicator
+                  layoutId="pilot-hangar-shop-section"
+                  className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+                />
+              )}
+              <Plane className="relative z-10 w-3.5 h-3.5 shrink-0" />
+              <span className="relative z-10">Máy bay</span>
+            </motion.button>
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.97 }}
               onClick={() => handleSwitchShopSection('stall')}
-              className={`inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
+              className={`relative inline-flex items-center justify-center gap-1.5 px-2 py-2.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap tabular-nums ${
                 shopSection === 'stall'
-                  ? 'bg-white dark:bg-slate-900 text-emerald-700 dark:text-emerald-400 shadow-xs ring-1 ring-emerald-500/35'
+                  ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
-              <Store className="w-3.5 h-3.5 shrink-0" />
-              <span>
+              {shopSection === 'stall' && (
+                <TabActiveIndicator
+                  layoutId="pilot-hangar-shop-section"
+                  className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-emerald-500/35"
+                />
+              )}
+              <Store className="relative z-10 w-3.5 h-3.5 shrink-0" />
+              <span className="relative z-10">
                 Gian hàng{myActiveListings.length > 0 ? ` (${myActiveListings.length})` : ''}
               </span>
-            </button>
+            </motion.button>
           </div>
 
+          <AnimatedTabPanel activeKey={shopSection} direction={shopSectionDirection} className="space-y-4">
           {shopSection === 'gear' ? (
             <>
               <div>
@@ -1293,33 +1322,42 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                   const ownedInSlot = slotItems.filter((g) => ownedSet.has(g.id)).length;
                   const isSelected = activeSlot === slot;
                   return (
-                    <button
+                    <motion.button
                       key={slot}
                       type="button"
+                      whileTap={{ scale: 0.97 }}
                       onClick={() => setActiveSlot(slot)}
-                      className={`px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
+                      className={`relative px-3 py-2 rounded-xl border text-left transition-colors cursor-pointer ${
                         isSelected
-                          ? 'border-[#FF6B00] bg-[#FF6B00] text-white'
+                          ? 'border-[#FF6B00] text-white'
                           : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/40'
                       }`}
                     >
-                      <div className="text-xs font-bold truncate">
+                      {isSelected && (
+                        <TabActiveIndicator
+                          layoutId="pilot-hangar-gear-slot"
+                          className="absolute inset-0 rounded-[11px] bg-[#FF6B00]"
+                        />
+                      )}
+                      <div className="relative z-10 text-xs font-bold truncate">
                         {PILOT_GEAR_SLOT_LABELS[slot]}
                       </div>
                       <div
-                        className={`text-[11px] tabular-nums ${
+                        className={`relative z-10 text-[11px] tabular-nums ${
                           isSelected ? 'text-orange-100' : 'text-slate-500 dark:text-slate-400'
                         }`}
                       >
                         {ownedInSlot}/{slotItems.length} đã mở
                       </div>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
 
-              <div className="space-y-2.5 sm:space-y-3 max-h-[380px] sm:max-h-[520px] overflow-y-auto pr-1">
-                {itemsInSlot.map(renderShopCard)}
+              <div className="max-h-[380px] sm:max-h-[520px] overflow-y-auto pr-1">
+                <AnimatedTabPanel activeKey={activeSlot} distance={10} className="space-y-2.5 sm:space-y-3">
+                  {itemsInSlot.map(renderShopCard)}
+                </AnimatedTabPanel>
               </div>
             </>
           ) : shopSection === 'aircraft' ? (
@@ -1407,43 +1445,70 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
 
                 {/* Stall Sub-tabs */}
                 <div className="grid grid-cols-3 gap-1.5">
-                  <button
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => setStallSubTab('active')}
-                    className={`px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
+                    className={`relative px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
                       stallSubTab === 'active'
-                        ? 'border-emerald-600 bg-emerald-600 text-white'
+                        ? 'border-emerald-600 text-white'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-emerald-500/40'
                     }`}
                   >
-                    Đang bán ({myActiveListings.length})
-                  </button>
-                  <button
+                    {stallSubTab === 'active' && (
+                      <TabActiveIndicator
+                        layoutId="pilot-hangar-stall-subtab"
+                        className="absolute inset-0 rounded-[11px] bg-emerald-600"
+                      />
+                    )}
+                    <span className="relative z-10">Đang bán ({myActiveListings.length})</span>
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => setStallSubTab('inventory')}
-                    className={`px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
+                    className={`relative px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
                       stallSubTab === 'inventory'
-                        ? 'border-[#FF6B00] bg-[#FF6B00] text-white'
+                        ? 'border-[#FF6B00] text-white'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/40'
                     }`}
                   >
-                    Đăng từ kho ({sellableOwnedItems.length})
-                  </button>
-                  <button
+                    {stallSubTab === 'inventory' && (
+                      <TabActiveIndicator
+                        layoutId="pilot-hangar-stall-subtab"
+                        className="absolute inset-0 rounded-[11px] bg-[#FF6B00]"
+                      />
+                    )}
+                    <span className="relative z-10">Đăng từ kho ({sellableOwnedItems.length})</span>
+                  </motion.button>
+                  <motion.button
                     type="button"
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => setStallSubTab('sold')}
-                    className={`px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
+                    className={`relative px-1.5 sm:px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-bold transition-colors cursor-pointer tabular-nums whitespace-nowrap truncate ${
                       stallSubTab === 'sold'
-                        ? 'border-sky-600 bg-sky-600 text-white'
+                        ? 'border-sky-600 text-white'
                         : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-slate-700 dark:text-slate-300 hover:border-sky-500/40'
                     }`}
                   >
-                    Đã bán ({mySoldListings.length})
-                  </button>
+                    {stallSubTab === 'sold' && (
+                      <TabActiveIndicator
+                        layoutId="pilot-hangar-stall-subtab"
+                        className="absolute inset-0 rounded-[11px] bg-sky-600"
+                      />
+                    )}
+                    <span className="relative z-10">Đã bán ({mySoldListings.length})</span>
+                  </motion.button>
                 </div>
               </div>
 
-              <div className="space-y-2.5 sm:space-y-3 max-h-[360px] sm:max-h-[450px] overflow-y-auto pr-1">
+              <div className="max-h-[360px] sm:max-h-[450px] overflow-y-auto pr-1">
+                <AnimatedTabPanel
+                  activeKey={stallSubTab}
+                  direction={stallSubTabDirection}
+                  distance={12}
+                  className="space-y-2.5 sm:space-y-3"
+                >
                 {stallSubTab === 'active' ? (
                   myActiveListings.length === 0 ? (
                     <div className="py-10 px-4 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 space-y-2">
@@ -1697,9 +1762,11 @@ export function PilotHangarPage({ onOpenLesson, onNavigate }: PilotHangarPagePro
                     );
                   })
                 )}
+                </AnimatedTabPanel>
               </div>
             </>
           )}
+          </AnimatedTabPanel>
         </div>
       </section>
 

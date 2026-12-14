@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   AlertTriangle,
   BookOpen,
@@ -22,6 +23,11 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import { AdminAnnouncementsTab } from '../components/admin/AdminAnnouncementsTab';
 import { AdminFeedbackTab } from '../components/admin/AdminFeedbackTab';
 import { AdminPasswordGate } from '../components/admin/AdminPasswordGate';
@@ -250,6 +256,16 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
     addToast,
   } = useApp();
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const adminTabDirection = useTabDirection(activeTab, [
+    'overview',
+    'levels',
+    'lessons',
+    'reading',
+    'announcements',
+    'users',
+    'feedback',
+    'security',
+  ] as const);
   const [vaultDoc, setVaultDoc] = useState<AdminSecurityVaultDoc | null>(null);
   const [vaultUnlocked, setVaultUnlocked] = useState<boolean>(() =>
     readActiveVaultSession(firebaseUser?.uid)
@@ -977,29 +993,37 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
             return (
-              <button
+              <motion.button
                 key={tab.id}
                 type="button"
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                className={`relative inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   active
-                    ? 'bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-400 shadow-xs'
+                    ? 'text-blue-700 dark:text-blue-400'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
-                <span>{tab.label}</span>
+                {active && (
+                  <TabActiveIndicator
+                    layoutId="admin-page-active-tab"
+                    className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs"
+                  />
+                )}
+                <Icon className="relative z-10 w-4 h-4" />
+                <span className="relative z-10">{tab.label}</span>
                 {tab.badge > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-md bg-[#FF6B00] text-white text-[10px] font-bold leading-none tabular-nums">
+                  <span className="relative z-10 px-1.5 py-0.5 rounded-md bg-[#FF6B00] text-white text-[10px] font-bold leading-none tabular-nums">
                     {tab.badge} mới
                   </span>
                 )}
-              </button>
+              </motion.button>
             );
           })}
         </div>
       </div>
 
+      <AnimatedTabPanel activeKey={activeTab} direction={adminTabDirection}>
       {/* TAB 1: OVERVIEW & SEED */}
       {activeTab === 'overview' && (
         <div className="space-y-6">
@@ -1555,6 +1579,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
           onLockNow={handleLockAdmin}
         />
       )}
+      </AnimatedTabPanel>
 
       {/* FULL LESSON EDITOR MODAL */}
       {editingLesson && (

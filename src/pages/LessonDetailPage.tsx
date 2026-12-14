@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion } from 'framer-motion';
 import {
   ArrowLeft,
   BookOpen,
@@ -10,6 +11,11 @@ import {
   MessageSquareQuote,
 } from 'lucide-react';
 import { ConfettiCelebration } from '../components/ConfettiCelebration';
+import {
+  AnimatedTabPanel,
+  TabActiveIndicator,
+  useTabDirection,
+} from '../components/MotionTabTransition';
 import { calculateLessonCompletion, LessonMiniProgress } from '../components/LessonMiniProgress';
 import { GrammarSection } from '../components/lesson/GrammarSection';
 import { QuizSection } from '../components/lesson/QuizSection';
@@ -39,6 +45,7 @@ export function LessonDetailPage({
 }: LessonDetailPageProps) {
   const { lessons, progressMap, vocabMap, addToast } = useApp();
   const [activeTab, setActiveTab] = useState<LessonTab>(initialTab);
+  const tabDirection = useTabDirection(activeTab, ['vocabulary', 'patterns', 'grammar', 'quiz'] as const);
   const [masteryConfettiKey, setMasteryConfettiKey] = useState(0);
 
   const lessonIndex = lessons.findIndex((l) => l.lessonId === lessonId);
@@ -177,47 +184,56 @@ export function LessonDetailPage({
             const Icon = t.icon;
             const isActive = activeTab === t.id;
             return (
-              <button
+              <motion.button
                 key={t.id}
                 type="button"
+                whileTap={{ scale: 0.98 }}
                 onClick={() => setActiveTab(t.id)}
-                className={`flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                className={`relative flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   isActive
-                    ? 'border-[#FF6B00] bg-[#FF6B00] text-white shadow-[0_0_16px_rgba(255,107,0,0.24)]'
+                    ? 'border-[#FF6B00] text-white'
                     : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 hover:border-[#FF6B00]/50'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{t.label}</span>
-              </button>
+                {isActive && (
+                  <TabActiveIndicator
+                    layoutId="lesson-detail-active-tab"
+                    className="absolute inset-0 rounded-[11px] bg-[#FF6B00] shadow-[0_0_16px_rgba(255,107,0,0.24)]"
+                  />
+                )}
+                <Icon className="relative z-10 w-4 h-4 shrink-0" />
+                <span className="relative z-10">{t.label}</span>
+              </motion.button>
             );
           })}
         </div>
       </div>
 
       {/* Active Section Content */}
-      {activeTab === 'vocabulary' && (
-        <VocabularySection lesson={lesson} onNextSection={() => setActiveTab('patterns')} />
-      )}
-      {activeTab === 'patterns' && (
-        <SentencePatternsSection lesson={lesson} onNextSection={() => setActiveTab('grammar')} />
-      )}
-      {activeTab === 'grammar' && (
-        <GrammarSection lesson={lesson} onNextSection={() => setActiveTab('quiz')} />
-      )}
-      {activeTab === 'quiz' && (
-        <QuizSection
-          lesson={lesson}
-          onNextLesson={
-            nextLesson
-              ? () => {
-                  setActiveTab('vocabulary');
-                  onOpenLesson(nextLesson.lessonId);
-                }
-              : undefined
-          }
-        />
-      )}
+      <AnimatedTabPanel activeKey={activeTab} direction={tabDirection}>
+        {activeTab === 'vocabulary' && (
+          <VocabularySection lesson={lesson} onNextSection={() => setActiveTab('patterns')} />
+        )}
+        {activeTab === 'patterns' && (
+          <SentencePatternsSection lesson={lesson} onNextSection={() => setActiveTab('grammar')} />
+        )}
+        {activeTab === 'grammar' && (
+          <GrammarSection lesson={lesson} onNextSection={() => setActiveTab('quiz')} />
+        )}
+        {activeTab === 'quiz' && (
+          <QuizSection
+            lesson={lesson}
+            onNextLesson={
+              nextLesson
+                ? () => {
+                    setActiveTab('vocabulary');
+                    onOpenLesson(nextLesson.lessonId);
+                  }
+                : undefined
+            }
+          />
+        )}
+      </AnimatedTabPanel>
     </div>
   );
 }
