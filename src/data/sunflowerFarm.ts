@@ -25,6 +25,8 @@ export interface SunflowerSeedConfig {
   seedCostGems: number;
   harvest2xGems: number;
   harvest1xGems: number;
+  harvest2xExp: number;
+  harvest1xExp: number;
   accentHex: string;
   petalHex: string;
   petalTipHex: string;
@@ -41,6 +43,8 @@ export const SUNFLOWER_SEED_CATALOG: readonly SunflowerSeedConfig[] = [
     seedCostGems: 50,
     harvest2xGems: 100,
     harvest1xGems: 50,
+    harvest2xExp: 25,
+    harvest1xExp: 15,
     accentHex: '#38BDF8',
     petalHex: '#FACC15',
     petalTipHex: '#FDE047',
@@ -55,6 +59,8 @@ export const SUNFLOWER_SEED_CATALOG: readonly SunflowerSeedConfig[] = [
     seedCostGems: 100,
     harvest2xGems: 200,
     harvest1xGems: 100,
+    harvest2xExp: 40,
+    harvest1xExp: 20,
     accentHex: '#FF8524',
     petalHex: '#F59E0B',
     petalTipHex: '#FCD34D',
@@ -69,6 +75,8 @@ export const SUNFLOWER_SEED_CATALOG: readonly SunflowerSeedConfig[] = [
     seedCostGems: 150,
     harvest2xGems: 300,
     harvest1xGems: 150,
+    harvest2xExp: 60,
+    harvest1xExp: 30,
     accentHex: '#34D399',
     petalHex: '#FBBF24',
     petalTipHex: '#FEF08A',
@@ -83,6 +91,8 @@ export const SUNFLOWER_SEED_CATALOG: readonly SunflowerSeedConfig[] = [
     seedCostGems: 200,
     harvest2xGems: 400,
     harvest1xGems: 200,
+    harvest2xExp: 80,
+    harvest1xExp: 40,
     accentHex: '#A78BFA',
     petalHex: '#F59E0B',
     petalTipHex: '#FDE68A',
@@ -97,6 +107,8 @@ export const SUNFLOWER_SEED_CATALOG: readonly SunflowerSeedConfig[] = [
     seedCostGems: 250,
     harvest2xGems: 500,
     harvest1xGems: 250,
+    harvest2xExp: 100,
+    harvest1xExp: 50,
     accentHex: '#FDE047',
     petalHex: '#FB923C',
     petalTipHex: '#FEF9C3',
@@ -238,6 +250,8 @@ export interface EvaluatedFarmPlot {
   growthProgress: number;
   /** Current harvestable value in Gems (0 if growing/empty/withered) */
   harvestValueGems: number;
+  /** Current harvestable Experience Points (0 if growing/empty/withered) */
+  harvestValueExp: number;
   /** Time remaining until the next stage transition in ms */
   msToNextStage: number;
   nextStageLabelVi: string;
@@ -257,6 +271,7 @@ export function evaluateFarmPlot(
       elapsedMs: 0,
       growthProgress: 0,
       harvestValueGems: 0,
+      harvestValueExp: 0,
       msToNextStage: 0,
       nextStageLabelVi: 'Sẵn sàng gieo hạt',
       stageLabelVi: 'Đất trống',
@@ -274,8 +289,9 @@ export function evaluateFarmPlot(
       elapsedMs,
       growthProgress: Math.min(1, elapsedMs / FARM_MATURE_MS),
       harvestValueGems: 0,
+      harvestValueExp: 0,
       msToNextStage: FARM_MATURE_MS - elapsedMs,
-      nextStageLabelVi: `Thu hoạch x2 (+${seed.harvest2xGems} Ngọc)`,
+      nextStageLabelVi: `Thu hoạch x2 (+${seed.harvest2xGems} Ngọc · +${seed.harvest2xExp} Exp)`,
       stageLabelVi: 'Đang lớn',
     };
   }
@@ -288,8 +304,9 @@ export function evaluateFarmPlot(
       elapsedMs,
       growthProgress: 1,
       harvestValueGems: seed.harvest2xGems,
+      harvestValueExp: seed.harvest2xExp,
       msToNextStage: FARM_DEGRADED_MS - elapsedMs,
-      nextStageLabelVi: `Giảm về hoàn vốn (${seed.harvest1xGems} Ngọc)`,
+      nextStageLabelVi: `Giảm về hoàn vốn (${seed.harvest1xGems} Ngọc · +${seed.harvest1xExp} Exp)`,
       stageLabelVi: 'Chín vàng · Thu x2',
     };
   }
@@ -302,6 +319,7 @@ export function evaluateFarmPlot(
       elapsedMs,
       growthProgress: 1,
       harvestValueGems: seed.harvest1xGems,
+      harvestValueExp: seed.harvest1xExp,
       msToNextStage: FARM_WITHERED_MS - elapsedMs,
       nextStageLabelVi: 'Héo chết (0 Ngọc)',
       stageLabelVi: 'Quá lứa · Hoàn vốn 1x',
@@ -315,6 +333,7 @@ export function evaluateFarmPlot(
     elapsedMs,
     growthProgress: 1,
     harvestValueGems: 0,
+    harvestValueExp: 0,
     msToNextStage: 0,
     nextStageLabelVi: 'Cần dọn đất trồng lại',
     stageLabelVi: 'Đã héo chết',

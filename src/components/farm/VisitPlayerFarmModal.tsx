@@ -88,6 +88,7 @@ export function VisitPlayerFarmModal({
   const [lastStealBanner, setLastStealBanner] = useState<{
     plotIndex: number;
     gainedGems: number;
+    gainedExp: number;
     lostGems: number;
     stealth: boolean;
   } | null>(null);
@@ -240,6 +241,7 @@ export function VisitPlayerFarmModal({
         setLastStealBanner({
           plotIndex,
           gainedGems: result.gainedGems,
+          gainedExp: result.gainedExp,
           lostGems: result.lostToStealthGems,
           stealth: result.stealth,
         });
@@ -440,9 +442,15 @@ export function VisitPlayerFarmModal({
                       {isSelectedRipe && (
                         <p className="mt-0.5 text-[11px] text-emerald-300 tabular-nums">
                           Giá trị cây chín:{' '}
-                          <strong>+{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc</strong>{' '}
-                          (Ẩn danh nhận +{Math.floor(selectedEvaluated.harvestValueGems / 2).toLocaleString('vi-VN')}{' '}
-                          Ngọc)
+                          <strong>
+                            +{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc · +
+                            {selectedEvaluated.harvestValueExp.toLocaleString('vi-VN')} Exp
+                          </strong>{' '}
+                          (Ẩn danh nhận +
+                          {Math.floor(selectedEvaluated.harvestValueGems / 2).toLocaleString('vi-VN')}{' '}
+                          Ngọc · +
+                          {Math.floor(selectedEvaluated.harvestValueExp / 2).toLocaleString('vi-VN')}{' '}
+                          Exp)
                         </p>
                       )}
                       {selectedEvaluated.stage === 'withered' && (
@@ -466,7 +474,8 @@ export function VisitPlayerFarmModal({
                             <Footprints className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            Trộm +{selectedEvaluated.harvestValueGems} Ngọc (Có dấu)
+                            Trộm +{selectedEvaluated.harvestValueGems} Ngọc · +
+                            {selectedEvaluated.harvestValueExp} Exp
                           </span>
                         </button>
                         <button
@@ -481,7 +490,8 @@ export function VisitPlayerFarmModal({
                             <EyeOff className="w-3.5 h-3.5" />
                           )}
                           <span>
-                            Ẩn danh +{Math.floor(selectedEvaluated.harvestValueGems / 2)} Ngọc (-50%)
+                            Ẩn danh +{Math.floor(selectedEvaluated.harvestValueGems / 2)} Ngọc · +
+                            {Math.floor(selectedEvaluated.harvestValueExp / 2)} Exp
                           </span>
                         </button>
                       </div>
@@ -514,7 +524,8 @@ export function VisitPlayerFarmModal({
                   <div className="space-y-0.5 tabular-nums">
                     <div className="font-extrabold">
                       Thu hoạch Ô #{lastStealBanner.plotIndex + 1} thành công · +
-                      {lastStealBanner.gainedGems.toLocaleString('vi-VN')} Ngọc
+                      {lastStealBanner.gainedGems.toLocaleString('vi-VN')} Ngọc · +
+                      {lastStealBanner.gainedExp.toLocaleString('vi-VN')} Exp
                     </div>
                     <p className="text-[11px] opacity-90">
                       {lastStealBanner.stealth
@@ -671,12 +682,12 @@ export function VisitPlayerFarmModal({
                                   )}
                                   {item.stage === 'harvest_2x' && (
                                     <span className="text-amber-300 font-semibold">
-                                      Chín vàng x2 · Giá trị {item.harvestValueGems} Ngọc
+                                      Chín vàng x2 · {item.harvestValueGems} Ngọc · +{item.harvestValueExp} Exp
                                     </span>
                                   )}
                                   {item.stage === 'harvest_1x' && (
                                     <span className="text-orange-300 font-semibold">
-                                      Quá lứa x1 · Giá trị {item.harvestValueGems} Ngọc
+                                      Quá lứa x1 · {item.harvestValueGems} Ngọc · +{item.harvestValueExp} Exp
                                     </span>
                                   )}
                                   {item.stage === 'withered' && (

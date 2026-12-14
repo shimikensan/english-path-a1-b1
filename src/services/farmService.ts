@@ -417,7 +417,7 @@ export async function plantSunflowerSeedTx(params: {
 /**
  * Harvests a mature sunflower (>=24h and <72h) after the learner passes the
  * level-scoped vocabulary meaning check, crediting 2x Gems (24h..48h) or
- * 1x Gems (48h..72h) into pilot_hangar/{uid}.bonusGems.
+ * 1x Gems (48h..72h) and corresponding EXP into pilot_hangar/{uid}.
  */
 export async function harvestSunflowerPlotTx(params: {
   uid: string;
@@ -428,6 +428,7 @@ export async function harvestSunflowerPlotTx(params: {
   ok: boolean;
   reason?: string;
   rewardGems: number;
+  rewardExp: number;
   multiplier: 2 | 1 | 0;
   levelId?: LearnerCEFRLevel;
   hangar: PilotHangarState;
@@ -440,6 +441,7 @@ export async function harvestSunflowerPlotTx(params: {
       ok: false,
       reason: 'Vui lòng đăng nhập và xác minh email để thu hoạch.',
       rewardGems: 0,
+      rewardExp: 0,
       multiplier: 0,
       hangar: fallbackHangar,
       farm: fallbackFarm,
@@ -471,6 +473,7 @@ export async function harvestSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Ô đất này đã được thu hoạch hoặc đang trống.',
         rewardGems: 0,
+        rewardExp: 0,
         multiplier: 0 as const,
         hangar: baseHangar,
         farm: baseFarm,
@@ -483,6 +486,7 @@ export async function harvestSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Hoa hướng dương chưa đủ 24 giờ để thu hoạch.',
         rewardGems: 0,
+        rewardExp: 0,
         multiplier: 0 as const,
         levelId: targetPlot.levelId,
         hangar: baseHangar,
@@ -495,6 +499,7 @@ export async function harvestSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Cây đã quá 72 giờ và bị héo chết, không thể thu hoạch nữa.',
         rewardGems: 0,
+        rewardExp: 0,
         multiplier: 0 as const,
         levelId: targetPlot.levelId,
         hangar: baseHangar,
@@ -505,10 +510,12 @@ export async function harvestSunflowerPlotTx(params: {
     const seed = SUNFLOWER_SEED_BY_LEVEL[targetPlot.levelId];
     const multiplier: 2 | 1 = elapsedMs < FARM_DEGRADED_MS ? 2 : 1;
     const rewardGems = multiplier === 2 ? seed.harvest2xGems : seed.harvest1xGems;
+    const rewardExp = multiplier === 2 ? seed.harvest2xExp : seed.harvest1xExp;
 
     const nextHangar: PilotHangarState = preserveExistingHangarMonotonicFields(existingHangarRaw, {
       ...baseHangar,
       bonusGems: Math.min(100000000, baseHangar.bonusGems + rewardGems),
+      bonusExp: Math.min(100000000, (baseHangar.bonusExp ?? 0) + rewardExp),
     });
 
     const nextFarm = normalizePilotFarmState({
@@ -521,6 +528,7 @@ export async function harvestSunflowerPlotTx(params: {
     return {
       ok: true as const,
       rewardGems,
+      rewardExp,
       multiplier,
       levelId: targetPlot.levelId,
       hangar: nextHangar,
@@ -577,6 +585,7 @@ export async function harvestSunflowerPlotTx(params: {
       {
         ...authoritativeBaseHangar,
         bonusGems: Math.min(100000000, authoritativeBaseHangar.bonusGems + computed.rewardGems),
+        bonusExp: Math.min(100000000, (authoritativeBaseHangar.bonusExp ?? 0) + computed.rewardExp),
       }
     );
     await setDocWithAuthRetry(hangarRef, buildCleanPilotHangarPayload(uid, authoritativeNextHangar));
@@ -584,6 +593,7 @@ export async function harvestSunflowerPlotTx(params: {
     return {
       ok: true,
       rewardGems: computed.rewardGems,
+      rewardExp: computed.rewardExp,
       multiplier: computed.multiplier,
       levelId: computed.levelId,
       hangar: authoritativeNextHangar,
@@ -808,6 +818,7 @@ export async function stealRipeSunflowerPlotTx(params: {
   ok: boolean;
   reason?: string;
   gainedGems: number;
+  gainedExp: number;
   fullRewardGems: number;
   lostToStealthGems: number;
   levelId?: LearnerCEFRLevel;
@@ -823,6 +834,7 @@ export async function stealRipeSunflowerPlotTx(params: {
       ok: false,
       reason: 'Vui lòng đăng nhập và xác minh email để thu hoạch nông trại của người khác.',
       gainedGems: 0,
+      gainedExp: 0,
       fullRewardGems: 0,
       lostToStealthGems: 0,
       stealth,
@@ -835,6 +847,7 @@ export async function stealRipeSunflowerPlotTx(params: {
       ok: false,
       reason: 'Bạn không thể trộm nông trại của chính mình.',
       gainedGems: 0,
+      gainedExp: 0,
       fullRewardGems: 0,
       lostToStealthGems: 0,
       stealth,
@@ -848,6 +861,7 @@ export async function stealRipeSunflowerPlotTx(params: {
       ok: false,
       reason: 'Ô đất không hợp lệ.',
       gainedGems: 0,
+      gainedExp: 0,
       fullRewardGems: 0,
       lostToStealthGems: 0,
       stealth,
@@ -875,6 +889,7 @@ export async function stealRipeSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Người chơi này chưa gieo hạt hướng dương nào.',
         gainedGems: 0,
+        gainedExp: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
         stealth,
@@ -890,6 +905,7 @@ export async function stealRipeSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Ô đất này đã được thu hoạch hoặc đang trống.',
         gainedGems: 0,
+        gainedExp: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
         stealth,
@@ -904,6 +920,7 @@ export async function stealRipeSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Cây ở ô này chưa đủ 24 giờ để chín, bạn chưa thể thu hoạch trộm.',
         gainedGems: 0,
+        gainedExp: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
         levelId: targetPlot.levelId,
@@ -918,6 +935,7 @@ export async function stealRipeSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Cây đã quá 72 giờ và bị héo chết (0 Ngọc), không thể thu hoạch.',
         gainedGems: 0,
+        gainedExp: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
         levelId: targetPlot.levelId,
@@ -928,8 +946,11 @@ export async function stealRipeSunflowerPlotTx(params: {
     }
 
     const seed = SUNFLOWER_SEED_BY_LEVEL[targetPlot.levelId];
-    const fullRewardGems = elapsedMs < FARM_DEGRADED_MS ? seed.harvest2xGems : seed.harvest1xGems;
+    const isPeak = elapsedMs < FARM_DEGRADED_MS;
+    const fullRewardGems = isPeak ? seed.harvest2xGems : seed.harvest1xGems;
+    const fullRewardExp = isPeak ? seed.harvest2xExp : seed.harvest1xExp;
     const thiefGainedGems = stealth ? Math.floor(fullRewardGems / 2) : fullRewardGems;
+    const thiefGainedExp = stealth ? Math.floor(fullRewardExp / 2) : fullRewardExp;
     const lostToStealthGems = fullRewardGems - thiefGainedGems;
     const nowMs = Date.now();
     const eventId = `theft_${nowMs}_${Math.random().toString(36).slice(2, 8)}`;
@@ -956,6 +977,7 @@ export async function stealRipeSunflowerPlotTx(params: {
         ok: false as const,
         reason: 'Ô đất này đã được thu hoạch hoặc đang trống.',
         gainedGems: 0,
+        gainedExp: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
         stealth,
@@ -983,12 +1005,14 @@ export async function stealRipeSunflowerPlotTx(params: {
       {
         ...baseThiefHangar,
         bonusGems: Math.min(100000000, baseThiefHangar.bonusGems + thiefGainedGems),
+        bonusExp: Math.min(100000000, (baseThiefHangar.bonusExp ?? 0) + thiefGainedExp),
       }
     );
 
     return {
       ok: true as const,
       gainedGems: thiefGainedGems,
+      gainedExp: thiefGainedExp,
       fullRewardGems,
       lostToStealthGems,
       levelId: targetPlot.levelId,
@@ -1018,6 +1042,7 @@ export async function stealRipeSunflowerPlotTx(params: {
           ok: false,
           reason: plan.reason,
           gainedGems: 0,
+          gainedExp: 0,
           fullRewardGems: 0,
           lostToStealthGems: 0,
           levelId: plan.levelId,
@@ -1037,6 +1062,7 @@ export async function stealRipeSunflowerPlotTx(params: {
       return {
         ok: true,
         gainedGems: plan.gainedGems,
+        gainedExp: plan.gainedExp,
         fullRewardGems: plan.fullRewardGems,
         lostToStealthGems: plan.lostToStealthGems,
         levelId: plan.levelId,
@@ -1061,6 +1087,7 @@ export async function stealRipeSunflowerPlotTx(params: {
         ok: false,
         reason: activePlan.reason,
         gainedGems: 0,
+        gainedExp: 0,
         fullRewardGems: 0,
         lostToStealthGems: 0,
         levelId: activePlan.levelId,
@@ -1091,6 +1118,7 @@ export async function stealRipeSunflowerPlotTx(params: {
             ok: false,
             reason: recheckedPlan.reason,
             gainedGems: 0,
+            gainedExp: 0,
             fullRewardGems: 0,
             lostToStealthGems: 0,
             levelId: recheckedPlan.levelId,
@@ -1110,7 +1138,7 @@ export async function stealRipeSunflowerPlotTx(params: {
       }
     }
 
-    // Step 2: Credit thief's Gems on pilot_hangar/{thiefUid}
+    // Step 2: Credit thief's Gems & EXP on pilot_hangar/{thiefUid}
     lastFailedPath = thiefHangarPath;
     const latestHangar = await readServerDocSafe<PilotHangarDoc>(thiefHangarRef);
     const authoritativeBaseHangar = latestHangar.raw
@@ -1123,6 +1151,7 @@ export async function stealRipeSunflowerPlotTx(params: {
       {
         ...authoritativeBaseHangar,
         bonusGems: Math.min(100000000, authoritativeBaseHangar.bonusGems + activePlan.gainedGems),
+        bonusExp: Math.min(100000000, (authoritativeBaseHangar.bonusExp ?? 0) + activePlan.gainedExp),
       }
     );
 
@@ -1134,6 +1163,7 @@ export async function stealRipeSunflowerPlotTx(params: {
     return {
       ok: true,
       gainedGems: activePlan.gainedGems,
+      gainedExp: activePlan.gainedExp,
       fullRewardGems: activePlan.fullRewardGems,
       lostToStealthGems: activePlan.lostToStealthGems,
       levelId: activePlan.levelId,

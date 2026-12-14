@@ -10,6 +10,7 @@ import {
   Volume2,
   X,
   XCircle,
+  Zap,
 } from 'lucide-react';
 import {
   buildFarmHarvestQuizQuestion,
@@ -25,12 +26,14 @@ interface FarmHarvestQuizModalProps {
   plotIndex: number;
   levelId: LearnerCEFRLevel;
   expectedRewardGems: number;
+  expectedRewardExp: number;
   multiplier: 2 | 1;
   lessons: LessonDoc[];
   onClose: () => void;
   onConfirmHarvest: () => Promise<{
     ok: boolean;
     rewardGems: number;
+    rewardExp: number;
     multiplier: 2 | 1 | 0;
   }>;
 }
@@ -40,6 +43,7 @@ export function FarmHarvestQuizModal({
   plotIndex,
   levelId,
   expectedRewardGems,
+  expectedRewardExp,
   multiplier,
   lessons,
   onClose,
@@ -51,6 +55,7 @@ export function FarmHarvestQuizModal({
     'answering'
   );
   const [actualRewardGems, setActualRewardGems] = useState<number>(expectedRewardGems);
+  const [actualRewardExp, setActualRewardExp] = useState<number>(expectedRewardExp);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const usedWordIdsRef = useRef<Set<string>>(new Set());
 
@@ -69,8 +74,9 @@ export function FarmHarvestQuizModal({
     if (!open) return;
     usedWordIdsRef.current = new Set();
     setActualRewardGems(expectedRewardGems);
+    setActualRewardExp(expectedRewardExp);
     loadFreshQuestion();
-  }, [open, plotIndex, levelId, expectedRewardGems, loadFreshQuestion]);
+  }, [open, plotIndex, levelId, expectedRewardGems, expectedRewardExp, loadFreshQuestion]);
 
   useEffect(() => {
     if (!open) return;
@@ -105,6 +111,7 @@ export function FarmHarvestQuizModal({
       const result = await onConfirmHarvest();
       if (result.ok) {
         setActualRewardGems(result.rewardGems);
+        setActualRewardExp(result.rewardExp);
         setStatus('harvested');
         playGemCascade();
         void confetti({
@@ -145,8 +152,8 @@ export function FarmHarvestQuizModal({
             </h3>
             <p className="text-xs text-slate-400">
               {multiplier === 2
-                ? `Cây đang chín vàng (24–48 giờ): trả lời đúng để nhận ngay +${expectedRewardGems.toLocaleString('vi-VN')} Ngọc (x2 giá hạt giống).`
-                : `Cây đã quá 48 giờ (48–72 giờ): trả lời đúng để thu hồi +${expectedRewardGems.toLocaleString('vi-VN')} Ngọc (hoàn vốn x1) trước khi cây héo chết.`}
+                ? `Cây đang chín vàng (24–48 giờ): trả lời đúng để nhận ngay +${expectedRewardGems.toLocaleString('vi-VN')} Ngọc (x2 giá hạt giống) và +${expectedRewardExp.toLocaleString('vi-VN')} Exp.`
+                : `Cây đã quá 48 giờ (48–72 giờ): trả lời đúng để thu hồi +${expectedRewardGems.toLocaleString('vi-VN')} Ngọc (hoàn vốn x1) và +${expectedRewardExp.toLocaleString('vi-VN')} Exp trước khi cây héo chết.`}
             </p>
           </div>
           <button
@@ -184,9 +191,14 @@ export function FarmHarvestQuizModal({
                 <p className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                   Thu hoạch thành công · Ô #{plotIndex + 1}
                 </p>
-                <h4 className="text-2xl font-extrabold text-white tabular-nums">
-                  +{actualRewardGems.toLocaleString('vi-VN')} Ngọc
-                </h4>
+                <div className="flex flex-wrap items-center justify-center gap-3 tabular-nums">
+                  <h4 className="text-2xl font-extrabold text-white">
+                    +{actualRewardGems.toLocaleString('vi-VN')} Ngọc
+                  </h4>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500/15 border border-amber-400/40 text-amber-300 text-base font-extrabold">
+                    <Zap className="w-4 h-4 shrink-0" />+{actualRewardExp.toLocaleString('vi-VN')} Exp
+                  </span>
+                </div>
                 <p className="text-sm text-slate-300">
                   Chính xác!{' '}
                   <strong className="text-white">{question.vocab.word}</strong> có nghĩa là{' '}
@@ -240,6 +252,10 @@ export function FarmHarvestQuizModal({
                     <span aria-hidden="true">·</span>
                     <span className="inline-flex items-center gap-1 font-bold text-sky-300 tabular-nums">
                       <Gem className="w-3.5 h-3.5" />+{expectedRewardGems.toLocaleString('vi-VN')} Ngọc
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="inline-flex items-center gap-1 font-bold text-amber-300 tabular-nums">
+                      <Zap className="w-3.5 h-3.5" />+{expectedRewardExp.toLocaleString('vi-VN')} Exp
                     </span>
                   </div>
                   <div className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white break-words">
@@ -311,7 +327,7 @@ export function FarmHarvestQuizModal({
               {status === 'submitting' && (
                 <div className="flex items-center justify-center gap-2 text-sm font-semibold text-amber-300 py-1">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Chính xác! Đang thu hoạch hoa hướng dương và cộng Ngọc...</span>
+                  <span>Chính xác! Đang thu hoạch hoa hướng dương và cộng Ngọc + Exp...</span>
                 </div>
               )}
 

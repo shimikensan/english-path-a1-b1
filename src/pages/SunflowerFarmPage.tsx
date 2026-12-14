@@ -132,15 +132,18 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
     let ready1xCount = 0;
     let witheredCount = 0;
     let pendingHarvestGems = 0;
+    let pendingHarvestExp = 0;
 
     for (const item of evaluatedPlots) {
       if (item.stage !== 'empty') plantedCount += 1;
       if (item.stage === 'harvest_2x') {
         ready2xCount += 1;
         pendingHarvestGems += item.harvestValueGems;
+        pendingHarvestExp += item.harvestValueExp;
       } else if (item.stage === 'harvest_1x') {
         ready1xCount += 1;
         pendingHarvestGems += item.harvestValueGems;
+        pendingHarvestExp += item.harvestValueExp;
       } else if (item.stage === 'withered') {
         witheredCount += 1;
       }
@@ -153,6 +156,7 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
       ready1xCount,
       witheredCount,
       pendingHarvestGems,
+      pendingHarvestExp,
     };
   }, [evaluatedPlots]);
 
@@ -369,7 +373,8 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                     <p className="mt-0.5 text-xs text-emerald-300 tabular-nums">
                       Thu hoạch ngay nhận{' '}
                       <strong className="text-amber-300">
-                        +{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc (x2)
+                        +{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc (x2) · +
+                        {selectedEvaluated.harvestValueExp.toLocaleString('vi-VN')} Exp
                       </strong>{' '}
                       · Giảm về 1x sau{' '}
                       <span className="font-mono font-bold">
@@ -382,7 +387,8 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                     <p className="mt-0.5 text-xs text-amber-300 tabular-nums">
                       Đã quá 48 giờ — còn hoàn vốn{' '}
                       <strong>
-                        +{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc (x1)
+                        +{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc (x1) · +
+                        {selectedEvaluated.harvestValueExp.toLocaleString('vi-VN')} Exp
                       </strong>{' '}
                       · Héo chết sau{' '}
                       <span className="font-mono font-bold text-rose-300">
@@ -418,7 +424,7 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                             }}
                             title={
                               unlocked
-                                ? `${seedCfg.nameVi}: ${seedCfg.seedCostGems} Ngọc -> Thu x2 = ${seedCfg.harvest2xGems} Ngọc`
+                                ? `${seedCfg.nameVi}: ${seedCfg.seedCostGems} Ngọc -> Thu x2 = ${seedCfg.harvest2xGems} Ngọc + ${seedCfg.harvest2xExp} Exp`
                                 : `Hoàn thành 100% lộ trình ${seedCfg.levelId} để mở khóa hạt giống này`
                             }
                             className={`inline-flex items-center gap-1 px-2 py-1.5 rounded-md text-xs font-bold tabular-nums transition-colors cursor-pointer ${
@@ -496,7 +502,8 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                   >
                     <Sparkles className="w-4 h-4" />
                     <span>
-                      Thu hoạch (+{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc)
+                      Thu hoạch (+{selectedEvaluated.harvestValueGems.toLocaleString('vi-VN')} Ngọc · +
+                      {selectedEvaluated.harvestValueExp.toLocaleString('vi-VN')} Exp)
                     </span>
                   </button>
                 )}
@@ -676,7 +683,7 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
               <span>Cửa hàng Hạt giống Hoa hướng dương theo Cấp độ</span>
             </h3>
             <p className="text-xs text-slate-400 mt-0.5">
-              Hoàn thành 100% bài học của từng cấp độ để mở khóa hạt giống tương ứng. Sau 24 giờ thu hoạch gấp đôi số Ngọc.
+              Hoàn thành 100% bài học của từng cấp độ để mở khóa hạt giống tương ứng. Sau 24 giờ thu hoạch gấp đôi số Ngọc kèm điểm kinh nghiệm Exp.
             </p>
           </div>
           <div className="text-xs text-slate-300 tabular-nums">
@@ -731,11 +738,15 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                     </div>
                     <div className="flex items-center justify-between text-emerald-300">
                       <span>Thu 24–48 giờ (x2)</span>
-                      <strong>+{seedCfg.harvest2xGems} Ngọc</strong>
+                      <strong>
+                        +{seedCfg.harvest2xGems} Ngọc · +{seedCfg.harvest2xExp} Exp
+                      </strong>
                     </div>
                     <div className="flex items-center justify-between text-amber-300">
                       <span>Thu 48–72 giờ (x1)</span>
-                      <strong>+{seedCfg.harvest1xGems} Ngọc</strong>
+                      <strong>
+                        +{seedCfg.harvest1xGems} Ngọc · +{seedCfg.harvest1xExp} Exp
+                      </strong>
                     </div>
                   </div>
                 </div>
@@ -800,7 +811,8 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
           </div>
           {farmSummary.pendingHarvestGems > 0 && (
             <div className="text-xs font-bold text-amber-300 tabular-nums">
-              Có thể thu ngay: +{farmSummary.pendingHarvestGems.toLocaleString('vi-VN')} Ngọc
+              Có thể thu ngay: +{farmSummary.pendingHarvestGems.toLocaleString('vi-VN')} Ngọc · +
+              {farmSummary.pendingHarvestExp.toLocaleString('vi-VN')} Exp
             </div>
           )}
         </div>
@@ -931,7 +943,7 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
                         : 'bg-[#FF6B00] hover:bg-[#FF7D1F] text-white'
                     }`}
                   >
-                    Thu +{item.harvestValueGems} Ngọc
+                    Thu +{item.harvestValueGems} Ngọc · +{item.harvestValueExp} Exp
                   </button>
                 )}
 
@@ -969,15 +981,15 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
               </p>
             </div>
             <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3.5 space-y-1">
-              <div className="font-bold text-amber-300">2. Chín vàng (24 – 48 giờ · x2 Ngọc)</div>
+              <div className="font-bold text-amber-300">2. Chín vàng (24 – 48 giờ · x2 Ngọc + Exp)</div>
               <p className="text-slate-400 leading-relaxed">
-                Hoa hướng dương nở rộ phát sáng. Trả lời đúng nghĩa 1 từ vựng tiếng Anh đúng cấp độ hạt giống để thu hoạch gấp đôi giá trị (VD: 50 → 100 Ngọc).
+                Hoa hướng dương nở rộ phát sáng. Trả lời đúng nghĩa 1 từ vựng tiếng Anh đúng cấp độ hạt giống để thu hoạch gấp đôi Ngọc (VD: 50 → 100 Ngọc) và cộng thêm 25–100 Exp.
               </p>
             </div>
             <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3.5 space-y-1">
-              <div className="font-bold text-orange-300">3. Quá lứa (48 – 72 giờ · Hoàn vốn x1)</div>
+              <div className="font-bold text-orange-300">3. Quá lứa (48 – 72 giờ · Hoàn vốn x1 + Exp)</div>
               <p className="text-slate-400 leading-relaxed">
-                Nếu quá 48 giờ chưa thu hoạch, giá trị thu hoạch giảm về đúng bằng giá mua hạt giống ban đầu (50 / 100 / 150 / 200 / 250 Ngọc).
+                Nếu quá 48 giờ chưa thu hoạch, giá trị thu hoạch giảm về đúng bằng giá mua hạt giống ban đầu (50 / 100 / 150 / 200 / 250 Ngọc) kèm 15–50 Exp.
               </p>
             </div>
             <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3.5 space-y-1">
@@ -1039,6 +1051,7 @@ export function SunflowerFarmPage({ onNavigate }: SunflowerFarmPageProps) {
             plotIndex={harvestModalPlot.plotIndex}
             levelId={harvestModalPlot.plot.levelId}
             expectedRewardGems={harvestModalPlot.harvestValueGems}
+            expectedRewardExp={harvestModalPlot.harvestValueExp}
             multiplier={harvestModalPlot.stage === 'harvest_2x' ? 2 : 1}
             lessons={lessons}
             onClose={() => setHarvestModalPlotIndex(null)}

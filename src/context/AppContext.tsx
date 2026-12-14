@@ -346,6 +346,7 @@ interface AppContextValue {
   harvestSunflowerPlot: (plotIndex: number) => Promise<{
     ok: boolean;
     rewardGems: number;
+    rewardExp: number;
     multiplier: 2 | 1 | 0;
   }>;
   clearWitheredSunflowerPlot: (plotIndex: number) => Promise<boolean>;
@@ -357,6 +358,7 @@ interface AppContextValue {
   }) => Promise<{
     ok: boolean;
     gainedGems: number;
+    gainedExp: number;
     fullRewardGems: number;
     lostToStealthGems: number;
     stealth: boolean;
@@ -2393,14 +2395,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const harvestSunflowerPlot = useCallback(
     async (
       plotIndex: number
-    ): Promise<{ ok: boolean; rewardGems: number; multiplier: 2 | 1 | 0 }> => {
+    ): Promise<{ ok: boolean; rewardGems: number; rewardExp: number; multiplier: 2 | 1 | 0 }> => {
       const uid = auth.currentUser?.uid || firebaseUser?.uid || profile?.uid;
       if (!uid) {
-        return { ok: false, rewardGems: 0, multiplier: 0 };
+        return { ok: false, rewardGems: 0, rewardExp: 0, multiplier: 0 };
       }
       if (!navigator.onLine) {
-        addToast('info', 'Bạn cần kết nối mạng để thu hoạch và cộng Ngọc vào kho.');
-        return { ok: false, rewardGems: 0, multiplier: 0 };
+        addToast('info', 'Bạn cần kết nối mạng để thu hoạch và cộng Ngọc + Exp vào kho.');
+        return { ok: false, rewardGems: 0, rewardExp: 0, multiplier: 0 };
       }
       try {
         const res = await harvestSunflowerPlotTx({
@@ -2421,28 +2423,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         if (!res.ok) {
           addToast('info', res.reason || 'Không thể thu hoạch ô đất này.');
-          return { ok: false, rewardGems: 0, multiplier: 0 };
+          return { ok: false, rewardGems: 0, rewardExp: 0, multiplier: 0 };
         }
+        recordStudyActivity();
         if (res.rewardGems > 0) {
           triggerGemFlight({
             amount: res.rewardGems,
             lessonCompleted: false,
-            label: `Thu hoạch Hướng dương ${res.levelId || ''} · +${res.rewardGems} Ngọc`,
+            label: `Thu hoạch Hướng dương ${res.levelId || ''} · +${res.rewardGems} Ngọc · +${res.rewardExp} Exp`,
           });
         }
         addToast(
           'success',
           res.multiplier === 2
-            ? `Thu hoạch xuất sắc! Hoa Hướng dương ${res.levelId || ''} nhân đôi mang về +${res.rewardGems.toLocaleString('vi-VN')} Ngọc!`
-            : `Đã thu hoạch hoàn vốn Hoa Hướng dương ${res.levelId || ''} (+${res.rewardGems.toLocaleString('vi-VN')} Ngọc).`,
+            ? `Thu hoạch xuất sắc! Hoa Hướng dương ${res.levelId || ''} nhân đôi mang về +${res.rewardGems.toLocaleString('vi-VN')} Ngọc và +${res.rewardExp.toLocaleString('vi-VN')} Exp!`
+            : `Đã thu hoạch hoàn vốn Hoa Hướng dương ${res.levelId || ''} (+${res.rewardGems.toLocaleString('vi-VN')} Ngọc · +${res.rewardExp.toLocaleString('vi-VN')} Exp).`,
           { durationMs: 5500 }
         );
-        return { ok: true, rewardGems: res.rewardGems, multiplier: res.multiplier };
+        return {
+          ok: true,
+          rewardGems: res.rewardGems,
+          rewardExp: res.rewardExp,
+          multiplier: res.multiplier,
+        };
       } catch (err) {
         if (isFirestoreQuotaError(err)) {
           notifyQuotaExceeded();
           addToast('error', 'Firestore đang chạm hạn mức đọc/ghi hôm nay. Vui lòng thử lại sau.');
-          return { ok: false, rewardGems: 0, multiplier: 0 };
+          return { ok: false, rewardGems: 0, rewardExp: 0, multiplier: 0 };
         }
         const rawMsg = err instanceof Error ? err.message : '';
         const isPermDenied =
@@ -2454,10 +2462,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             ? 'Không thể thu hoạch do quyền ghi bị từ chối. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
             : 'Không thể hoàn tất thu hoạch lúc này. Vui lòng thử lại.'
         );
-        return { ok: false, rewardGems: 0, multiplier: 0 };
+        return { ok: false, rewardGems: 0, rewardExp: 0, multiplier: 0 };
       }
     },
-    [profile?.uid, firebaseUser?.uid, addToast, triggerGemFlight, notifyQuotaExceeded]
+    [
+      profile?.uid,
+      firebaseUser?.uid,
+      addToast,
+      triggerGemFlight,
+      notifyQuotaExceeded,
+      recordStudyActivity,
+    ]
   );
 
   const clearWitheredSunflowerPlot = useCallback(
@@ -2507,6 +2522,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }): Promise<{
       ok: boolean;
       gainedGems: number;
+      gainedExp: number;
       fullRewardGems: number;
       lostToStealthGems: number;
       stealth: boolean;
@@ -2517,6 +2533,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           gainedGems: 0,
+          gainedExp: 0,
           fullRewardGems: 0,
           lostToStealthGems: 0,
           stealth: params.stealth,
@@ -2527,6 +2544,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           gainedGems: 0,
+          gainedExp: 0,
           fullRewardGems: 0,
           lostToStealthGems: 0,
           stealth: params.stealth,
@@ -2559,6 +2577,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return {
             ok: false,
             gainedGems: 0,
+            gainedExp: 0,
             fullRewardGems: 0,
             lostToStealthGems: 0,
             stealth: params.stealth,
@@ -2570,22 +2589,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             amount: res.gainedGems,
             lessonCompleted: false,
             label: res.stealth
-              ? `Thu hoạch ẩn danh vườn ${params.ownerName} · +${res.gainedGems} Ngọc (-50% xóa dấu)`
-              : `Thu hoạch vườn ${params.ownerName} · +${res.gainedGems} Ngọc`,
+              ? `Thu hoạch ẩn danh vườn ${params.ownerName} · +${res.gainedGems} Ngọc · +${res.gainedExp} Exp`
+              : `Thu hoạch vườn ${params.ownerName} · +${res.gainedGems} Ngọc · +${res.gainedExp} Exp`,
           });
         }
 
         addToast(
           'success',
           res.stealth
-            ? `Thu hoạch ẩn danh thành công! Bạn nhận +${res.gainedGems.toLocaleString('vi-VN')} Ngọc (đã trừ ${res.lostToStealthGems.toLocaleString('vi-VN')} Ngọc để xóa dấu vết).`
-            : `Thu hoạch thành công! Bạn nhận trọn +${res.gainedGems.toLocaleString('vi-VN')} Ngọc từ vườn của ${params.ownerName} (đã để lại dấu vết).`,
+            ? `Thu hoạch ẩn danh thành công! Bạn nhận +${res.gainedGems.toLocaleString('vi-VN')} Ngọc và +${res.gainedExp.toLocaleString('vi-VN')} Exp (đã trừ ${res.lostToStealthGems.toLocaleString('vi-VN')} Ngọc để xóa dấu vết).`
+            : `Thu hoạch thành công! Bạn nhận trọn +${res.gainedGems.toLocaleString('vi-VN')} Ngọc và +${res.gainedExp.toLocaleString('vi-VN')} Exp từ vườn của ${params.ownerName} (đã để lại dấu vết).`,
           { durationMs: 5500 }
         );
 
         return {
           ok: true,
           gainedGems: res.gainedGems,
+          gainedExp: res.gainedExp,
           fullRewardGems: res.fullRewardGems,
           lostToStealthGems: res.lostToStealthGems,
           stealth: res.stealth,
@@ -2597,6 +2617,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           return {
             ok: false,
             gainedGems: 0,
+            gainedExp: 0,
             fullRewardGems: 0,
             lostToStealthGems: 0,
             stealth: params.stealth,
@@ -2615,6 +2636,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         return {
           ok: false,
           gainedGems: 0,
+          gainedExp: 0,
           fullRewardGems: 0,
           lostToStealthGems: 0,
           stealth: params.stealth,
