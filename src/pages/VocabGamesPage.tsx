@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Flower2,
   Gamepad2,
+  Grid3X3,
   Grid3x3,
   Mountain,
   Pickaxe,
@@ -26,6 +27,7 @@ import {
 import { VocabCatcherGame } from '../components/games/VocabCatcherGame';
 import { WordalotGame } from '../components/games/WordalotGame';
 import { useApp } from '../context/AppContext';
+import { openCaroDuelHub } from '../services/caroService';
 import { isGameSfxMuted, setGameSfxMuted } from '../utils/gameSfx';
 
 type ActiveVocabGame = 'wordalot' | 'gold-miner' | 'catcher';
@@ -67,12 +69,14 @@ interface VocabGamesPageProps {
   onOpenSunflowerFarm?: () => void;
   onOpenMountainClimb?: () => void;
   onOpenEdenGarden?: () => void;
+  onOpenLeaderboard?: () => void;
 }
 
 export function VocabGamesPage({
   onOpenSunflowerFarm,
   onOpenMountainClimb,
   onOpenEdenGarden,
+  onOpenLeaderboard,
 }: VocabGamesPageProps) {
   const { profile, lessons, recordStudyActivity, awardBonusGems } = useApp();
   const [activeGame, setActiveGame] = useState<ActiveVocabGame>('wordalot');
@@ -329,6 +333,45 @@ export function VocabGamesPage({
           </button>
         </div>
       )}
+
+      {/* Featured 2P A1-A2 Quiz Caro Banner */}
+      <div className="rounded-2xl border border-sky-500/35 bg-gradient-to-r from-sky-500/12 via-slate-900 to-[#FF6B00]/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-sky-400/15 border border-sky-400/40 text-sky-300 flex items-center justify-center shrink-0">
+            <Grid3X3 className="w-6 h-6" />
+          </div>
+          <div className="space-y-1 min-w-0">
+            <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
+              Đấu Trí 2 Người · Cược Ngọc A1–A2
+            </div>
+            <h3 className="text-base sm:text-lg font-extrabold text-white">
+              Cờ Ca Rô Trắc Nghiệm A1–A2 (Bàn 10×10)
+            </h3>
+            <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+              Gạ bạn bè trên Bảng xếp hạng hoặc Phòng chat 3D cược 20–2.000 Ngọc! Mỗi nước đi phải trả lời đúng 1 câu trắc nghiệm A1–A2 mới đặt được quân X/O — xếp 5 quân thẳng hàng thắng ngay <strong className="text-sky-300">100% Ngọc cược & +30 Exp</strong>.
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => openCaroDuelHub()}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer"
+          >
+            <span>Hộp Kèo Cờ Ca Rô</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+          {onOpenLeaderboard && (
+            <button
+              type="button"
+              onClick={onOpenLeaderboard}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-600 bg-slate-800/80 hover:bg-slate-700 text-slate-100 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <span>Gạ bạn trên BXH</span>
+            </button>
+          )}
+        </div>
+      </div>
 
       {/* Featured 3D Eden Garden (Couples Only) Banner */}
       {onOpenEdenGarden && (

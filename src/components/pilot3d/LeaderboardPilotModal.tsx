@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   Gem,
+  Grid3X3,
   Heart,
   HeartHandshake,
   MessageCircle,
@@ -52,6 +53,7 @@ interface LeaderboardPilotModalProps {
   onOpenStall?: (entry: RankedLeaderboardEntry) => void;
   onOpenFarm?: (entry: RankedLeaderboardEntry) => void;
   onInviteMountainClimb?: (entry: RankedLeaderboardEntry) => void;
+  onChallengeCaro?: (entry: RankedLeaderboardEntry) => void;
   onMessagePeer?: (entry: RankedLeaderboardEntry) => void;
   onClose: () => void;
 }
@@ -76,6 +78,7 @@ export function LeaderboardPilotModal({
   onOpenStall,
   onOpenFarm,
   onInviteMountainClimb,
+  onChallengeCaro,
   onMessagePeer,
   onClose,
 }: LeaderboardPilotModalProps) {
@@ -355,6 +358,19 @@ export function LeaderboardPilotModal({
               >
                 <Mountain className="w-3.5 h-3.5" />
                 <span>Rủ Leo Núi</span>
+              </button>
+            )}
+            {!isCurrentUser && onChallengeCaro && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onChallengeCaro(entry);
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Grid3X3 className="w-3.5 h-3.5" />
+                <span>Gạ Cờ Ca Rô</span>
               </button>
             )}
             <button

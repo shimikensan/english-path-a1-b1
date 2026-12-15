@@ -21,6 +21,7 @@ import {
   Gamepad2,
   Gem,
   GraduationCap,
+  Grid3X3,
   Headphones,
   Home,
   ListChecks,
@@ -78,6 +79,10 @@ import {
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
+import {
+  openCaroDuelHub,
+  subscribeCaroIncomingPendingCount,
+} from '../services/caroService';
 import type { AppRoute } from '../types';
 import { forceAppUpdateAndReload } from '../utils/appReload';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
@@ -312,6 +317,7 @@ export function Layout({
   });
   const [navSearchQuery, setNavSearchQuery] = useState('');
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
+  const [caroPendingCount, setCaroPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [claimingCheckIn, setClaimingCheckIn] = useState(false);
   const [reloadingApp, setReloadingApp] = useState(false);
@@ -464,6 +470,7 @@ export function Layout({
   };
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
+  useEffect(() => subscribeCaroIncomingPendingCount(setCaroPendingCount), []);
   useEffect(() => subscribeDirectMessageUnreadCount(setDmUnreadCount), []);
 
   useEffect(() => {
@@ -613,12 +620,12 @@ export function Layout({
                 <span className="relative z-10 text-[11px] font-extrabold text-sky-600 dark:text-sky-300 tabular-nums shrink-0">
                   +{leaderboardImpact.amount}
                 </span>
-              ) : isLeaderboardItem && rpsPendingCount > 0 ? (
+              ) : isLeaderboardItem && rpsPendingCount + caroPendingCount > 0 ? (
                 <span
-                  title={`Có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
+                  title={`Có ${rpsPendingCount + caroPendingCount} lời mời/lượt đấu Oẳn Tù Tì & Cờ Ca Rô đang chờ`}
                   className="relative z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6B00] text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
                 >
-                  {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                  {rpsPendingCount + caroPendingCount > 99 ? '99+' : rpsPendingCount + caroPendingCount}
                 </span>
               ) : isMountainItem && pendingMountainInvitesCount > 0 ? (
                 <span
@@ -832,7 +839,7 @@ export function Layout({
                 group.id === 'games'
                   ? pendingMountainInvitesCount + pendingEdenInvitesCount
                   : group.id === 'community'
-                    ? rpsPendingCount
+                    ? rpsPendingCount + caroPendingCount
                     : 0;
               return (
                 <button
@@ -904,7 +911,7 @@ export function Layout({
                   group.id === 'games'
                     ? pendingMountainInvitesCount + pendingEdenInvitesCount
                     : group.id === 'community'
-                      ? rpsPendingCount
+                      ? rpsPendingCount + caroPendingCount
                       : 0;
                 const isCommunityImpacted =
                   group.id === 'community' && !isOpen && Boolean(leaderboardImpact);
@@ -1174,6 +1181,20 @@ export function Layout({
                   </span>
                 </button>
               )}
+              {caroPendingCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => openCaroDuelHub()}
+                  title={`Bạn có ${caroPendingCount} lời mời hoặc lượt đấu Cờ Ca Rô đang chờ`}
+                  aria-label={`Mở hộp kèo Cờ Ca Rô (${caroPendingCount} thông báo)`}
+                  className="relative inline-flex items-center gap-1 px-2 py-1.5 rounded-lg border border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 text-xs font-extrabold transition-colors cursor-pointer"
+                >
+                  <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                    {caroPendingCount > 99 ? '99+' : caroPendingCount}
+                  </span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -1375,6 +1396,39 @@ export function Layout({
                     <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
                     <span className="relative">
                       {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                    </span>
+                  </span>
+                )}
+              </motion.button>
+
+              <motion.button
+                type="button"
+                onClick={() => openCaroDuelHub()}
+                title={
+                  caroPendingCount > 0
+                    ? `Bạn có ${caroPendingCount} lời mời hoặc lượt đấu Cờ Ca Rô A1–A2 đang chờ`
+                    : 'Mở hộp kèo & bàn đấu Cờ Ca Rô A1–A2 cược Ngọc'
+                }
+                aria-label={
+                  caroPendingCount > 0
+                    ? `Hộp kèo Cờ Ca Rô: ${caroPendingCount} thông báo`
+                    : 'Mở hộp kèo Cờ Ca Rô'
+                }
+                animate={caroPendingCount > 0 ? { scale: [1, 1.06, 1] } : { scale: 1 }}
+                transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+                className={`relative inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                  caroPendingCount > 0
+                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
+                }`}
+              >
+                <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
+                <span className="hidden min-[1560px]:inline font-semibold">Cờ Ca Rô</span>
+                {caroPendingCount > 0 && (
+                  <span className="relative inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold tabular-nums shadow-xs">
+                    <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
+                    <span className="relative">
+                      {caroPendingCount > 99 ? '99+' : caroPendingCount}
                     </span>
                   </span>
                 )}

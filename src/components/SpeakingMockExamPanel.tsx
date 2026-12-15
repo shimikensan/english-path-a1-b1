@@ -27,6 +27,7 @@ import {
   type SpeakingMockTrack,
 } from '../data/speakingMockTests';
 import { playCorrectBeep } from '../utils/cockpitAudio';
+import { parseApiJsonResponse } from '../utils/safeJsonResponse';
 import {
   isSpeechRecognitionSupported,
   startContinuousSpeechCapture,
@@ -382,10 +383,10 @@ export function SpeakingMockExamPanel({
         }),
       });
 
-      const data = (await res.json()) as SpeakingEvaluationResult & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Không thể chấm bài Speaking lúc này. Vui lòng thử lại.');
-      }
+      const data = await parseApiJsonResponse<SpeakingEvaluationResult>(
+        res,
+        'Không thể chấm bài Speaking lúc này. Vui lòng thử lại.'
+      );
 
       playCorrectBeep();
       setResultData({

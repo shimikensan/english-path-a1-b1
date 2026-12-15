@@ -12,6 +12,7 @@ import {
   Eye,
   FileBarChart2,
   Gem,
+  Grid3X3,
   KeyRound,
   Loader2,
   LogOut,
@@ -61,6 +62,7 @@ import {
 import { openDirectMessageWithPeer } from '../services/directMessageService';
 import { openMountainInviteComposer } from '../services/mountainClimbService';
 import { openRpsChallengeComposer } from '../services/rpsService';
+import { openCaroChallengeComposer } from '../services/caroService';
 import type {
   LeaderboardEntryDoc,
   PrivateClubAnnouncementDoc,
@@ -1775,6 +1777,21 @@ export function PrivateClubsPage() {
                                       <button
                                         type="button"
                                         onClick={() =>
+                                          openCaroChallengeComposer({
+                                            opponentUid: member.uid,
+                                            opponentName: member.displayName,
+                                            opponentGems: member.gemsCount,
+                                            source: 'leaderboard',
+                                          })
+                                        }
+                                        title="Thách đấu Cờ Ca Rô A1–A2"
+                                        className="p-1.5 rounded-lg border border-sky-400/50 text-sky-600 dark:text-sky-300 hover:bg-sky-500/10 transition-colors cursor-pointer"
+                                      >
+                                        <Grid3X3 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
                                           openMountainInviteComposer({
                                             partnerUid: member.uid,
                                             partnerName: member.displayName,
@@ -2007,6 +2024,22 @@ export function PrivateClubsPage() {
                               >
                                 <Swords className="w-3.5 h-3.5" />
                                 <span>Oẳn Tù Tì</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openCaroChallengeComposer({
+                                    opponentUid: member.uid,
+                                    opponentName: member.displayName,
+                                    opponentGems: member.gemsCount,
+                                    source: 'leaderboard',
+                                  })
+                                }
+                                title="Thách đấu Cờ Ca Rô A1–A2"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-sky-400/50 text-[11px] font-bold text-sky-600 dark:text-sky-300 hover:bg-sky-500/10 transition-colors cursor-pointer"
+                              >
+                                <Grid3X3 className="w-3.5 h-3.5" />
+                                <span>Cờ Ca Rô</span>
                               </button>
                               <button
                                 type="button"

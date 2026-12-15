@@ -3,6 +3,7 @@ import {
   Camera,
   ChevronDown,
   ChevronUp,
+  Grid3X3,
   Hand,
   LogOut,
   MessageCircle,
@@ -49,6 +50,11 @@ import {
   subscribeRpsChallengeSent,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
+import {
+  openCaroChallengeComposer,
+  openCaroDuelHub,
+  subscribeCaroIncomingPendingCount,
+} from '../services/caroService';
 import type {
   AppRoute,
   ClubAvatarGender,
@@ -180,8 +186,10 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
   const [rosterOpen, setRosterOpen] = useState(false);
   const [emojiPopoverOpen, setEmojiPopoverOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
+  const [caroPendingCount, setCaroPendingCount] = useState(0);
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
+  useEffect(() => subscribeCaroIncomingPendingCount(setCaroPendingCount), []);
   const [nightMode, setNightMode] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(STORAGE_NIGHT_MODE_KEY) === '1';
@@ -1390,6 +1398,22 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
                         <button
                           type="button"
                           onClick={() => {
+                            setRosterOpen(false);
+                            openCaroChallengeComposer({
+                              opponentUid: member.uid,
+                              opponentName: member.displayName,
+                              source: 'club_3d',
+                            });
+                          }}
+                          title={`Gạ ${member.displayName} chơi Cờ Ca Rô A1–A2 cược Ngọc`}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-500/12 hover:bg-sky-600 text-sky-700 dark:text-sky-300 hover:text-white text-[11px] font-extrabold transition-colors cursor-pointer"
+                        >
+                          <Grid3X3 className="w-3 h-3" />
+                          <span>Ca Rô</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
                             triggerTalkAnimation(member.uid, 3200, false);
                             setSelectedPartnerUid(member.uid);
                             handleCameraPreset('focus-uid', member.uid);
@@ -1591,6 +1615,25 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
                   </span>
                 )}
               </button>
+
+              <button
+                type="button"
+                onClick={() => openCaroDuelHub()}
+                className="relative px-3 py-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-xs font-extrabold flex items-center gap-1.5 whitespace-nowrap shrink-0 shadow-xs transition-all cursor-pointer"
+                title={
+                  caroPendingCount > 0
+                    ? `Bạn có ${caroPendingCount} lời mời hoặc lượt đấu Cờ Ca Rô A1–A2 đang chờ!`
+                    : 'Mở hộp kèo Cờ Ca Rô A1–A2 cược Ngọc'
+                }
+              >
+                <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
+                <span>Cờ Ca Rô</span>
+                {caroPendingCount > 0 && (
+                  <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/85">
+                    {caroPendingCount > 99 ? '99+' : caroPendingCount}
+                  </span>
+                )}
+              </button>
             </div>
 
             {/* Row 2: Camera View, Scene Atmosphere, Music & Navigation */}
@@ -1719,6 +1762,13 @@ export function EnglishClubPage({ onNavigate }: EnglishClubPageProps) {
           onSpeakingChange={setTtsSpeakerUid}
           onChallengeRps={() =>
             openRpsChallengeComposer({
+              opponentUid: selectedPartner.uid,
+              opponentName: selectedPartner.displayName,
+              source: 'club_3d',
+            })
+          }
+          onChallengeCaro={() =>
+            openCaroChallengeComposer({
               opponentUid: selectedPartner.uid,
               opponentName: selectedPartner.displayName,
               source: 'club_3d',

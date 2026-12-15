@@ -22,6 +22,7 @@ import {
   type ToeicChallengeNavTarget,
 } from './components/ToeicQuickChallengeNotifier';
 import { RpsDuelManager } from './components/RpsDuelManager';
+import { CaroDuelManager } from './components/CaroDuelManager';
 import { MarriageHubManager } from './components/MarriageHubManager';
 import { DirectMessageManager } from './components/DirectMessageManager';
 import { MountainClimbManager } from './components/mountain/MountainClimbManager';
@@ -604,6 +605,7 @@ function AppShell() {
                 onOpenSunflowerFarm={() => handleNavigate('sunflower-farm')}
                 onOpenMountainClimb={() => handleNavigate('mountain-climb')}
                 onOpenEdenGarden={() => handleNavigate('eden-garden')}
+                onOpenLeaderboard={() => handleNavigate('leaderboard')}
               />
             )}
             {route === 'sunflower-farm' && (
@@ -696,6 +698,7 @@ function AppShell() {
         }}
       />
       <RpsDuelManager />
+      <CaroDuelManager />
       <MarriageHubManager
         onNavigateToPilotHangar={() => handleNavigate('pilot-hangar')}
         onOpenEdenGarden={() => handleNavigate('eden-garden')}

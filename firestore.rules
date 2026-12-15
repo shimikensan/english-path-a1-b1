@@ -931,6 +931,62 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidCaroWinningLine(line) {
+      return line is list && (
+        line.size() == 0
+        || (
+          line.size() == 5
+          && line[0] is int && line[0] >= 0 && line[0] <= 99
+          && line[4] is int && line[4] >= 0 && line[4] <= 99
+        )
+      );
+    }
+
+    function isValidCaroMatch(data) {
+      return data.keys().hasAll([
+          'matchId', 'participants', 'challengerUid', 'challengerName',
+          'opponentUid', 'opponentName', 'source', 'betGems', 'quizFilter',
+          'board', 'turnUid', 'status', 'outcome', 'winnerUid', 'winningLine',
+          'moveCount', 'placedCount', 'lastMoveByUid', 'lastMoveIndex',
+          'lastAnsweredCorrect', 'lastQuestionSummary',
+          'challengerWrongCount', 'opponentWrongCount',
+          'challengerSettled', 'opponentSettled', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().size() == 28
+        && isValidId(data.matchId) && data.matchId.size() <= 80
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] is string && data.participants[1] is string
+        && isValidId(data.challengerUid)
+        && isValidId(data.opponentUid)
+        && data.challengerUid != data.opponentUid
+        && data.challengerUid in data.participants
+        && data.opponentUid in data.participants
+        && data.challengerName is string && data.challengerName.size() >= 1 && data.challengerName.size() <= 100
+        && data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 100
+        && data.source is string && data.source in ['leaderboard', 'club_3d', 'games']
+        && data.betGems is int && data.betGems >= 20 && data.betGems <= 2000 && data.betGems % 20 == 0
+        && data.quizFilter is string && data.quizFilter in ['mixed', 'A1', 'A2']
+        && data.board is string && data.board.size() == 100 && data.board.matches('^[012]{100}$')
+        && isValidId(data.turnUid) && data.turnUid in data.participants
+        && data.status is string && data.status in ['pending', 'active', 'finished', 'declined', 'cancelled']
+        && data.outcome is string && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
+        && data.winnerUid is string && (data.winnerUid == '' || data.winnerUid in data.participants)
+        && isValidCaroWinningLine(data.winningLine)
+        && data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 200
+        && data.placedCount is int && data.placedCount >= 0 && data.placedCount <= 100
+        && data.lastMoveByUid is string && (data.lastMoveByUid == '' || data.lastMoveByUid in data.participants)
+        && data.lastMoveIndex is int && data.lastMoveIndex >= -1 && data.lastMoveIndex <= 99
+        && data.lastAnsweredCorrect is bool
+        && data.lastQuestionSummary is string && data.lastQuestionSummary.size() <= 240
+        && data.challengerWrongCount is int && data.challengerWrongCount >= 0 && data.challengerWrongCount <= 200
+        && data.opponentWrongCount is int && data.opponentWrongCount >= 0 && data.opponentWrongCount <= 200
+        && data.challengerSettled is bool
+        && data.opponentSettled is bool
+        && data.createdAtMs is int && data.createdAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isDirectConversationParticipant(conversationId) {
       return isSignedIn()
         && isValidId(conversationId)
@@ -2363,6 +2419,138 @@ service cloud.firestore {
           )
         );
       allow delete: if isValidId(challengeId) && isAdmin();
+    }
+
+    // --- Collection: caro_matches (Real-Time 10x10 A1-A2 Quiz Caro Gem Wager Duels) ---
+    match /caro_matches/{matchId} {
+      allow get: if isValidId(matchId) && (
+        isAdmin()
+        || (isSignedIn() && resource != null && request.auth.uid in existing().participants)
+      );
+      allow list: if (isSignedIn() && request.auth.uid in existing().participants) || isAdmin();
+      allow create: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(matchId)
+        && isValidCaroMatch(incoming())
+        && incoming().matchId == matchId
+        && incoming().challengerUid == request.auth.uid
+        && incoming().opponentUid != request.auth.uid
+        && incoming().turnUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().outcome == ''
+        && incoming().winnerUid == ''
+        && incoming().winningLine.size() == 0
+        && incoming().moveCount == 0
+        && incoming().placedCount == 0
+        && incoming().lastMoveByUid == ''
+        && incoming().lastMoveIndex == -1
+        && incoming().lastAnsweredCorrect == false
+        && incoming().lastQuestionSummary == ''
+        && incoming().challengerWrongCount == 0
+        && incoming().opponentWrongCount == 0
+        && incoming().challengerSettled == false
+        && incoming().opponentSettled == false
+        && incoming().board.matches('^0{100}$')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+      allow update: if isVerifiedUser()
+        && !isRevokedUser()
+        && isValidId(matchId)
+        && isValidCaroMatch(incoming())
+        && incoming().matchId == existing().matchId
+        && incoming().participants == existing().participants
+        && incoming().challengerUid == existing().challengerUid
+        && incoming().challengerName == existing().challengerName
+        && incoming().opponentUid == existing().opponentUid
+        && incoming().opponentName == existing().opponentName
+        && incoming().source == existing().source
+        && incoming().betGems == existing().betGems
+        && incoming().quizFilter == existing().quizFilter
+        && incoming().createdAtMs == existing().createdAtMs
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Action 1: Opponent accepts pending match -> status becomes active, challenger moves first
+          || (
+            existing().status == 'pending'
+            && existing().opponentUid == request.auth.uid
+            && incoming().status == 'active'
+            && incoming().turnUid == existing().challengerUid
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'turnUid', 'updatedAt'])
+          )
+          // Action 2: Opponent declines pending challenge
+          || (
+            existing().status == 'pending'
+            && existing().opponentUid == request.auth.uid
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 3: Challenger cancels pending challenge before opponent accepts
+          || (
+            existing().status == 'pending'
+            && existing().challengerUid == request.auth.uid
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          )
+          // Action 4: Active turn player submits A1/A2 quiz result
+          || (
+            existing().status == 'active'
+            && existing().turnUid == request.auth.uid
+            && incoming().turnUid != request.auth.uid
+            && incoming().moveCount == existing().moveCount + 1
+            && incoming().lastMoveByUid == request.auth.uid
+            && (
+              (incoming().lastAnsweredCorrect == true && incoming().placedCount == existing().placedCount + 1 && incoming().board != existing().board && incoming().lastMoveIndex >= 0)
+              || (incoming().lastAnsweredCorrect == false && incoming().placedCount == existing().placedCount && incoming().board == existing().board)
+            )
+            && incoming().challengerWrongCount >= existing().challengerWrongCount
+            && incoming().opponentWrongCount >= existing().opponentWrongCount
+            && (incoming().challengerWrongCount + incoming().opponentWrongCount) == existing().challengerWrongCount + existing().opponentWrongCount + (incoming().lastAnsweredCorrect ? 0 : 1)
+            && (
+              (incoming().status == 'active' && incoming().outcome == '' && incoming().winnerUid == '' && incoming().winningLine.size() == 0)
+              || (
+                incoming().status == 'finished'
+                && (
+                  (incoming().outcome == 'challenger_win' && incoming().winnerUid == existing().challengerUid && incoming().winningLine.size() == 5)
+                  || (incoming().outcome == 'opponent_win' && incoming().winnerUid == existing().opponentUid && incoming().winningLine.size() == 5)
+                  || (incoming().outcome == 'draw' && incoming().winnerUid == '' && incoming().winningLine.size() == 0 && incoming().placedCount == 100)
+                )
+              )
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'board', 'turnUid', 'status', 'outcome', 'winnerUid', 'winningLine',
+              'moveCount', 'placedCount', 'lastMoveByUid', 'lastMoveIndex',
+              'lastAnsweredCorrect', 'lastQuestionSummary',
+              'challengerWrongCount', 'opponentWrongCount', 'updatedAt'
+            ])
+          )
+          // Action 5: Active participant surrenders
+          || (
+            existing().status == 'active'
+            && request.auth.uid in existing().participants
+            && incoming().status == 'finished'
+            && incoming().lastMoveByUid == request.auth.uid
+            && incoming().winningLine.size() == 0
+            && (
+              (request.auth.uid == existing().challengerUid && incoming().outcome == 'opponent_win' && incoming().winnerUid == existing().opponentUid)
+              || (request.auth.uid == existing().opponentUid && incoming().outcome == 'challenger_win' && incoming().winnerUid == existing().challengerUid)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'outcome', 'winnerUid', 'lastMoveByUid', 'lastQuestionSummary', 'updatedAt'
+            ])
+          )
+          // Action 6: Participant marks own wager settlement once finished
+          || (
+            existing().status == 'finished'
+            && (
+              (existing().challengerUid == request.auth.uid && existing().challengerSettled == false && incoming().challengerSettled == true && incoming().diff(existing()).affectedKeys().hasOnly(['challengerSettled', 'updatedAt']))
+              || (existing().opponentUid == request.auth.uid && existing().opponentSettled == false && incoming().opponentSettled == true && incoming().diff(existing()).affectedKeys().hasOnly(['opponentSettled', 'updatedAt']))
+            )
+          )
+        );
+      allow delete: if isValidId(matchId) && isAdmin();
     }
 
     // --- Collection: pilot_market_listings (Player-to-Player 3D Pilot Gear Stalls) ---

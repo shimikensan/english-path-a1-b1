@@ -34,6 +34,7 @@ import {
   type WritingTaskCategory,
 } from '../data/writingPrompts';
 import { playCorrectBeep } from '../utils/cockpitAudio';
+import { parseApiJsonResponse } from '../utils/safeJsonResponse';
 import { speakEnglish, stopSpeaking } from '../utils/speech';
 
 export interface WritingCriterionScore {
@@ -398,10 +399,10 @@ export function AIWritingCoachPage() {
         }),
       });
 
-      const data = (await res.json()) as WritingEvaluationResult & { error?: string };
-      if (!res.ok) {
-        throw new Error(data.error || 'Không thể chấm bài viết lúc này. Vui lòng thử lại.');
-      }
+      const data = await parseApiJsonResponse<WritingEvaluationResult>(
+        res,
+        'Không thể chấm bài viết lúc này. Vui lòng thử lại.'
+      );
 
       setEvaluation(data);
       setEvaluatedEssaySnapshot(cleaned);

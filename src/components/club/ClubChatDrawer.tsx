@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { MessageSquare, Plane, Send, Sparkles, Swords, Volume2, X } from 'lucide-react';
+import { Grid3X3, MessageSquare, Plane, Send, Sparkles, Swords, Volume2, X } from 'lucide-react';
 import { DEFAULT_EQUIPPED_GEAR, PILOT_GEAR_CATALOG } from '../../data/pilotGearCatalog';
 import type { ClubMemberDoc, ClubMessageDoc, ClubPilotEquipped, LearnerCEFRLevel } from '../../types';
 import { speakEnglish } from '../../utils/speech';
@@ -20,6 +20,7 @@ interface ClubChatDrawerProps {
   onTypingChange: (isTyping: boolean) => void;
   onSpeakingChange?: (speakerUid: string | null) => void;
   onChallengeRps?: () => void;
+  onChallengeCaro?: () => void;
   onClose: () => void;
 }
 
@@ -109,6 +110,7 @@ export function ClubChatDrawer({
   onTypingChange,
   onSpeakingChange,
   onChallengeRps,
+  onChallengeCaro,
   onClose,
 }: ClubChatDrawerProps) {
   const [draft, setDraft] = useState('');
@@ -230,6 +232,17 @@ export function ClubChatDrawer({
             >
               <Swords className="w-3.5 h-3.5 shrink-0" />
               <span>Oẳn Tù Tì</span>
+            </button>
+          )}
+          {onChallengeCaro && (
+            <button
+              type="button"
+              onClick={onChallengeCaro}
+              title={`Gạ ${partner.displayName} chơi Cờ Ca Rô A1–A2 cược Ngọc`}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-[11px] font-extrabold shadow-xs transition-all cursor-pointer"
+            >
+              <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
+              <span>Ca Rô</span>
             </button>
           )}
           <button

@@ -61,6 +61,7 @@ import {
   DEFAULT_AI_FEATURE_SETTINGS,
   subscribeAiFeatureSettings,
 } from '../services/aiFeatureSettingsService';
+import { CARO_DRAW_EXP, CARO_LOSS_EXP, CARO_WIN_EXP } from '../services/caroService';
 import { RPS_LOSS_EXP, RPS_WIN_EXP } from '../services/rpsService';
 import {
   auth,
@@ -334,6 +335,11 @@ interface AppContextValue {
   grantLuckyWheelReward: (segment: LuckyWheelSegment) => void;
   buyLuckyWheelSpinWithGems: () => Promise<boolean>;
   settleRpsDuelGems: (params: { deltaGems: number; opponentName: string }) => Promise<void>;
+  settleCaroDuelGems: (params: {
+    deltaGems: number;
+    outcome: 'win' | 'loss' | 'draw';
+    opponentName: string;
+  }) => Promise<void>;
   myProposals: PilotProposalDoc[];
   activeMarriages: PilotMarriageDoc[];
   myActiveEngagement: PilotProposalDoc | null;
@@ -2938,6 +2944,77 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
   );
 
+  const settleCaroDuelGems = useCallback(
+    async ({
+      deltaGems,
+      outcome,
+      opponentName,
+    }: {
+      deltaGems: number;
+      outcome: 'win' | 'loss' | 'draw';
+      opponentName: string;
+    }) => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return;
+
+      const current = hangarStateRef.current;
+      const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
+
+      if (outcome === 'draw') {
+        const next: PilotHangarState = {
+          ...current,
+          bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + CARO_DRAW_EXP),
+        };
+        hangarStateRef.current = next;
+        await persistHangar(uid, next);
+        addToast(
+          'info',
+          `Ván Cờ Ca Rô với ${opponentName} hòa nhau — hoàn cược Ngọc & nhận +${CARO_DRAW_EXP} Exp.`
+        );
+        return;
+      }
+
+      if (outcome === 'win' && Number.isFinite(deltaGems) && deltaGems > 0) {
+        const winAmount = Math.min(2000, Math.floor(deltaGems));
+        if (winAmount <= 0) return;
+        const next: PilotHangarState = {
+          ...current,
+          bonusGems: Math.min(100000000, current.bonusGems + winAmount),
+          bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + CARO_WIN_EXP),
+        };
+        hangarStateRef.current = next;
+        await persistHangar(uid, next);
+        triggerGemFlight({
+          amount: winAmount,
+          lessonCompleted: winAmount >= 200,
+          label: `Thắng Cờ Ca Rô A1–A2 · +${winAmount.toLocaleString('vi-VN')} Ngọc & +${CARO_WIN_EXP} Exp`,
+        });
+        addToast(
+          'success',
+          `Thắng Cờ Ca Rô trước ${opponentName}! Nhận +${winAmount.toLocaleString('vi-VN')} Ngọc & +${CARO_WIN_EXP} Exp.`
+        );
+        return;
+      }
+
+      const rawLoss = Math.min(2000, Math.max(0, Math.floor(-deltaGems)));
+      const actualLoss = Math.min(liveAvailableGems, rawLoss);
+      const next: PilotHangarState = {
+        ...current,
+        spentGems: Math.min(100000000, current.spentGems + actualLoss),
+        bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + CARO_LOSS_EXP),
+      };
+      hangarStateRef.current = next;
+      await persistHangar(uid, next);
+      addToast(
+        'info',
+        actualLoss > 0
+          ? `Thua ván Cờ Ca Rô trước ${opponentName} (-${actualLoss.toLocaleString('vi-VN')} Ngọc, nhận +${CARO_LOSS_EXP} Exp).`
+          : `Thua ván Cờ Ca Rô trước ${opponentName} (nhận +${CARO_LOSS_EXP} Exp).`
+      );
+    },
+    [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
+  );
+
   const saveQuizAttempt = useCallback(
     async (params: {
       lesson: LessonDoc;
@@ -4105,6 +4182,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         grantLuckyWheelReward,
         buyLuckyWheelSpinWithGems,
         settleRpsDuelGems,
+        settleCaroDuelGems,
         myProposals,
         activeMarriages,
         myActiveEngagement,

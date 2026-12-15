@@ -1579,6 +1579,162 @@
         "updatedAt"
       ]
     },
+    "CaroMatch": {
+      "title": "CaroMatch",
+      "description": "Real-time 2-player 10x10 English A1-A2 Quiz Caro (Co Ca Ro) gem wager duel initiated from Leaderboard, 3D English Club, or Games Hub.",
+      "type": "object",
+      "properties": {
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": {
+          "type": "array",
+          "description": "Bounded 2-element list [challengerUid, opponentUid] for secure participant-scoped queries."
+        },
+        "challengerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "challengerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "opponentUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "opponentName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "source": {
+          "type": "string",
+          "enum": ["leaderboard", "club_3d", "games"]
+        },
+        "betGems": {
+          "type": "number",
+          "description": "Gem wager amount in multiples of 20 (20 to 2000)."
+        },
+        "quizFilter": {
+          "type": "string",
+          "enum": ["mixed", "A1", "A2"]
+        },
+        "board": {
+          "type": "string",
+          "minLength": 100,
+          "maxLength": 100,
+          "pattern": "^[012]{100}$",
+          "description": "Serialized 10x10 Caro board string ('0' empty, '1' challenger X, '2' opponent O)."
+        },
+        "turnUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "active", "finished", "declined", "cancelled"]
+        },
+        "outcome": {
+          "type": "string",
+          "enum": ["", "challenger_win", "opponent_win", "draw"]
+        },
+        "winnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "winningLine": {
+          "type": "array",
+          "description": "Empty array or 5 cell indices (0..99) forming the winning 5-in-a-row line."
+        },
+        "moveCount": {
+          "type": "number",
+          "description": "Total turns taken including missed quiz attempts (0 to 200)."
+        },
+        "placedCount": {
+          "type": "number",
+          "description": "Total marks placed on the 10x10 board (0 to 100)."
+        },
+        "lastMoveByUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastMoveIndex": {
+          "type": "number",
+          "description": "Target cell index (-1 initially, 0..99)."
+        },
+        "lastAnsweredCorrect": {
+          "type": "boolean"
+        },
+        "lastQuestionSummary": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "challengerWrongCount": {
+          "type": "number"
+        },
+        "opponentWrongCount": {
+          "type": "number"
+        },
+        "challengerSettled": {
+          "type": "boolean"
+        },
+        "opponentSettled": {
+          "type": "boolean"
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "matchId",
+        "participants",
+        "challengerUid",
+        "challengerName",
+        "opponentUid",
+        "opponentName",
+        "source",
+        "betGems",
+        "quizFilter",
+        "board",
+        "turnUid",
+        "status",
+        "outcome",
+        "winnerUid",
+        "winningLine",
+        "moveCount",
+        "placedCount",
+        "lastMoveByUid",
+        "lastMoveIndex",
+        "lastAnsweredCorrect",
+        "lastQuestionSummary",
+        "challengerWrongCount",
+        "opponentWrongCount",
+        "challengerSettled",
+        "opponentSettled",
+        "createdAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "PilotMarketListing": {
       "title": "PilotMarketListing",
       "description": "PII-free player-to-player 3D Pilot gear stall listing where learners sell owned gear at a custom Gem price.",
@@ -2756,6 +2912,10 @@
     "/rps_challenges/{challengeId}": {
       "schema": { "$ref": "#/entities/RpsChallenge" },
       "description": "Real-time Rock-Paper-Scissors (Oan Tu Ti) gem wager duels between two learners."
+    },
+    "/caro_matches/{matchId}": {
+      "schema": { "$ref": "#/entities/CaroMatch" },
+      "description": "Real-time 2-player 10x10 A1-A2 English Quiz Caro (Co Ca Ro) gem wager matches between two learners."
     },
     "/pilot_market_listings/{listingId}": {
       "schema": { "$ref": "#/entities/PilotMarketListing" },

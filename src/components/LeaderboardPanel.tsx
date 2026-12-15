@@ -10,6 +10,7 @@ import {
   Eye,
   Flame,
   Gem,
+  Grid3X3,
   Heart,
   HeartHandshake,
   LogIn,
@@ -46,6 +47,11 @@ import {
   openRpsDuelHub,
   subscribeRpsIncomingPendingCount,
 } from '../services/rpsService';
+import {
+  openCaroChallengeComposer,
+  openCaroDuelHub,
+  subscribeCaroIncomingPendingCount,
+} from '../services/caroService';
 import {
   openMountainClimbHub,
   openMountainInviteComposer,
@@ -417,6 +423,7 @@ export function LeaderboardPanel({
   const [avatarPickerOpen, setAvatarPickerOpen] = useState(false);
   const [savingPresetAvatarUrl, setSavingPresetAvatarUrl] = useState<string | null>(null);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
+  const [caroPendingCount, setCaroPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
 
   useEffect(() => {
@@ -641,6 +648,7 @@ export function LeaderboardPanel({
   };
 
   useEffect(() => subscribeRpsIncomingPendingCount(setRpsPendingCount), []);
+  useEffect(() => subscribeCaroIncomingPendingCount(setCaroPendingCount), []);
   useEffect(() => subscribeDirectMessageUnreadCount(setDmUnreadCount), []);
 
   // Normalize all learners against the same canonical published curriculum (e.g. 51 lessons / 765 vocab)
@@ -967,6 +975,24 @@ export function LeaderboardPanel({
                         >
                           <Swords className="w-3 h-3" />
                           <span>Oẳn Tù Tì</span>
+                        </button>
+                      )}
+                      {profile?.uid && !isMe && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCaroChallengeComposer({
+                              opponentUid: entry.uid,
+                              opponentName: entry.displayName,
+                              opponentGems: entry.gemsCount,
+                              source: 'leaderboard',
+                            })
+                          }
+                          title={`Gạ ${entry.displayName} chơi Cờ Ca Rô trắc nghiệm A1–A2 cược Ngọc`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-[11px] font-extrabold shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                        >
+                          <Grid3X3 className="w-3 h-3" />
+                          <span>Cờ Ca Rô</span>
                         </button>
                       )}
                       {profile?.uid && !isMe && (
@@ -1654,6 +1680,28 @@ export function LeaderboardPanel({
                 </button>
                 <button
                   type="button"
+                  onClick={() => openCaroDuelHub()}
+                  title={
+                    caroPendingCount > 0
+                      ? `Bạn có ${caroPendingCount} lời mời hoặc lượt đấu Cờ Ca Rô A1–A2 đang chờ`
+                      : 'Mở hộp kèo & bàn đấu Cờ Ca Rô A1–A2 cược Ngọc'
+                  }
+                  className={`relative inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors shrink-0 cursor-pointer ${
+                    caroPendingCount > 0
+                      ? 'bg-sky-600 hover:bg-sky-500 border-sky-600 text-white shadow-[0_6px_16px_rgba(14,165,233,0.32)]'
+                      : 'bg-sky-500/12 hover:bg-sky-600 border-sky-500/35 text-sky-700 dark:text-sky-300 hover:text-white'
+                  }`}
+                >
+                  <Grid3X3 className="w-3.5 h-3.5" />
+                  <span>Hộp kèo Cờ Ca Rô</span>
+                  {caroPendingCount > 0 && (
+                    <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-rose-600 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums ring-2 ring-white/80">
+                      {caroPendingCount > 99 ? '99+' : caroPendingCount}
+                    </span>
+                  )}
+                </button>
+                <button
+                  type="button"
                   onClick={() => openMountainClimbHub()}
                   title={
                     pendingMountainInvitesCount > 0
@@ -1938,6 +1986,21 @@ export function LeaderboardPanel({
                           <button
                             type="button"
                             onClick={() =>
+                              openCaroChallengeComposer({
+                                opponentUid: entry.uid,
+                                opponentName: entry.displayName,
+                                opponentGems: entry.gemsCount,
+                                source: 'leaderboard',
+                              })
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 text-white text-[11px] font-extrabold whitespace-nowrap cursor-pointer"
+                          >
+                            <Grid3X3 className="w-3 h-3" />
+                            <span>Cờ Ca Rô</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
                               openMountainInviteComposer({
                                 partnerUid: entry.uid,
                                 partnerName: entry.displayName,
@@ -2109,6 +2172,24 @@ export function LeaderboardPanel({
                                 >
                                   <Swords className="w-3 h-3" />
                                   <span>Oẳn Tù Tì</span>
+                                </button>
+                              )}
+                              {profile?.uid && !isMe && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    openCaroChallengeComposer({
+                                      opponentUid: entry.uid,
+                                      opponentName: entry.displayName,
+                                      opponentGems: entry.gemsCount,
+                                      source: 'leaderboard',
+                                    })
+                                  }
+                                  title={`Gạ ${entry.displayName} chơi Cờ Ca Rô trắc nghiệm A1–A2 cược Ngọc`}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-gradient-to-r from-sky-500 to-blue-600 hover:from-sky-400 hover:to-blue-500 text-white text-[11px] font-extrabold shadow-xs transition-all whitespace-nowrap cursor-pointer"
+                                >
+                                  <Grid3X3 className="w-3 h-3" />
+                                  <span>Cờ Ca Rô</span>
                                 </button>
                               )}
                               {profile?.uid && !isMe && (
@@ -2302,6 +2383,17 @@ export function LeaderboardPanel({
                   partnerUid: entry.uid,
                   partnerName: entry.displayName,
                   partnerEquipped: entry.pilotEquipped,
+                })
+            : undefined
+        }
+        onChallengeCaro={
+          profile?.uid
+            ? (entry) =>
+                openCaroChallengeComposer({
+                  opponentUid: entry.uid,
+                  opponentName: entry.displayName,
+                  opponentGems: entry.gemsCount,
+                  source: 'leaderboard',
                 })
             : undefined
         }

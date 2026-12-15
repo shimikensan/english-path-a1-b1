@@ -657,6 +657,65 @@ export interface RpsDuelTarget {
   source: RpsChallengeSource;
 }
 
+export type CaroQuizFilter = 'mixed' | 'A1' | 'A2';
+
+export type CaroMatchStatus = 'pending' | 'active' | 'finished' | 'declined' | 'cancelled';
+
+export type CaroMatchOutcome = '' | 'challenger_win' | 'opponent_win' | 'draw';
+
+export type CaroMatchSource = 'leaderboard' | 'club_3d' | 'games';
+
+export interface CaroQuizQuestion {
+  id: string;
+  levelId: 'A1' | 'A2';
+  category: 'vocabulary' | 'grammar' | 'lesson';
+  prompt: string;
+  promptViHint?: string;
+  speakTextEn?: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+  explanationVi: string;
+  topicTitle: string;
+}
+
+export interface CaroMatchDoc {
+  matchId: string;
+  participants: [string, string];
+  challengerUid: string;
+  challengerName: string;
+  opponentUid: string;
+  opponentName: string;
+  source: CaroMatchSource;
+  betGems: number;
+  quizFilter: CaroQuizFilter;
+  board: string;
+  turnUid: string;
+  status: CaroMatchStatus;
+  outcome: CaroMatchOutcome;
+  winnerUid: string;
+  winningLine: number[];
+  moveCount: number;
+  placedCount: number;
+  lastMoveByUid: string;
+  lastMoveIndex: number;
+  lastAnsweredCorrect: boolean;
+  lastQuestionSummary: string;
+  challengerWrongCount: number;
+  opponentWrongCount: number;
+  challengerSettled: boolean;
+  opponentSettled: boolean;
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
+export interface CaroDuelTarget {
+  opponentUid: string;
+  opponentName: string;
+  opponentGems?: number;
+  source: CaroMatchSource;
+}
+
 export type PilotMarketListingStatus = 'active' | 'sold' | 'cancelled';
 
 export interface PilotMarketListingDoc {
