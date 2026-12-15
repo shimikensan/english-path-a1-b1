@@ -10,6 +10,7 @@ import {
   Copy,
   Crown,
   Eye,
+  FileBarChart2,
   Gem,
   KeyRound,
   Loader2,
@@ -96,6 +97,7 @@ import {
   EditClubSettingsModal,
   JoinClubModal,
 } from '../components/PrivateClubModals';
+import { PrivateClubReportModal } from '../components/PrivateClubReportModal';
 
 type ClubSortBy = 'weeklyExp' | 'monthlyExp' | 'totalExp' | 'gems' | 'completion';
 type HonorPeriod = 'week' | 'month';
@@ -204,6 +206,7 @@ export function PrivateClubsPage() {
   const [joinOpen, setJoinOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [announcementOpen, setAnnouncementOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
@@ -982,6 +985,17 @@ export function PrivateClubsPage() {
                     <RefreshCw className={`w-3.5 h-3.5 ${refreshingStats ? 'animate-spin' : ''}`} />
                     <span>Làm mới Exp</span>
                   </button>
+                  {isOfficer && (
+                    <button
+                      type="button"
+                      onClick={() => setReportOpen(true)}
+                      title="Xem và tải báo cáo hoạt động Club (PDF / Excel CSV)"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/80 dark:bg-amber-950/30 text-xs font-bold text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/40 transition-colors cursor-pointer"
+                    >
+                      <FileBarChart2 className="w-3.5 h-3.5" />
+                      <span>Báo cáo</span>
+                    </button>
+                  )}
                   {isLeader ? (
                     <>
                       <button
@@ -2009,6 +2023,19 @@ export function PrivateClubsPage() {
           authorRoleLabel={isLeader ? 'Trưởng nhóm' : 'Phó nhóm'}
           onClose={() => setAnnouncementOpen(false)}
           onSubmit={handlePostAnnouncement}
+        />
+      )}
+      {reportOpen && activeClub && isOfficer && (
+        <PrivateClubReportModal
+          club={activeClub}
+          members={clubMembers}
+          exporterName={myName}
+          exporterRoleLabel={isLeader ? 'Trưởng nhóm' : 'Phó nhóm'}
+          weekInfo={weekInfo}
+          monthInfo={monthInfo}
+          defaultPeriod={honorPeriod}
+          onClose={() => setReportOpen(false)}
+          onNotify={(message, type) => addToast(type, message)}
         />
       )}
       {confirmState && (
