@@ -181,6 +181,49 @@ export function getCurrentMonthInfo(now = new Date()): MonthWindowInfo {
   };
 }
 
+export function getMonthInfoFromKey(monthKey: string, fallbackNow = new Date()): MonthWindowInfo {
+  const match = /^([0-9]{4})-(0[1-9]|1[0-2])$/.exec(monthKey.trim());
+  if (!match) {
+    return getCurrentMonthInfo(fallbackNow);
+  }
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  const monthIndex = monthNumber - 1;
+  const start = new Date(year, monthIndex, 1, 0, 0, 0, 0);
+  const end = new Date(year, monthIndex + 1, 0, 23, 59, 59, 999);
+  return {
+    monthKey: `${year}-${String(monthNumber).padStart(2, '0')}`,
+    year,
+    monthNumber,
+    monthStartMs: start.getTime(),
+    monthEndMs: end.getTime(),
+    labelVi: `Tháng ${String(monthNumber).padStart(2, '0')}/${year}`,
+  };
+}
+
+export function getRecentMonthKeys(count = 12, now = new Date()): string[] {
+  const safeCount = Math.max(1, Math.min(24, Math.floor(count)));
+  const out: string[] = [];
+  const baseYear = now.getFullYear();
+  const baseMonth = now.getMonth();
+  for (let i = 0; i < safeCount; i += 1) {
+    const d = new Date(baseYear, baseMonth - i, 1);
+    out.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`);
+  }
+  return out;
+}
+
+export function getPreviousMonthKey(monthKey: string): string {
+  const info = getMonthInfoFromKey(monthKey);
+  const prev = new Date(info.year, info.monthNumber - 2, 1);
+  return `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, '0')}`;
+}
+
+export function formatMonthKeyShortVi(monthKey: string): string {
+  const info = getMonthInfoFromKey(monthKey);
+  return `T${info.monthNumber}/${String(info.year).slice(-2)}`;
+}
+
 export function calculateUpdatedStreak(
   currentStreak: number,
   lastStudyDate: string

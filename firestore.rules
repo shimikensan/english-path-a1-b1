@@ -252,13 +252,28 @@ service cloud.firestore {
         && p.get('aircraft', '') is string && p.get('aircraft', '').size() <= 64;
     }
 
+    function isValidMonthlyExpHistory(m) {
+      return m is map
+        && m.size() <= 24
+        && (
+          m.size() == 0
+          || (
+            m.keys()[0] is string
+            && m.keys()[0].matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
+            && m[m.keys()[0]] is number
+            && m[m.keys()[0]] >= 0
+            && m[m.keys()[0]] <= 100000000
+          )
+        );
+    }
+
     function isValidLeaderboardEntry(data) {
       return data.keys().hasOnly([
           'uid', 'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
           'completionPercent', 'learnedVocabCount', 'averageQuizScore', 'streakDays',
           'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
           'expPoints', 'weeklyExp', 'weeklyExpWeekKey', 'weeklyExpBaseline',
-          'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline',
+          'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline', 'monthlyExpHistory',
           'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
         ])
         && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
@@ -282,6 +297,7 @@ service cloud.firestore {
         && data.get('monthlyExp', 0) >= 0 && data.get('monthlyExp', 0) <= 100000000
         && data.get('monthlyExpMonthKey', '2026-01').matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
         && data.get('monthlyExpBaseline', 0) >= 0 && data.get('monthlyExpBaseline', 0) <= 100000000
+        && (!('monthlyExpHistory' in data) || isValidMonthlyExpHistory(data.monthlyExpHistory))
         && data.get('totalAccessSeconds', 0) >= 0 && data.get('totalAccessSeconds', 0) <= 315360000
         && (!('firstLoginAt' in data) || data.firstLoginAt is timestamp)
         && (!('lastLoginAt' in data) || data.lastLoginAt is timestamp)

@@ -9,6 +9,7 @@ import {
   Briefcase,
   CalendarCheck2,
   CheckCircle2,
+  ChevronDown,
   ClipboardCheck,
   Compass,
   Dumbbell,
@@ -30,10 +31,13 @@ import {
   MessageSquareQuote,
   Minimize2,
   Mountain,
+  PanelLeftClose,
+  PanelLeftOpen,
   Phone,
   Plane,
   Radar,
   RotateCw,
+  Search,
   Shield,
   ShieldCheck,
   Sprout,
@@ -91,35 +95,113 @@ interface NavItem {
   id: AppRoute;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
+  keywords?: string;
 }
 
-const MAIN_NAV: NavItem[] = [
-  { id: 'dashboard', label: 'Trang chủ', icon: Home },
-  { id: 'pilot-hangar', label: 'Phi công 3D', icon: Gem },
-  { id: 'roadmap', label: 'Lộ trình học', icon: Compass },
-  { id: 'ipa-chart', label: 'Bảng phiên âm IPA', icon: Volume2 },
-  { id: 'specialized', label: 'Chuyên ngành', icon: Radar },
-  { id: 'toeic', label: 'Tiếng Anh TOEIC', icon: Briefcase },
-  { id: 'ielts', label: 'Tiếng Anh IELTS', icon: GraduationCap },
-  { id: 'ai-tutor', label: 'Nhắn tin AI', icon: MessageSquare },
-  { id: 'english-club', label: 'Câu lạc bộ 3D', icon: Users },
-  { id: 'private-clubs', label: 'Club riêng', icon: Shield },
-  { id: 'vocabulary', label: 'Từ vựng', icon: BookOpen },
-  { id: 'patterns', label: 'Mẫu câu', icon: MessageSquareQuote },
-  { id: 'reading', label: 'Bài viết cuộc sống', icon: BookOpenText },
-  { id: 'stories', label: 'Học qua truyện', icon: Feather },
-  { id: 'games', label: 'Game từ vựng', icon: Gamepad2 },
-  { id: 'sunflower-farm', label: 'Nông trại vui vẻ', icon: Sprout },
-  { id: 'mountain-climb', label: 'Leo Núi 3D (2P)', icon: Mountain },
-  { id: 'eden-garden', label: 'Vườn địa đàng', icon: Flower2 },
-  { id: 'practice', label: 'Luyện tập', icon: Dumbbell },
-  { id: 'quizzes', label: 'Kiểm tra', icon: ClipboardCheck },
-  { id: 'saved', label: 'Từ đã lưu', icon: BookMarked },
-  { id: 'progress', label: 'Tiến độ học tập', icon: BarChart3 },
-  { id: 'leaderboard', label: 'Bảng xếp hạng', icon: Trophy },
-  { id: 'feedback', label: 'Góp ý cải thiện', icon: MessageSquarePlus },
-  { id: 'account', label: 'Tài khoản cá nhân', icon: UserCircle },
+type NavGroupId = 'courses' | 'library' | 'games' | 'community' | 'personal';
+
+interface NavGroup {
+  id: NavGroupId;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  items: NavItem[];
+}
+
+const PINNED_NAV: NavItem[] = [
+  { id: 'dashboard', label: 'Trang chủ', icon: Home, keywords: 'home dashboard tong quan' },
+  { id: 'ai-tutor', label: 'Nhắn tin AI', icon: MessageSquare, keywords: 'ai tutor tro ly chat hoi dap' },
 ];
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'courses',
+    label: 'Chương trình học',
+    icon: Compass,
+    items: [
+      { id: 'roadmap', label: 'Lộ trình học', icon: Compass, keywords: 'cefr a1 a2 b1 b2 c1 bai hoc' },
+      { id: 'ipa-chart', label: 'Bảng phiên âm IPA', icon: Volume2, keywords: 'phat am ipa 44 am' },
+      { id: 'specialized', label: 'Chuyên ngành', icon: Radar, keywords: 'esp nghe nghiep chuyen nganh' },
+      { id: 'toeic', label: 'Tiếng Anh TOEIC', icon: Briefcase, keywords: 'luyen thi toeic' },
+      { id: 'ielts', label: 'Tiếng Anh IELTS', icon: GraduationCap, keywords: 'luyen thi ielts' },
+    ],
+  },
+  {
+    id: 'library',
+    label: 'Học liệu & Luyện tập',
+    icon: BookOpen,
+    items: [
+      { id: 'vocabulary', label: 'Từ vựng', icon: BookOpen, keywords: 'tu vung flashcard vocab' },
+      { id: 'patterns', label: 'Mẫu câu', icon: MessageSquareQuote, keywords: 'giao tiep mau cau' },
+      { id: 'reading', label: 'Bài viết cuộc sống', icon: BookOpenText, keywords: 'doc hieu song ngu reading' },
+      { id: 'stories', label: 'Học qua truyện', icon: Feather, keywords: 'truyen song ngu story' },
+      { id: 'practice', label: 'Luyện tập', icon: Dumbbell, keywords: 'on tap practice' },
+      { id: 'quizzes', label: 'Kiểm tra', icon: ClipboardCheck, keywords: 'trac nghiem quiz de thi' },
+      { id: 'saved', label: 'Từ đã lưu', icon: BookMarked, keywords: 'so tay tu da luu' },
+    ],
+  },
+  {
+    id: 'games',
+    label: 'Trò chơi & Giải trí',
+    icon: Gamepad2,
+    items: [
+      { id: 'games', label: 'Game từ vựng', icon: Gamepad2, keywords: 'tro choi khu vui choi' },
+      { id: 'sunflower-farm', label: 'Nông trại vui vẻ', icon: Sprout, keywords: 'nong trai trong hoa thu hoach' },
+      { id: 'mountain-climb', label: 'Leo Núi 3D (2P)', icon: Mountain, keywords: 'leo nui 3d 2 nguoi' },
+      { id: 'eden-garden', label: 'Vườn địa đàng', icon: Flower2, keywords: 'vuon dia dang 3d hai hoa' },
+    ],
+  },
+  {
+    id: 'community',
+    label: 'Cộng đồng & 3D',
+    icon: Users,
+    items: [
+      { id: 'pilot-hangar', label: 'Phi công 3D', icon: Gem, keywords: 'hangar 3d ngoc trang bi' },
+      { id: 'english-club', label: 'Câu lạc bộ 3D', icon: Users, keywords: 'clb 3d phong giao luu' },
+      { id: 'private-clubs', label: 'Club riêng', icon: Shield, keywords: 'nhom rieng nhom hoc vinh danh' },
+      { id: 'leaderboard', label: 'Bảng xếp hạng', icon: Trophy, keywords: 'bxh top hang oan tu ti' },
+    ],
+  },
+  {
+    id: 'personal',
+    label: 'Tiến độ & Cá nhân',
+    icon: BarChart3,
+    items: [
+      { id: 'progress', label: 'Tiến độ học tập', icon: BarChart3, keywords: 'bieu do exp bao cao chung chi cefr' },
+      { id: 'account', label: 'Tài khoản cá nhân', icon: UserCircle, keywords: 'ho so mat khau anh dai dien chung chi' },
+      { id: 'feedback', label: 'Góp ý cải thiện', icon: MessageSquarePlus, keywords: 'phan hoi ho tro gop y' },
+    ],
+  },
+];
+
+const SIDEBAR_COLLAPSED_KEY = 'pilot_sidebar_collapsed_v1';
+const SIDEBAR_OPEN_GROUP_KEY = 'pilot_sidebar_open_group_v1';
+
+function normalizeSearchText(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
+function getEffectiveNavRoute(currentRoute: AppRoute, activeLessonLevelId?: string): AppRoute {
+  if (currentRoute !== 'lesson') return currentRoute;
+  if (activeLessonLevelId === 'ESP') return 'specialized';
+  if (activeLessonLevelId === 'TOEIC') return 'toeic';
+  if (activeLessonLevelId === 'IELTS') return 'ielts';
+  return 'roadmap';
+}
+
+function findGroupForRoute(route: AppRoute): NavGroupId | null {
+  if (route === 'admin') return 'personal';
+  for (const group of NAV_GROUPS) {
+    if (group.items.some((item) => item.id === route)) {
+      return group.id;
+    }
+  }
+  return null;
+}
 
 export function Layout({
   currentRoute,
@@ -148,6 +230,38 @@ export function Layout({
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    try {
+      return window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const [openGroups, setOpenGroups] = useState<Record<NavGroupId, boolean>>(() => {
+    const activeGroup = findGroupForRoute(getEffectiveNavRoute(currentRoute, activeLessonLevelId));
+    let savedGroup: NavGroupId | null = null;
+    if (typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(SIDEBAR_OPEN_GROUP_KEY) as NavGroupId | null;
+        if (raw && ['courses', 'library', 'games', 'community', 'personal'].includes(raw)) {
+          savedGroup = raw;
+        }
+      } catch {
+        savedGroup = null;
+      }
+    }
+    const defaultOpen: NavGroupId = activeGroup ?? savedGroup ?? 'courses';
+    return {
+      courses: defaultOpen === 'courses',
+      library: defaultOpen === 'library',
+      games: defaultOpen === 'games',
+      community: defaultOpen === 'community',
+      personal: defaultOpen === 'personal',
+    };
+  });
+  const [navSearchQuery, setNavSearchQuery] = useState('');
+  const [authorInfoOpen, setAuthorInfoOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [claimingCheckIn, setClaimingCheckIn] = useState(false);
@@ -157,6 +271,85 @@ export function Layout({
     key: number;
     amount: number;
   } | null>(null);
+
+  const effectiveRoute = getEffectiveNavRoute(currentRoute, activeLessonLevelId);
+
+  // Auto-open the category containing the currently active route and keep sibling groups compact
+  useEffect(() => {
+    const activeGroup = findGroupForRoute(effectiveRoute);
+    if (!activeGroup) return;
+    setOpenGroups({
+      courses: activeGroup === 'courses',
+      library: activeGroup === 'library',
+      games: activeGroup === 'games',
+      community: activeGroup === 'community',
+      personal: activeGroup === 'personal',
+    });
+    try {
+      window.localStorage.setItem(SIDEBAR_OPEN_GROUP_KEY, activeGroup);
+    } catch {
+      // ignore storage errors
+    }
+  }, [effectiveRoute]);
+
+  const toggleSidebarCollapsed = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? '1' : '0');
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const toggleNavGroup = (groupId: NavGroupId) => {
+    setOpenGroups((prev) => {
+      const willOpen = !prev[groupId];
+      if (willOpen) {
+        try {
+          window.localStorage.setItem(SIDEBAR_OPEN_GROUP_KEY, groupId);
+        } catch {
+          // ignore storage errors
+        }
+      }
+      // Keep sidebar crisp: opening a group collapses sibling groups automatically
+      return {
+        courses: groupId === 'courses' ? willOpen : false,
+        library: groupId === 'library' ? willOpen : false,
+        games: groupId === 'games' ? willOpen : false,
+        community: groupId === 'community' ? willOpen : false,
+        personal: groupId === 'personal' ? willOpen : false,
+      };
+    });
+  };
+
+  const allSearchableItems = useMemo(() => {
+    const base: Array<NavItem & { groupLabel: string }> = [
+      ...PINNED_NAV.map((item) => ({ ...item, groupLabel: 'Chính' })),
+      ...NAV_GROUPS.flatMap((g) => g.items.map((item) => ({ ...item, groupLabel: g.label }))),
+    ];
+    if (isAdmin) {
+      base.push({
+        id: 'admin',
+        label: 'Quản trị Admin',
+        icon: ShieldCheck,
+        keywords: 'admin quan tri he thong',
+        groupLabel: 'Quản trị',
+      });
+    }
+    return base;
+  }, [isAdmin]);
+
+  const filteredNavItems = useMemo(() => {
+    const q = normalizeSearchText(navSearchQuery);
+    if (!q) return [];
+    return allSearchableItems.filter((item) => {
+      const haystack = normalizeSearchText(`${item.label} ${item.keywords || ''} ${item.groupLabel}`);
+      return haystack.includes(q);
+    });
+  }, [navSearchQuery, allSearchableItems]);
 
   useEffect(() => {
     const timer = window.setInterval(() => {
@@ -257,39 +450,192 @@ export function Layout({
 
   const renderSidebarContent = (variant: 'desktop' | 'mobile') => {
     const navIndicatorId = `sidebar-active-nav-${variant}`;
+    const isCompactRail = variant === 'desktop' && sidebarCollapsed;
+    const hasSearchQuery = !isCompactRail && navSearchQuery.trim().length > 0;
+
+    const renderNavButton = (
+      item: NavItem,
+      options?: { nested?: boolean; subtitle?: string }
+    ) => {
+      const Icon = item.icon;
+      const active = effectiveRoute === item.id;
+      const isLeaderboardItem = item.id === 'leaderboard';
+      const isMountainItem = item.id === 'mountain-climb';
+      const isEdenItem = item.id === 'eden-garden';
+      const isImpacted = isLeaderboardItem && Boolean(leaderboardImpact);
+      const isAdminItem = item.id === 'admin';
+
+      return (
+        <motion.button
+          key={item.id}
+          type="button"
+          title={item.label}
+          data-gem-target={isLeaderboardItem ? 'leaderboard' : undefined}
+          onClick={() => {
+            handleSelectRoute(item.id);
+            if (hasSearchQuery) setNavSearchQuery('');
+          }}
+          whileTap={{ scale: 0.985 }}
+          animate={
+            isImpacted
+              ? { scale: [1, 1.045, 0.99, 1.02, 1] }
+              : { scale: 1 }
+          }
+          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
+          className={`relative w-full flex items-center ${
+            isCompactRail ? 'justify-center px-0 py-2.5' : 'justify-between gap-2'
+          } ${
+            !isCompactRail
+              ? options?.nested
+                ? 'px-2.5 py-1.5 text-[13px]'
+                : 'px-3 py-2 text-[13.5px]'
+              : ''
+          } rounded-lg font-medium transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] ${
+            isImpacted
+              ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300 font-bold ring-2 ring-sky-400/70 shadow-[0_0_18px_rgba(56,189,248,0.35)]'
+              : active
+                ? 'text-[#D94E00] dark:text-[#FF8524] font-semibold'
+                : isAdminItem
+                  ? 'text-amber-700 dark:text-[#FF8524] hover:bg-[#FF6B00]/10'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
+          }`}
+        >
+          {active && !isImpacted && (
+            <motion.span
+              layoutId={navIndicatorId}
+              aria-hidden="true"
+              transition={TAB_INDICATOR_SPRING}
+              className="pointer-events-none absolute inset-0 rounded-lg bg-[#FF6B00]/12 dark:bg-[#FF6B00]/16 ring-1 ring-[#FF6B00]/30"
+            />
+          )}
+          <span
+            className={`relative z-10 flex items-center ${
+              isCompactRail ? 'justify-center' : 'gap-2.5 min-w-0'
+            }`}
+          >
+            <motion.span
+              animate={
+                isImpacted
+                  ? { rotate: [0, -14, 14, -8, 0], scale: [1, 1.28, 1] }
+                  : { rotate: 0, scale: 1 }
+              }
+              transition={{ duration: 0.55 }}
+              className="inline-flex shrink-0"
+            >
+              <Icon
+                className={`w-4 h-4 shrink-0 transition-colors duration-200 ${
+                  isImpacted
+                    ? 'text-amber-500 dark:text-amber-300'
+                    : active
+                      ? 'text-[#FF6B00] dark:text-[#FF8524]'
+                      : isAdminItem
+                        ? 'text-amber-600 dark:text-[#FF8524]'
+                        : 'text-slate-400 dark:text-slate-500'
+                }`}
+              />
+            </motion.span>
+            {!isCompactRail && (
+              <span className="truncate flex items-center gap-1.5 min-w-0">
+                <span className="truncate">{item.label}</span>
+                {options?.subtitle && (
+                  <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500 truncate">
+                    · {options.subtitle}
+                  </span>
+                )}
+              </span>
+            )}
+          </span>
+          {!isCompactRail && (
+            <>
+              {isImpacted && leaderboardImpact && leaderboardImpact.amount > 0 ? (
+                <span className="relative z-10 text-[11px] font-extrabold text-sky-600 dark:text-sky-300 tabular-nums shrink-0">
+                  +{leaderboardImpact.amount}
+                </span>
+              ) : isLeaderboardItem && rpsPendingCount > 0 ? (
+                <span
+                  title={`Có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
+                  className="relative z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6B00] text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                >
+                  {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+                </span>
+              ) : isMountainItem && pendingMountainInvitesCount > 0 ? (
+                <span
+                  title={`Có ${pendingMountainInvitesCount} lời mời Leo Núi 3D đang chờ`}
+                  className="relative z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                >
+                  {pendingMountainInvitesCount > 99 ? '99+' : pendingMountainInvitesCount}
+                </span>
+              ) : isEdenItem && pendingEdenInvitesCount > 0 ? (
+                <span
+                  title={`Có ${pendingEdenInvitesCount} lời mời Vườn địa đàng đang chờ`}
+                  className="relative z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
+                >
+                  {pendingEdenInvitesCount > 99 ? '99+' : pendingEdenInvitesCount}
+                </span>
+              ) : null}
+            </>
+          )}
+        </motion.button>
+      );
+    };
+
     return (
     <div className="flex flex-col h-full">
-      {/* Brand mark */}
-      <div className="px-5 py-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+      {/* Brand mark + Compact Collapse Toggle */}
+      <div
+        className={`${
+          isCompactRail ? 'px-2 py-3.5 flex-col gap-2' : 'px-4 py-3.5 justify-between'
+        } border-b border-slate-200 dark:border-slate-800 flex items-center shrink-0`}
+      >
         <button
           type="button"
           onClick={() => handleSelectRoute('dashboard')}
-          className="flex items-center gap-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] rounded-lg"
+          title={APP_BRAND.fullName}
+          className="flex items-center gap-2.5 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] rounded-lg min-w-0 cursor-pointer"
         >
-          <div className="w-9 h-9 rounded-lg bg-gradient-to-br from-[#FF6B00] to-[#D94E00] text-white flex items-center justify-center shrink-0 ring-1 ring-[#FF8C2E]/50 shadow-[0_0_16px_rgba(255,107,0,0.28)]">
-            <Plane className="w-5 h-5" />
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FF6B00] to-[#D94E00] text-white flex items-center justify-center shrink-0 ring-1 ring-[#FF8C2E]/50 shadow-[0_0_14px_rgba(255,107,0,0.26)]">
+            <Plane className="w-4 h-4" />
           </div>
-          <div className="min-w-0">
-            <div className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap">
-              {APP_BRAND.shortName}
+          {!isCompactRail && (
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold tracking-tight text-slate-900 dark:text-white whitespace-nowrap truncate">
+                {APP_BRAND.shortName}
+              </div>
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap truncate">
+                A1–C1 &amp; Chuyên ngành
+              </div>
             </div>
-            <div className="text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-              A1–C1 & Chuyên ngành
-            </div>
-          </div>
+          )}
         </button>
-        <button
-          type="button"
-          onClick={() => setMobileMenuOpen(false)}
-          className="lg:hidden p-2.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-          aria-label="Đóng thanh điều hướng"
-        >
-          <X className="w-5 h-5" />
-        </button>
+
+        {variant === 'desktop' ? (
+          <button
+            type="button"
+            onClick={toggleSidebarCollapsed}
+            title={isCompactRail ? 'Mở rộng thanh menu' : 'Thu gọn thanh menu'}
+            aria-label={isCompactRail ? 'Mở rộng thanh điều hướng' : 'Thu gọn thanh điều hướng'}
+            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
+          >
+            {isCompactRail ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen(false)}
+            className="lg:hidden p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            aria-label="Đóng thanh điều hướng"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* Mobile Quick Cockpit Controls Strip inside Drawer */}
-      <div className="lg:hidden px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 space-y-2">
+      <div className="lg:hidden px-3 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/40 space-y-2 shrink-0">
         <div className="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
           <span>Tiện ích buồng lái</span>
           <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 tabular-nums normal-case">
@@ -360,222 +706,325 @@ export function Layout({
         </div>
       </div>
 
-      {/* Navigation items */}
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Điều hướng chính">
-        {MAIN_NAV.map((item) => {
-          const Icon = item.icon;
-          const active =
-            currentRoute === item.id ||
-            (currentRoute === 'lesson' &&
-              ((activeLessonLevelId === 'ESP' && item.id === 'specialized') ||
-                (activeLessonLevelId === 'TOEIC' && item.id === 'toeic') ||
-                (activeLessonLevelId === 'IELTS' && item.id === 'ielts') ||
-                (activeLessonLevelId !== 'ESP' &&
-                  activeLessonLevelId !== 'TOEIC' &&
-                  activeLessonLevelId !== 'IELTS' &&
-                  item.id === 'roadmap')));
-          const isLeaderboardItem = item.id === 'leaderboard';
-          const isMountainItem = item.id === 'mountain-climb';
-          const isEdenItem = item.id === 'eden-garden';
-          const isImpacted = isLeaderboardItem && Boolean(leaderboardImpact);
-          return (
-            <motion.button
-              key={item.id}
-              type="button"
-              data-gem-target={isLeaderboardItem ? 'leaderboard' : undefined}
-              onClick={() => handleSelectRoute(item.id)}
-              whileTap={{ scale: 0.985 }}
-              animate={
-                isImpacted
-                  ? { scale: [1, 1.045, 0.99, 1.02, 1] }
-                  : { scale: 1 }
-              }
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className={`relative w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                isImpacted
-                  ? 'bg-sky-500/15 dark:bg-sky-400/20 text-sky-700 dark:text-sky-300 font-bold ring-2 ring-sky-400/70 shadow-[0_0_18px_rgba(56,189,248,0.35)]'
-                  : active
-                    ? 'text-[#D94E00] dark:text-[#FF8524] font-semibold'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
-              }`}
-            >
-              {active && !isImpacted && (
-                <motion.span
-                  layoutId={navIndicatorId}
-                  aria-hidden="true"
-                  transition={TAB_INDICATOR_SPRING}
-                  className="pointer-events-none absolute inset-0 rounded-lg bg-[#FF6B00]/12 dark:bg-[#FF6B00]/16 ring-1 ring-[#FF6B00]/30"
-                />
-              )}
-              <span className="relative z-10 flex items-center gap-3 min-w-0">
-                <motion.span
-                  animate={
-                    isImpacted
-                      ? { rotate: [0, -14, 14, -8, 0], scale: [1, 1.28, 1] }
-                      : { rotate: 0, scale: 1 }
-                  }
-                  transition={{ duration: 0.55 }}
-                  className="inline-flex shrink-0"
-                >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 transition-colors duration-200 ${
-                      isImpacted
-                        ? 'text-amber-500 dark:text-amber-300'
-                        : active
-                          ? 'text-[#FF6B00] dark:text-[#FF8524]'
-                          : 'text-slate-400 dark:text-slate-500'
-                    }`}
-                  />
-                </motion.span>
-                <span className="truncate">{item.label}</span>
-              </span>
-              {isImpacted && leaderboardImpact && leaderboardImpact.amount > 0 ? (
-                <span className="relative z-10 text-[11px] font-extrabold text-sky-600 dark:text-sky-300 tabular-nums shrink-0">
-                  +{leaderboardImpact.amount}
-                </span>
-              ) : isLeaderboardItem && rpsPendingCount > 0 ? (
-                <span
-                  title={`Có ${rpsPendingCount} lời mời thách đấu Oẳn Tù Tì đang chờ`}
-                  className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-[#FF6B00] text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shadow-[0_0_10px_rgba(255,107,0,0.45)] shrink-0"
-                >
-                  {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
-                </span>
-              ) : isMountainItem && pendingMountainInvitesCount > 0 ? (
-                <span
-                  title={`Có ${pendingMountainInvitesCount} lời mời Leo Núi 3D đang chờ`}
-                  className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-emerald-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
-                >
-                  {pendingMountainInvitesCount > 99 ? '99+' : pendingMountainInvitesCount}
-                </span>
-              ) : isEdenItem && pendingEdenInvitesCount > 0 ? (
-                <span
-                  title={`Có ${pendingEdenInvitesCount} lời mời Vườn địa đàng đang chờ`}
-                  className="relative z-10 min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[11px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
-                >
-                  {pendingEdenInvitesCount > 99 ? '99+' : pendingEdenInvitesCount}
-                </span>
-              ) : null}
-            </motion.button>
-          );
-        })}
-
-        {/* Software Author Card directly below "Tài khoản cá nhân" */}
-        <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
-          <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 p-3 space-y-2.5">
-            <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#D94E00] dark:text-[#FF8524]">
-              Tác giả phần mềm
-            </div>
-            <div className="flex items-start gap-2.5">
-              <img
-                src="/assets/aistudio/Capture_73767794.JPG"
-                alt="Đại úy Nguyễn Văn Biên"
-                className="w-12 h-14 rounded-lg object-cover object-top border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs bg-white"
-              />
-              <div className="min-w-0 space-y-1">
-                <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                  Đại úy Nguyễn Văn Biên
-                </p>
-                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                  Đội Tham mưu Tổng hợp
-                  <br />
-                  Phòng Kỹ Thuật bảo vệ
-                  <br />
-                  Bộ Tư lệnh Cảnh vệ
-                </p>
-              </div>
-            </div>
-            <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-700/70 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-              <Phone className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
-              <span className="text-slate-500 dark:text-slate-400">SĐT/Zalo:</span>
-              <a
-                href="https://zalo.me/0349007041"
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Nhắn Zalo trực tiếp với tác giả"
-                className="font-semibold text-slate-900 dark:text-white hover:text-[#D94E00] dark:hover:text-[#FF8524] tabular-nums transition-colors inline-flex items-center gap-1"
+      {/* Quick Menu Search Input (hidden in collapsed icon-rail) */}
+      {!isCompactRail && (
+        <div className="px-3 pt-3 pb-1.5 shrink-0">
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 dark:text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={navSearchQuery}
+              onChange={(e) => setNavSearchQuery(e.target.value)}
+              placeholder="Tìm nhanh mục..."
+              aria-label="Tìm nhanh mục trong menu"
+              className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-xs text-slate-800 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/70 focus:border-[#FF6B00]"
+            />
+            {navSearchQuery && (
+              <button
+                type="button"
+                onClick={() => setNavSearchQuery('')}
+                aria-label="Xóa từ khóa tìm kiếm menu"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
               >
-                0349007041
-              </a>
-            </div>
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
           </div>
         </div>
+      )}
 
-        {isAdmin && (
-          <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.985 }}
-              onClick={() => handleSelectRoute('admin')}
-              className={`relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
-                currentRoute === 'admin'
-                  ? 'text-[#D94E00] dark:text-[#FF8524] font-semibold'
-                  : 'text-amber-700 dark:text-[#FF8524] hover:bg-[#FF6B00]/10'
-              }`}
-            >
-              {currentRoute === 'admin' && (
-                <motion.span
-                  layoutId={navIndicatorId}
-                  aria-hidden="true"
-                  transition={TAB_INDICATOR_SPRING}
-                  className="pointer-events-none absolute inset-0 rounded-lg bg-[#FF6B00]/15 dark:bg-[#FF6B00]/18 ring-1 ring-[#FF6B00]/40"
-                />
-              )}
-              <ShieldCheck className="relative z-10 w-4 h-4 shrink-0" />
-              <span className="relative z-10 truncate">Quản trị Admin</span>
-            </motion.button>
+      {/* Navigation items */}
+      <nav
+        className={`flex-1 overflow-y-auto ${
+          isCompactRail ? 'px-2 py-2.5 space-y-1.5' : 'px-3 py-2 space-y-1'
+        }`}
+        aria-label="Điều hướng chính"
+      >
+        {hasSearchQuery ? (
+          <div className="space-y-1">
+            {filteredNavItems.length === 0 ? (
+              <p className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                Không tìm thấy mục phù hợp.
+              </p>
+            ) : (
+              filteredNavItems.map((item) =>
+                renderNavButton(item, { subtitle: item.groupLabel })
+              )
+            )}
           </div>
+        ) : isCompactRail ? (
+          /* Collapsed Desktop Icon Rail */
+          <div className="space-y-1.5">
+            {PINNED_NAV.map((item) => renderNavButton(item))}
+            <div className="my-2 border-t border-slate-200 dark:border-slate-800" />
+            {NAV_GROUPS.map((group) => {
+              const GroupIcon = group.icon;
+              const groupHasActive =
+                group.items.some((i) => i.id === effectiveRoute) ||
+                (group.id === 'personal' && isAdmin && effectiveRoute === 'admin');
+              const groupBadgeCount =
+                group.id === 'games'
+                  ? pendingMountainInvitesCount + pendingEdenInvitesCount
+                  : group.id === 'community'
+                    ? rpsPendingCount
+                    : 0;
+              return (
+                <button
+                  key={group.id}
+                  type="button"
+                  title={`${group.label} (${group.items.length})`}
+                  data-gem-target={group.id === 'community' ? 'leaderboard' : undefined}
+                  onClick={() => {
+                    setSidebarCollapsed(false);
+                    try {
+                      window.localStorage.setItem(SIDEBAR_COLLAPSED_KEY, '0');
+                      window.localStorage.setItem(SIDEBAR_OPEN_GROUP_KEY, group.id);
+                    } catch {
+                      // ignore storage errors
+                    }
+                    setOpenGroups({
+                      courses: group.id === 'courses',
+                      library: group.id === 'library',
+                      games: group.id === 'games',
+                      community: group.id === 'community',
+                      personal: group.id === 'personal',
+                    });
+                  }}
+                  className={`relative w-full flex items-center justify-center py-2.5 rounded-lg transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] ${
+                    groupHasActive
+                      ? 'bg-[#FF6B00]/14 text-[#D94E00] dark:text-[#FF8524] ring-1 ring-[#FF6B00]/30'
+                      : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  <GroupIcon className="w-4 h-4 shrink-0" />
+                  {groupBadgeCount > 0 && (
+                    <span className="absolute top-1 right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-[#FF6B00] text-white text-[9px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                      {groupBadgeCount > 9 ? '9+' : groupBadgeCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          /* Expanded Compact Grouped Accordion Navigation */
+          <>
+            {/* Pinned Core Items */}
+            <div className="space-y-0.5 pb-1.5">
+              {PINNED_NAV.map((item) => renderNavButton(item))}
+            </div>
+
+            <div className="border-t border-slate-200/80 dark:border-slate-800/80 my-1" />
+
+            {/* Collapsible Category Groups */}
+            <div className="space-y-1">
+              {NAV_GROUPS.map((group) => {
+                const GroupIcon = group.icon;
+                const isOpen = openGroups[group.id];
+                const items =
+                  group.id === 'personal' && isAdmin
+                    ? [
+                        ...group.items,
+                        {
+                          id: 'admin' as AppRoute,
+                          label: 'Quản trị Admin',
+                          icon: ShieldCheck,
+                        },
+                      ]
+                    : group.items;
+                const groupHasActive = items.some((i) => i.id === effectiveRoute);
+                const groupBadgeCount =
+                  group.id === 'games'
+                    ? pendingMountainInvitesCount + pendingEdenInvitesCount
+                    : group.id === 'community'
+                      ? rpsPendingCount
+                      : 0;
+                const isCommunityImpacted =
+                  group.id === 'community' && !isOpen && Boolean(leaderboardImpact);
+
+                return (
+                  <div key={group.id} className="space-y-0.5">
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      data-gem-target={
+                        group.id === 'community' && !isOpen ? 'leaderboard' : undefined
+                      }
+                      onClick={() => toggleNavGroup(group.id)}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-[13px] font-semibold transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF6B00] ${
+                        isCommunityImpacted
+                          ? 'bg-sky-500/15 text-sky-700 dark:text-sky-300 ring-1 ring-sky-400/60'
+                          : groupHasActive && !isOpen
+                            ? 'bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524]'
+                            : isOpen
+                              ? 'text-slate-900 dark:text-white bg-slate-100/70 dark:bg-slate-800/50'
+                              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5 min-w-0">
+                        <GroupIcon
+                          className={`w-4 h-4 shrink-0 ${
+                            groupHasActive
+                              ? 'text-[#FF6B00] dark:text-[#FF8524]'
+                              : 'text-slate-400 dark:text-slate-500'
+                          }`}
+                        />
+                        <span className="truncate">{group.label}</span>
+                      </span>
+
+                      <span className="flex items-center gap-1.5 shrink-0">
+                        {groupBadgeCount > 0 && !isOpen ? (
+                          <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF6B00] text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                            {groupBadgeCount > 99 ? '99+' : groupBadgeCount}
+                          </span>
+                        ) : (
+                          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500 tabular-nums">
+                            {items.length}
+                          </span>
+                        )}
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-slate-400 dark:text-slate-500 transition-transform duration-200 ${
+                            isOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </span>
+                    </button>
+
+                    {isOpen && (
+                      <div className="pl-2.5 ml-4 border-l border-slate-200/80 dark:border-slate-800 space-y-0.5 py-0.5">
+                        {items.map((item) => renderNavButton(item, { nested: true }))}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Compact Collapsible Software Author Info */}
+            <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-slate-800/80">
+              <button
+                type="button"
+                aria-expanded={authorInfoOpen}
+                onClick={() => setAuthorInfoOpen((prev) => !prev)}
+                className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
+              >
+                <span className="truncate font-medium">Tác giả phần mềm</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    authorInfoOpen ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {authorInfoOpen && (
+                <div className="mt-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 p-3 space-y-2.5">
+                  <div className="flex items-start gap-2.5">
+                    <img
+                      src="/assets/aistudio/Capture_73767794.JPG"
+                      alt="Đại úy Nguyễn Văn Biên"
+                      className="w-11 h-13 rounded-lg object-cover object-top border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs bg-white"
+                    />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                        Đại úy Nguyễn Văn Biên
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                        Đội Tham mưu Tổng hợp
+                        <br />
+                        Phòng Kỹ Thuật bảo vệ
+                        <br />
+                        Bộ Tư lệnh Cảnh vệ
+                      </p>
+                    </div>
+                  </div>
+                  <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-700/70 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                    <Phone className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
+                    <span className="text-slate-500 dark:text-slate-400">SĐT/Zalo:</span>
+                    <a
+                      href="https://zalo.me/0349007041"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="Nhắn Zalo trực tiếp với tác giả"
+                      className="font-semibold text-slate-900 dark:text-white hover:text-[#D94E00] dark:hover:text-[#FF8524] tabular-nums transition-colors"
+                    >
+                      0349007041
+                    </a>
+                  </div>
+                </div>
+              )}
+            </div>
+          </>
         )}
       </nav>
 
-      {/* Bottom learner summary + sign out */}
-      <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-        <button
-          type="button"
-          onClick={() => handleSelectRoute('account')}
-          title="Xem tài khoản & đổi ảnh đại diện"
-          className="w-full flex items-center gap-2.5 px-2 py-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer"
+      {/* Compact Bottom Learner Summary + Sign Out */}
+      <div
+        className={`${
+          isCompactRail ? 'p-2 space-y-2' : 'px-3 py-2.5 space-y-1.5'
+        } border-t border-slate-200 dark:border-slate-800 shrink-0`}
+      >
+        <div
+          className={`flex items-center ${
+            isCompactRail ? 'flex-col gap-2' : 'justify-between gap-1.5'
+          }`}
         >
-          <div className="w-9 h-9 rounded-full overflow-hidden shrink-0 border border-[#FF6B00]/40 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center text-xs font-extrabold">
-            {sanitizeAvatarUrl(profile?.avatarUrl) ? (
-              <img
-                src={sanitizeAvatarUrl(profile?.avatarUrl)}
-                alt={profile?.fullName || 'Ảnh đại diện'}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              <span>
-                {(profile?.fullName || 'P')
-                  .trim()
-                  .split(/\s+/)
-                  .filter(Boolean)
-                  .slice(0, 2)
-                  .map((p) => p[0])
-                  .join('')
-                  .toUpperCase() || 'P'}
-              </span>
+          <button
+            type="button"
+            onClick={() => handleSelectRoute('account')}
+            title={`${profile?.fullName || 'Phi công tập sự'} · CEFR ${profile?.currentLevel || 'A1'} — Xem tài khoản`}
+            className={`flex items-center gap-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors text-left cursor-pointer ${
+              isCompactRail ? 'p-1 justify-center' : 'flex-1 min-w-0 px-1.5 py-1'
+            }`}
+          >
+            <div className="w-8 h-8 rounded-full overflow-hidden shrink-0 border border-[#FF6B00]/40 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524] flex items-center justify-center text-xs font-extrabold">
+              {sanitizeAvatarUrl(profile?.avatarUrl) ? (
+                <img
+                  src={sanitizeAvatarUrl(profile?.avatarUrl)}
+                  alt={profile?.fullName || 'Ảnh đại diện'}
+                  className="w-full h-full object-cover"
+                />
+              ) : (
+                <span>
+                  {(profile?.fullName || 'P')
+                    .trim()
+                    .split(/\s+/)
+                    .filter(Boolean)
+                    .slice(0, 2)
+                    .map((p) => p[0])
+                    .join('')
+                    .toUpperCase() || 'P'}
+                </span>
+              )}
+            </div>
+            {!isCompactRail && (
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                  {profile?.fullName || 'Phi công tập sự'}
+                </p>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                  {PILOT_RANKS[profile?.currentLevel || 'A1']?.rankVi || 'Học viên'} · CEFR{' '}
+                  {profile?.currentLevel || 'A1'}
+                </p>
+              </div>
             )}
-          </div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">
-              {profile?.fullName || 'Phi công tập sự'}
-            </p>
-            <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-              {PILOT_RANKS[profile?.currentLevel || 'A1']?.rankVi || 'Học viên Phi công'} · CEFR{' '}
-              {profile?.currentLevel || 'A1'}
-            </p>
-          </div>
-        </button>
-        <button
-          type="button"
-          onClick={() => void signOutUser()}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          <LogOut className="w-3.5 h-3.5" />
-          Đăng xuất
-        </button>
-        <p className="text-[11px] text-center text-slate-400 dark:text-slate-500">
-          {APP_BRAND.copyright}
-        </p>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void signOutUser()}
+            title="Đăng xuất"
+            aria-label="Đăng xuất"
+            className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:border-rose-300 dark:hover:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors cursor-pointer shrink-0"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        {!isCompactRail && (
+          <p className="text-[10px] text-center text-slate-400 dark:text-slate-500">
+            {APP_BRAND.copyright}
+          </p>
+        )}
       </div>
     </div>
   );
@@ -585,7 +1034,11 @@ export function Layout({
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 flex">
       {/* Desktop Sidebar (hidden in Focus Mode) */}
       {!focusMode && (
-        <aside className="hidden lg:flex lg:flex-col lg:w-64 lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-30">
+        <aside
+          className={`hidden lg:flex lg:flex-col lg:fixed lg:inset-y-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 z-30 transition-[width] duration-200 ${
+            sidebarCollapsed ? 'lg:w-[70px]' : 'lg:w-64'
+          }`}
+        >
           {renderSidebarContent('desktop')}
         </aside>
       )}
@@ -616,7 +1069,11 @@ export function Layout({
       </AnimatePresence>
 
       {/* Main Content Wrapper */}
-      <div className={`flex-1 flex flex-col min-w-0 ${focusMode ? '' : 'lg:pl-64'}`}>
+      <div
+        className={`flex-1 flex flex-col min-w-0 transition-[padding] duration-200 ${
+          focusMode ? '' : sidebarCollapsed ? 'lg:pl-[70px]' : 'lg:pl-64'
+        }`}
+      >
         {/* Top Bar: Minimal Focus Header vs Standard Workspace Header */}
         {focusMode ? (
           <header className="sticky top-0 z-20 h-14 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30 px-2.5 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-4">

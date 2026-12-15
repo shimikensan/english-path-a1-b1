@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Award, CheckCircle2, Flame, Printer } from 'lucide-react';
+import { Award, CheckCircle2, Flame, GraduationCap, Printer } from 'lucide-react';
 import {
   Bar,
   BarChart,
@@ -11,8 +11,11 @@ import {
 } from 'recharts';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
+import type { LearnerCEFRLevel } from '../types';
 import { formatTimestampVi, getQuizRatingVi } from '../utils/helpers';
+import { CEFR_CERTIFICATE_LEVELS } from '../utils/cefrCertificateGenerator';
 import { ExportPdfModal } from '../components/ExportPdfModal';
+import { CefrCertificateModal } from '../components/CefrCertificateModal';
 import { ExpGrowthChart } from '../components/ExpGrowthChart';
 
 interface ProgressPageProps {
@@ -24,6 +27,15 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const [showExportModal, setShowExportModal] = useState(false);
+  const [showCertificateModal, setShowCertificateModal] = useState(false);
+  const [certificateInitialLevel, setCertificateInitialLevel] = useState<
+    LearnerCEFRLevel | undefined
+  >(undefined);
+
+  const openCertificateModal = (levelId?: LearnerCEFRLevel) => {
+    setCertificateInitialLevel(levelId);
+    setShowCertificateModal(true);
+  };
 
   const levelBreakdown = useMemo(() => {
     return levels.map((lvl) => {
@@ -60,23 +72,38 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
       <div className="bg-white dark:bg-slate-950 cockpit-radar-panel p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 sm:gap-4">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900 dark:text-white">
-            Báo cáo Tiến độ & Sổ tay Từ vựng Học tập
+            Báo cáo Tiến độ &amp; Chứng chỉ CEFR
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-            Xem tổng kết chi tiết tiến độ các cấp độ A1–C1 và xuất toàn bộ ra file PDF để lưu trữ hoặc in ấn.
+            Xem tổng kết tiến độ A1–C1, xuất báo cáo PDF hoặc tạo chứng chỉ hoàn thành khóa học CEFR dạng ảnh PNG / PDF.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setShowExportModal(true)}
-          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FF6B00] hover:bg-[#E55900] text-white rounded-xl text-xs font-bold transition-colors shadow-sm sm:self-start whitespace-nowrap cursor-pointer"
-        >
-          <Printer className="w-4 h-4" />
-          Xuất Báo cáo PDF
-        </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => openCertificateModal()}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 hover:bg-slate-800 dark:bg-amber-500 dark:hover:bg-amber-400 text-white dark:text-slate-950 rounded-xl text-xs font-bold transition-colors shadow-sm whitespace-nowrap cursor-pointer"
+          >
+            <GraduationCap className="w-4 h-4" />
+            Tạo Chứng chỉ CEFR
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowExportModal(true)}
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#FF6B00] hover:bg-[#E55900] text-white rounded-xl text-xs font-bold transition-colors shadow-sm whitespace-nowrap cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            Xuất Báo cáo PDF
+          </button>
+        </div>
       </div>
 
       <ExportPdfModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
+      <CefrCertificateModal
+        isOpen={showCertificateModal}
+        initialLevel={certificateInitialLevel}
+        onClose={() => setShowCertificateModal(false)}
+      />
 
       {/* Daily & Weekly EXP Growth Recharts Visualization */}
       <ExpGrowthChart />
@@ -122,6 +149,27 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
                 <div className="text-slate-500 dark:text-slate-400">Điểm TB</div>
               </div>
             </div>
+
+            {(CEFR_CERTIFICATE_LEVELS as readonly string[]).includes(item.levelId) && (
+              <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800">
+                <button
+                  type="button"
+                  onClick={() => openCertificateModal(item.levelId as LearnerCEFRLevel)}
+                  className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
+                    item.pct === 100
+                      ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                      : 'border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#FF6B00]/60 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
+                  }`}
+                >
+                  <GraduationCap className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {item.pct === 100
+                      ? `Nhận chứng chỉ CEFR ${item.levelId}`
+                      : `Chứng chỉ CEFR ${item.levelId} (PNG / PDF)`}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </section>

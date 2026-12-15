@@ -6,6 +6,7 @@ import {
   Download,
   FileSpreadsheet,
   FileText,
+  GraduationCap,
   KeyRound,
   Loader2,
   LogOut,
@@ -16,6 +17,7 @@ import {
 import { useApp } from '../context/AppContext';
 import { LevelBadgeShowcase, LevelBadgeStrip } from '../components/LevelBadgeEmblem';
 import { PilotAvatarGalleryGrid } from '../components/PilotAvatarGallery';
+import { CefrCertificateModal } from '../components/CefrCertificateModal';
 import { PILOT_RANKS } from '../data';
 import { findPilotAvatarPreset, type PilotAvatarPreset } from '../data/pilotAvatarCatalog';
 import { computeLevelBadgeProgress } from '../data/levelBadges';
@@ -64,10 +66,11 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
   const [savingPresetUrl, setSavingPresetUrl] = useState<string | null>(null);
   const avatarFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Study report export state
+  // Study report & CEFR certificate modal state
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [exportingFormat, setExportingFormat] = useState<'pdf' | 'csv' | null>(null);
   const exportMenuRef = useRef<HTMLDivElement | null>(null);
+  const [showCertificateModal, setShowCertificateModal] = useState(false);
 
   // Password change state
   const [currentPassword, setCurrentPassword] = useState('');
@@ -251,6 +254,40 @@ export function AccountPage({ onStartPractice, onOpenRoadmap }: AccountPageProps
     <div className="max-w-5xl space-y-5 sm:space-y-6">
       {/* CEFR Milestone Badges Showcase */}
       <LevelBadgeShowcase items={badgeProgressItems} onStartRoadmap={onOpenRoadmap} />
+
+      {/* CEFR Course Completion Certificate Generator Card */}
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="flex items-start gap-3.5 min-w-0">
+          <div className="w-10 h-10 rounded-xl bg-amber-500/15 dark:bg-amber-500/20 text-amber-700 dark:text-amber-400 flex items-center justify-center shrink-0">
+            <GraduationCap className="w-5 h-5" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+              Chứng chỉ Hoàn thành Khóa học CEFR (A1–C1)
+            </h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed tabular-nums">
+              Đã hoàn thành{' '}
+              <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                {earnedBadges.length}/5
+              </strong>{' '}
+              cấp độ · Tùy chỉnh họ tên, phong cách, song ngữ Anh - Việt và tải về ảnh PNG HD hoặc PDF khổ A4 ngang.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowCertificateModal(true)}
+          className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#E55900] text-white text-xs sm:text-sm font-bold transition-colors shadow-sm shrink-0 whitespace-nowrap cursor-pointer"
+        >
+          <GraduationCap className="w-4 h-4" />
+          Tạo &amp; Tải Chứng chỉ CEFR
+        </button>
+      </section>
+
+      <CefrCertificateModal
+        isOpen={showCertificateModal}
+        onClose={() => setShowCertificateModal(false)}
+      />
 
       {/* Profile Info Card */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 sm:p-8 space-y-5 sm:space-y-6">

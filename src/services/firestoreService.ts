@@ -103,7 +103,12 @@ import {
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
-import { computeExpBreakdown } from '../utils/experiencePoints';
+import {
+  calculateMonthlyExpHistoryMap,
+  computeExpBreakdown,
+  mergeMonthlyExpHistory,
+  sanitizeMonthlyExpHistory,
+} from '../utils/experiencePoints';
 import {
   calculateUpdatedStreak,
   getCurrentIsoWeekInfo,
@@ -1190,6 +1195,7 @@ export async function syncUserLeaderboardEntry(entry: {
   weeklyExpWeekKey?: string;
   monthlyActivityExp?: number;
   monthlyExpMonthKey?: string;
+  monthlyExpHistorySeed?: Record<string, number>;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
   lastLoginAt?: Timestamp | Date;
@@ -1207,6 +1213,7 @@ export async function syncUserLeaderboardEntry(entry: {
   monthlyExp?: number;
   monthlyExpMonthKey?: string;
   monthlyExpBaseline?: number;
+  monthlyExpHistory?: Record<string, number>;
 } | void> {
   const path = `leaderboard/${entry.uid}`;
   const ref = doc(db, 'leaderboard', entry.uid);
@@ -1303,6 +1310,7 @@ export async function syncUserLeaderboardEntry(entry: {
       monthlyExp?: number;
       monthlyExpMonthKey?: string;
       monthlyExpBaseline?: number;
+      monthlyExpHistory?: Record<string, number>;
     } = {};
 
     if (snap.exists()) {
@@ -1422,6 +1430,30 @@ export async function syncUserLeaderboardEntry(entry: {
         resolvedMetrics.monthlyExp = nextMonthlyExp;
         resolvedMetrics.monthlyExpMonthKey = entry.monthlyExpMonthKey;
         resolvedMetrics.monthlyExpBaseline = existingMonthBaseline;
+
+        const priorSnapshotMap: Record<string, number> = {};
+        if (
+          typeof existingData.monthlyExpMonthKey === 'string' &&
+          /^[0-9]{4}-(0[1-9]|1[0-2])$/.test(existingData.monthlyExpMonthKey) &&
+          typeof existingData.monthlyExp === 'number' &&
+          Number.isFinite(existingData.monthlyExp) &&
+          existingData.monthlyExp >= 0
+        ) {
+          priorSnapshotMap[existingData.monthlyExpMonthKey] = Math.min(
+            100000000,
+            Math.floor(existingData.monthlyExp)
+          );
+        }
+        const mergedHistory = mergeMonthlyExpHistory(
+          existingData.monthlyExpHistory,
+          priorSnapshotMap,
+          entry.monthlyExpHistorySeed,
+          { [entry.monthlyExpMonthKey]: nextMonthlyExp }
+        );
+        if (Object.keys(mergedHistory).length > 0) {
+          updatePayload.monthlyExpHistory = mergedHistory;
+          resolvedMetrics.monthlyExpHistory = mergedHistory;
+        }
       }
 
       // Only backfill firstLoginAt if not already recorded (immutable once set)
@@ -1469,6 +1501,14 @@ export async function syncUserLeaderboardEntry(entry: {
         resolvedMetrics.monthlyExp = nextMonthlyExp;
         resolvedMetrics.monthlyExpMonthKey = entry.monthlyExpMonthKey;
         resolvedMetrics.monthlyExpBaseline = expMonthBase;
+
+        const mergedHistory = mergeMonthlyExpHistory(entry.monthlyExpHistorySeed, {
+          [entry.monthlyExpMonthKey]: nextMonthlyExp,
+        });
+        if (Object.keys(mergedHistory).length > 0) {
+          createPayload.monthlyExpHistory = mergedHistory;
+          resolvedMetrics.monthlyExpHistory = mergedHistory;
+        }
       }
       await setDoc(ref, createPayload);
     }
@@ -1805,6 +1845,25 @@ export async function adminSyncAllUsersLeaderboard(
           );
         }
       }
+      const computedMonthlyHistory = calculateMonthlyExpHistoryMap({
+        lessons: effectiveLessons,
+        progressMap: progressMapByUid.get(uid) ?? {},
+        vocabMap: vocabMapByUid.get(uid) ?? {},
+        quizResults: quizResultsByUid.get(uid) ?? [],
+        toMillis: toTimestampMillis,
+      });
+      const existingCurrentMonthPair: Record<string, number> =
+        typeof payload.monthlyExpMonthKey === 'string' && typeof payload.monthlyExp === 'number'
+          ? { [payload.monthlyExpMonthKey]: payload.monthlyExp }
+          : {};
+      const mergedMonthlyHistory = mergeMonthlyExpHistory(
+        sanitizeMonthlyExpHistory(existingEntry?.monthlyExpHistory),
+        existingCurrentMonthPair,
+        computedMonthlyHistory
+      );
+      if (Object.keys(mergedMonthlyHistory).length > 0) {
+        payload.monthlyExpHistory = mergedMonthlyHistory;
+      }
       if (firstLoginTs) {
         payload.firstLoginAt = firstLoginTs;
       }
@@ -1842,6 +1901,12 @@ export async function adminSyncAllUsersLeaderboard(
       const nextBadgesKey = Array.isArray(next.earnedBadges)
         ? (next.earnedBadges as string[]).join(',')
         : '';
+      const existingHistoryKey = existing.monthlyExpHistory
+        ? JSON.stringify(sanitizeMonthlyExpHistory(existing.monthlyExpHistory))
+        : '';
+      const nextHistoryKey = next.monthlyExpHistory
+        ? JSON.stringify(next.monthlyExpHistory)
+        : '';
       return (
         existing.displayName !== next.displayName ||
         existing.currentLevel !== next.currentLevel ||
@@ -1858,6 +1923,7 @@ export async function adminSyncAllUsersLeaderboard(
         (existingFirstMs === null && nextFirstMs !== null) ||
         (nextLastMs !== null && existingLastMs !== nextLastMs) ||
         existingPilotKey !== nextPilotKey ||
+        existingHistoryKey !== nextHistoryKey ||
         existing.isPublic !== true
       );
     });

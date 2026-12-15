@@ -71,14 +71,17 @@ import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import {
   getPilotExpLevel,
   resolveLeaderboardExp,
-  resolveLeaderboardMonthlyExp,
+  resolveLeaderboardMonthlyExpForMonth,
   resolveLeaderboardWeeklyExp,
 } from '../utils/experiencePoints';
 import {
   formatAccessDurationVi,
+  formatMonthKeyShortVi,
   formatTimestampVi,
   getCurrentIsoWeekInfo,
   getCurrentMonthInfo,
+  getMonthInfoFromKey,
+  getRecentMonthKeys,
   toTimestampMillis,
 } from '../utils/helpers';
 import {
@@ -98,6 +101,7 @@ import {
   JoinClubModal,
 } from '../components/PrivateClubModals';
 import { PrivateClubReportModal } from '../components/PrivateClubReportModal';
+import { PrivateClubMonthlyHallOfFame } from '../components/PrivateClubMonthlyHallOfFame';
 
 type ClubSortBy = 'weeklyExp' | 'monthlyExp' | 'totalExp' | 'gems' | 'completion';
 type HonorPeriod = 'week' | 'month';
@@ -117,6 +121,7 @@ interface ClubMemberRow extends RankedLeaderboardEntry {
   spouseName: string | null;
   stallCount: number;
   hasLeaderboardRecord: boolean;
+  unsyncedExpDelta: number;
 }
 
 function normalizeVietnameseSearch(text: string): string {
@@ -193,6 +198,7 @@ export function PrivateClubsPage() {
 
   const [honorPeriod, setHonorPeriod] = useState<HonorPeriod>('week');
   const honorPeriodDirection = useTabDirection(honorPeriod, ['week', 'month'] as const);
+  const [selectedMonthKey, setSelectedMonthKey] = useState<string>(() => getCurrentMonthInfo().monthKey);
   const [sortBy, setSortBy] = useState<ClubSortBy>('weeklyExp');
   const [searchQuery, setSearchQuery] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
@@ -222,6 +228,12 @@ export function PrivateClubsPage() {
 
   const weekInfo = useMemo(() => getCurrentIsoWeekInfo(new Date(nowMs)), [nowMs]);
   const monthInfo = useMemo(() => getCurrentMonthInfo(new Date(nowMs)), [nowMs]);
+  const selectedMonthInfo = useMemo(
+    () => getMonthInfoFromKey(selectedMonthKey, new Date(nowMs)),
+    [selectedMonthKey, nowMs]
+  );
+  const isViewingCurrentMonth = selectedMonthKey === monthInfo.monthKey;
+  const quickMonthKeys = useMemo(() => getRecentMonthKeys(12, new Date(nowMs)), [nowMs]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -346,7 +358,8 @@ export function PrivateClubsPage() {
         const weeklyExpResolved =
           resolveLeaderboardWeeklyExp(entry, weekInfo.weekKey) + unsyncedExpDelta;
         const monthlyExpResolved =
-          resolveLeaderboardMonthlyExp(entry, monthInfo.monthKey) + unsyncedExpDelta;
+          resolveLeaderboardMonthlyExpForMonth(entry, selectedMonthKey) +
+          (selectedMonthKey === monthInfo.monthKey ? unsyncedExpDelta : 0);
         const expInfo = getPilotExpLevel(totalExp);
         const presence = getPresenceInfo(entry, isMe, nowMs);
         return {
@@ -365,6 +378,7 @@ export function PrivateClubsPage() {
           spouseName: spouseByUid.get(uid) ?? null,
           stallCount: stallCountByUid.get(uid) ?? 0,
           hasLeaderboardRecord: true,
+          unsyncedExpDelta,
         };
       }
 
@@ -401,6 +415,7 @@ export function PrivateClubsPage() {
         spouseName: spouseByUid.get(uid) ?? null,
         stallCount: stallCountByUid.get(uid) ?? 0,
         hasLeaderboardRecord: false,
+        unsyncedExpDelta: 0,
       };
     });
   }, [
@@ -415,6 +430,7 @@ export function PrivateClubsPage() {
     profile?.streakDays,
     weekInfo.weekKey,
     monthInfo.monthKey,
+    selectedMonthKey,
     nowMs,
     spouseByUid,
     stallCountByUid,
@@ -1033,7 +1049,13 @@ export function PrivateClubsPage() {
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
               <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Tổng Exp nhóm ({honorPeriod === 'week' ? 'Tuần này' : 'Tháng này'})
+                  Tổng Exp nhóm (
+                  {honorPeriod === 'week'
+                    ? 'Tuần này'
+                    : isViewingCurrentMonth
+                      ? 'Tháng này'
+                      : selectedMonthInfo.labelVi}
+                  )
                 </div>
                 <div className="text-lg sm:text-xl font-extrabold text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
                   +{honorSummary.totalPeriodExp.toLocaleString('vi-VN')} Exp
@@ -1057,7 +1079,7 @@ export function PrivateClubsPage() {
               </div>
               <div className="px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/70 dark:border-slate-800">
                 <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Đang dẫn đầu ({honorPeriod === 'week' ? weekInfo.weekKey : monthInfo.monthKey})
+                  Đang dẫn đầu ({honorPeriod === 'week' ? weekInfo.weekKey : selectedMonthInfo.monthKey})
                 </div>
                 <div className="text-sm sm:text-base font-extrabold text-[#D94E00] dark:text-[#FF8524] truncate mt-1">
                   {topThree[0]?.displayName ?? '—'}
@@ -1083,55 +1105,80 @@ export function PrivateClubsPage() {
                       <Calendar className="w-3.5 h-3.5" />
                       {honorPeriod === 'week'
                         ? `Tuần ${weekInfo.weekNumber} (${weekInfo.rangeLabelVi})`
-                        : monthInfo.labelVi}
+                        : selectedMonthInfo.labelVi}
                     </p>
                   </div>
                 </div>
 
-                {/* Week / Month Toggle */}
-                <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800/70 self-start sm:self-auto">
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => {
-                      setHonorPeriod('week');
-                      setSortBy('weeklyExp');
-                    }}
-                    className={`relative px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-                      honorPeriod === 'week'
-                        ? 'text-white'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {honorPeriod === 'week' && (
-                      <TabActiveIndicator
-                        layoutId="private-club-honor-period"
-                        className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
-                      />
-                    )}
-                    <span className="relative z-10">Theo Tuần</span>
-                  </motion.button>
-                  <motion.button
-                    type="button"
-                    whileTap={{ scale: 0.97 }}
-                    onClick={() => {
-                      setHonorPeriod('month');
-                      setSortBy('monthlyExp');
-                    }}
-                    className={`relative px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
-                      honorPeriod === 'month'
-                        ? 'text-white'
-                        : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {honorPeriod === 'month' && (
-                      <TabActiveIndicator
-                        layoutId="private-club-honor-period"
-                        className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
-                      />
-                    )}
-                    <span className="relative z-10">Theo Tháng</span>
-                  </motion.button>
+                {/* Week / Month Toggle + Month Quick Filter */}
+                <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                  {honorPeriod === 'month' && (
+                    <select
+                      aria-label="Lọc tháng Bảng Vinh Danh"
+                      value={selectedMonthKey}
+                      onChange={(e) => setSelectedMonthKey(e.target.value)}
+                      className="px-2.5 py-1.5 rounded-xl border border-amber-300/80 dark:border-amber-700/70 bg-amber-50/70 dark:bg-amber-950/30 text-xs font-extrabold text-amber-800 dark:text-amber-300 focus:outline-none cursor-pointer tabular-nums"
+                    >
+                      {quickMonthKeys.map((mk) => {
+                        const info = getMonthInfoFromKey(mk);
+                        return (
+                          <option
+                            key={mk}
+                            value={mk}
+                            className="bg-white dark:bg-slate-900 text-slate-900 dark:text-white"
+                          >
+                            {info.labelVi}
+                            {mk === monthInfo.monthKey ? ' (Hiện tại)' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  )}
+
+                  <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-700 p-0.5 bg-slate-50 dark:bg-slate-800/70">
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => {
+                        setHonorPeriod('week');
+                        setSortBy('weeklyExp');
+                      }}
+                      className={`relative px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                        honorPeriod === 'week'
+                          ? 'text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {honorPeriod === 'week' && (
+                        <TabActiveIndicator
+                          layoutId="private-club-honor-period"
+                          className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">Theo Tuần</span>
+                    </motion.button>
+                    <motion.button
+                      type="button"
+                      whileTap={{ scale: 0.97 }}
+                      onClick={() => {
+                        setHonorPeriod('month');
+                        setSortBy('monthlyExp');
+                      }}
+                      className={`relative px-3 py-1.5 rounded-lg text-xs font-extrabold transition-colors cursor-pointer ${
+                        honorPeriod === 'month'
+                          ? 'text-white'
+                          : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {honorPeriod === 'month' && (
+                        <TabActiveIndicator
+                          layoutId="private-club-honor-period"
+                          className="absolute inset-0 rounded-lg bg-[#FF6B00] shadow-xs"
+                        />
+                      )}
+                      <span className="relative z-10">Theo Tháng</span>
+                    </motion.button>
+                  </div>
                 </div>
               </div>
 
@@ -1399,6 +1446,20 @@ export function PrivateClubsPage() {
             </section>
           </div>
 
+          {/* Monthly EXP Hall of Fame Analytics & Multi-Month Filter */}
+          <PrivateClubMonthlyHallOfFame
+            clubName={activeClub.name}
+            members={clubMembers}
+            currentMonthKey={monthInfo.monthKey}
+            selectedMonthKey={selectedMonthKey}
+            onSelectMonthKey={(mk) => {
+              setSelectedMonthKey(mk);
+              setHonorPeriod('month');
+              setSortBy('monthlyExp');
+            }}
+            onInspectPilot={(member) => setInspectedPilot(member)}
+          />
+
           {/* Full Leaderboard-Grade Member Roster with Search & Sort */}
           <section className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden">
             {/* Roster Header: Search & Sort Controls */}
@@ -1434,7 +1495,13 @@ export function PrivateClubsPage() {
                 {(
                   [
                     { id: 'weeklyExp', label: 'Exp tuần này', icon: Zap },
-                    { id: 'monthlyExp', label: 'Exp tháng này', icon: Calendar },
+                    {
+                      id: 'monthlyExp',
+                      label: isViewingCurrentMonth
+                        ? 'Exp tháng này'
+                        : `Exp ${formatMonthKeyShortVi(selectedMonthKey)}`,
+                      icon: Calendar,
+                    },
                     { id: 'totalExp', label: 'Tổng kinh nghiệm', icon: Award },
                     { id: 'gems', label: 'Ngọc', icon: Gem },
                     { id: 'completion', label: '% hoàn thành', icon: Trophy },
@@ -1595,7 +1662,7 @@ export function PrivateClubsPage() {
                               <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mt-0.5">
                                 +{member.monthlyExpResolved.toLocaleString('vi-VN')}
                                 <span className="text-[10px] font-semibold text-slate-400 ml-1">
-                                  tháng
+                                  {isViewingCurrentMonth ? 'tháng' : formatMonthKeyShortVi(selectedMonthKey)}
                                 </span>
                               </div>
                             </td>
@@ -1867,7 +1934,8 @@ export function PrivateClubsPage() {
                               +{member.weeklyExpResolved.toLocaleString('vi-VN')} tuần
                             </div>
                             <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                              +{member.monthlyExpResolved.toLocaleString('vi-VN')} tháng
+                              +{member.monthlyExpResolved.toLocaleString('vi-VN')}{' '}
+                              {isViewingCurrentMonth ? 'tháng' : formatMonthKeyShortVi(selectedMonthKey)}
                             </div>
                           </div>
                         </div>
@@ -2032,7 +2100,7 @@ export function PrivateClubsPage() {
           exporterName={myName}
           exporterRoleLabel={isLeader ? 'Trưởng nhóm' : 'Phó nhóm'}
           weekInfo={weekInfo}
-          monthInfo={monthInfo}
+          monthInfo={selectedMonthInfo}
           defaultPeriod={honorPeriod}
           onClose={() => setReportOpen(false)}
           onNotify={(message, type) => addToast(type, message)}

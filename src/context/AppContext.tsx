@@ -22,9 +22,11 @@ import {
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
 import {
+  calculateMonthlyExpHistoryMap,
   calculateWindowActivityExp,
   computeExpBreakdown,
   getPilotExpLevel,
+  mergeMonthlyExpHistory,
   type ExpBreakdown,
   type PilotExpLevelInfo,
 } from '../utils/experiencePoints';
@@ -1521,6 +1523,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       windowEndMs: monthInfo.monthEndMs,
       toMillis: toTimestampMillis,
     });
+    const monthlyExpHistorySeed = calculateMonthlyExpHistoryMap({
+      lessons: publishedLessons,
+      progressMap,
+      vocabMap,
+      quizResults,
+      toMillis: toTimestampMillis,
+    });
+    const monthlyHistorySig = Object.entries(monthlyExpHistorySeed)
+      .slice(0, 6)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(',');
 
     const displayName = (profile.fullName || 'Phi công tập sự').trim();
     const resolvedGender = hangarState.pilotGender ?? hangarState.equipped.gender;
@@ -1567,6 +1580,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyActivityExp,
       monthlyActivityExp,
       monthInfo.monthKey,
+      monthlyHistorySig,
       firstLoginMs,
       lastLoginMs,
       pilotSig,
@@ -1599,6 +1613,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyExpWeekKey: weekInfo.weekKey,
       monthlyActivityExp,
       monthlyExpMonthKey: monthInfo.monthKey,
+      monthlyExpHistorySeed,
       firstLoginAt,
       lastLoginAt,
       pilotEquipped,
@@ -1633,6 +1648,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             monthlyExp: resolvedMetrics?.monthlyExp ?? monthlyActivityExp,
             monthlyExpMonthKey: resolvedMetrics?.monthlyExpMonthKey ?? monthInfo.monthKey,
             monthlyExpBaseline: resolvedMetrics?.monthlyExpBaseline,
+            monthlyExpHistory:
+              resolvedMetrics?.monthlyExpHistory ??
+              mergeMonthlyExpHistory(monthlyExpHistorySeed, {
+                [monthInfo.monthKey]: resolvedMetrics?.monthlyExp ?? monthlyActivityExp,
+              }),
             firstLoginAt,
             lastLoginAt,
             updatedAt: syncedAt,
@@ -1661,6 +1681,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       monthlyExp: resolvedMetrics?.monthlyExp ?? Math.max(e.monthlyExp ?? 0, monthlyActivityExp),
                       monthlyExpMonthKey: resolvedMetrics?.monthlyExpMonthKey ?? monthInfo.monthKey,
                       monthlyExpBaseline: resolvedMetrics?.monthlyExpBaseline ?? e.monthlyExpBaseline,
+                      monthlyExpHistory:
+                        resolvedMetrics?.monthlyExpHistory ??
+                        mergeMonthlyExpHistory(e.monthlyExpHistory, monthlyExpHistorySeed, {
+                          [monthInfo.monthKey]:
+                            resolvedMetrics?.monthlyExp ??
+                            Math.max(e.monthlyExp ?? 0, monthlyActivityExp),
+                        }),
                       firstLoginAt: e.firstLoginAt ?? firstLoginAt,
                       lastLoginAt: lastLoginAt ?? e.lastLoginAt,
                       updatedAt: syncedAt,

@@ -256,6 +256,7 @@ export interface LeaderboardEntryDoc {
   monthlyExp?: number;
   monthlyExpMonthKey?: string;
   monthlyExpBaseline?: number;
+  monthlyExpHistory?: Record<string, number>;
   totalAccessSeconds?: number;
   firstLoginAt?: Timestamp | Date;
   lastLoginAt?: Timestamp | Date;

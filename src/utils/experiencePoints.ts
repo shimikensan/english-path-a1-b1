@@ -254,18 +254,145 @@ export function resolveLeaderboardWeeklyExp(
  * Returns 0 if the learner has not synced activity during this month yet.
  */
 export function resolveLeaderboardMonthlyExp(
-  entry: { monthlyExp?: number; monthlyExpMonthKey?: string },
+  entry: { monthlyExp?: number; monthlyExpMonthKey?: string; monthlyExpHistory?: Record<string, number> },
   currentMonthKey: string
 ): number {
+  return resolveLeaderboardMonthlyExpForMonth(entry, currentMonthKey);
+}
+
+export const MONTHLY_EXP_HISTORY_MAX_KEYS = 24;
+const MONTH_KEY_PATTERN = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
+
+/**
+ * Sanitizes a YYYY-MM -> Exp history map, keeping only valid month keys with
+ * non-negative integer values capped to the newest 24 months.
+ */
+export function sanitizeMonthlyExpHistory(
+  raw: unknown,
+  maxEntries = MONTHLY_EXP_HISTORY_MAX_KEYS
+): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const entries: Array<[string, number]> = [];
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!MONTH_KEY_PATTERN.test(key)) continue;
+    const num = typeof val === 'number' ? val : Number(val);
+    if (!Number.isFinite(num) || num < 0) continue;
+    const safeVal = Math.max(0, Math.min(100000000, Math.floor(num)));
+    entries.push([key, safeVal]);
+  }
+  entries.sort((a, b) => b[0].localeCompare(a[0]));
+  const out: Record<string, number> = {};
+  for (const [k, v] of entries.slice(0, Math.max(1, Math.min(24, maxEntries)))) {
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Merges multiple monthly EXP history maps monotonically (taking Math.max per month)
+ * and trims to the newest 24 months.
+ */
+export function mergeMonthlyExpHistory(
+  ...maps: Array<Record<string, number> | undefined | null>
+): Record<string, number> {
+  const acc: Record<string, number> = {};
+  for (const map of maps) {
+    const clean = sanitizeMonthlyExpHistory(map);
+    for (const [key, val] of Object.entries(clean)) {
+      acc[key] = Math.max(acc[key] ?? 0, val);
+    }
+  }
+  return sanitizeMonthlyExpHistory(acc);
+}
+
+/**
+ * Computes genuine active learning Experience Points (Exp) bucketed by calendar month
+ * (YYYY-MM) from lesson progress, learned vocabulary, and quiz attempt timestamps.
+ */
+export function calculateMonthlyExpHistoryMap(params: {
+  lessons: LessonDoc[];
+  progressMap: Record<string, UserProgressDoc>;
+  vocabMap: Record<string, UserVocabularyDoc>;
+  quizResults: QuizResultDoc[];
+  toMillis: (value: unknown) => number | null;
+  maxMonths?: number;
+}): Record<string, number> {
+  const { lessons, progressMap, vocabMap, quizResults, toMillis, maxMonths = 18 } = params;
+
+  const lessonById = new Map<string, LessonDoc>();
+  for (const l of lessons) {
+    lessonById.set(l.lessonId, l);
+  }
+
+  const totals: Record<string, number> = {};
+  const addToMonth = (ts: unknown, delta: number) => {
+    if (delta <= 0) return;
+    const ms = toMillis(ts);
+    if (ms === null) return;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return;
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    if (!MONTH_KEY_PATTERN.test(key)) return;
+    totals[key] = Math.min(100000000, (totals[key] ?? 0) + Math.floor(delta));
+  };
+
+  for (const prog of Object.values(progressMap)) {
+    const lesson = lessonById.get(prog.lessonId);
+    if (prog.lessonCompleted) {
+      addToMonth(
+        prog.lastStudyAt,
+        lesson ? getLessonExpReward(lesson) : (LEVEL_BASE_EXP[prog.levelId] ?? 60) + 25
+      );
+    } else if ((prog.vocabularyLearned?.length ?? 0) >= 3) {
+      addToMonth(prog.lastStudyAt, 15);
+    }
+  }
+
+  for (const v of Object.values(vocabMap)) {
+    if (v.isLearned) {
+      addToMonth(v.updatedAt, 10);
+    }
+  }
+
+  for (const r of quizResults) {
+    const clampedScore = Math.max(0, Math.min(100, Number(r.score) || 0));
+    const accuracyExp = Math.round((clampedScore / 100) * 40);
+    const perfectBonus = clampedScore >= 100 ? 20 : 0;
+    addToMonth(r.completedAt, 20 + accuracyExp + perfectBonus);
+  }
+
+  return sanitizeMonthlyExpHistory(totals, maxMonths);
+}
+
+/**
+ * Resolves a learner's Monthly Exp for any specified calendar month key (e.g. "2026-11").
+ * Checks both the active `monthlyExp` / `monthlyExpMonthKey` pair and the `monthlyExpHistory` map.
+ */
+export function resolveLeaderboardMonthlyExpForMonth(
+  entry: {
+    monthlyExp?: number;
+    monthlyExpMonthKey?: string;
+    monthlyExpHistory?: Record<string, number>;
+  },
+  monthKey: string
+): number {
+  if (!MONTH_KEY_PATTERN.test(monthKey)) return 0;
+  let best = 0;
   if (
-    entry.monthlyExpMonthKey === currentMonthKey &&
+    entry.monthlyExpMonthKey === monthKey &&
     typeof entry.monthlyExp === 'number' &&
     Number.isFinite(entry.monthlyExp) &&
     entry.monthlyExp >= 0
   ) {
-    return Math.min(100000000, Math.floor(entry.monthlyExp));
+    best = Math.max(best, Math.min(100000000, Math.floor(entry.monthlyExp)));
   }
-  return 0;
+  const histVal = entry.monthlyExpHistory?.[monthKey];
+  if (typeof histVal === 'number' && Number.isFinite(histVal) && histVal >= 0) {
+    best = Math.max(best, Math.min(100000000, Math.floor(histVal)));
+  }
+  return best;
 }
 
 function expThresholdForLevel(level: number): number {
