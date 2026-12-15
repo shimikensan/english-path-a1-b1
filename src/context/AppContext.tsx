@@ -53,6 +53,7 @@ import {
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
 import { syncUserNameAcrossRelationships } from '../services/marriageService';
+import { RPS_LOSS_EXP, RPS_WIN_EXP } from '../services/rpsService';
 import {
   auth,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -2841,33 +2842,36 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         const next: PilotHangarState = {
           ...current,
           bonusGems: Math.min(100000000, current.bonusGems + winAmount),
+          bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + RPS_WIN_EXP),
         };
         hangarStateRef.current = next;
         await persistHangar(uid, next);
         triggerGemFlight({
           amount: winAmount,
           lessonCompleted: winAmount >= 200,
-          label: `Thắng Oẳn Tù Tì · +${winAmount.toLocaleString('vi-VN')} Ngọc`,
+          label: `Thắng Oẳn Tù Tì · +${winAmount.toLocaleString('vi-VN')} Ngọc & +${RPS_WIN_EXP} Exp`,
         });
         addToast(
           'success',
-          `Thắng Oẳn Tù Tì trước ${opponentName}! Nhận +${winAmount.toLocaleString('vi-VN')} Ngọc.`
+          `Thắng Oẳn Tù Tì trước ${opponentName}! Nhận +${winAmount.toLocaleString('vi-VN')} Ngọc & +${RPS_WIN_EXP} Exp.`
         );
         return;
       }
 
       const rawLoss = Math.min(2000, Math.floor(-deltaGems));
       const actualLoss = Math.min(liveAvailableGems, rawLoss);
-      if (actualLoss <= 0) return;
       const next: PilotHangarState = {
         ...current,
         spentGems: Math.min(100000000, current.spentGems + actualLoss),
+        bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + RPS_LOSS_EXP),
       };
       hangarStateRef.current = next;
       await persistHangar(uid, next);
       addToast(
         'info',
-        `Thua kèo Oẳn Tù Tì trước ${opponentName} (-${actualLoss.toLocaleString('vi-VN')} Ngọc).`
+        actualLoss > 0
+          ? `Thua kèo Oẳn Tù Tì trước ${opponentName} (-${actualLoss.toLocaleString('vi-VN')} Ngọc, nhận +${RPS_LOSS_EXP} Exp).`
+          : `Thua kèo Oẳn Tù Tì trước ${opponentName} (nhận +${RPS_LOSS_EXP} Exp).`
       );
     },
     [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]

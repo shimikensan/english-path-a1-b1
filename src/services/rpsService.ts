@@ -22,6 +22,8 @@ export const RPS_BET_STEP = 20;
 export const RPS_MIN_BET = 20;
 export const RPS_MAX_BET = 2000;
 export const RPS_PRESET_BETS = [20, 40, 60, 100, 200, 500] as const;
+export const RPS_WIN_EXP = 10;
+export const RPS_LOSS_EXP = 5;
 
 export interface RpsMoveMeta {
   id: RpsMove;

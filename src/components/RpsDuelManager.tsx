@@ -38,10 +38,12 @@ import {
   notifyRpsChallengeSent,
   publishRpsIncomingPendingCount,
   RPS_BET_STEP,
+  RPS_LOSS_EXP,
   RPS_MAX_BET,
   RPS_MIN_BET,
   RPS_MOVES,
   RPS_PRESET_BETS,
+  RPS_WIN_EXP,
   subscribeMyRpsChallenges,
   subscribeRpsComposerOpen,
   subscribeRpsDuelHubOpen,
@@ -1021,7 +1023,10 @@ export function RpsDuelManager() {
                 <span>
                   Chiêu của bạn được niêm phong ẩn kín. Đối thủ chỉ thấy kết quả sau khi bấm{' '}
                   <strong>Đồng ý &amp; chọn Búa / Giấy / Kéo</strong>. Thắng nhận{' '}
-                  <strong>+{effectiveBet.toLocaleString('vi-VN')} Ngọc</strong>, hòa giữ nguyên Ngọc!
+                  <strong>
+                    +{effectiveBet.toLocaleString('vi-VN')} Ngọc &amp; +{RPS_WIN_EXP} Exp
+                  </strong>
+                  , thua vẫn nhận <strong>+{RPS_LOSS_EXP} Exp</strong>, hòa giữ nguyên Ngọc!
                 </span>
               </div>
             </div>
@@ -1319,22 +1324,29 @@ export function RpsDuelManager() {
                     : 'border-rose-300 dark:border-rose-800/80 bg-rose-50 dark:bg-rose-950/35 text-rose-800 dark:text-rose-200'
               }`}
             >
-              <div className="inline-flex items-center justify-center gap-1.5 text-xl font-black">
-                <Gem className="w-5 h-5" />
-                <span>
-                  {didWin
-                    ? `+${ch.betGems.toLocaleString('vi-VN')} Ngọc`
-                    : isDraw
-                      ? '±0 Ngọc (Hoàn kèo)'
-                      : `-${ch.betGems.toLocaleString('vi-VN')} Ngọc`}
+              <div className="inline-flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-xl font-black">
+                <span className="inline-flex items-center gap-1.5">
+                  <Gem className="w-5 h-5" />
+                  <span>
+                    {didWin
+                      ? `+${ch.betGems.toLocaleString('vi-VN')} Ngọc`
+                      : isDraw
+                        ? '±0 Ngọc (Hoàn kèo)'
+                        : `-${ch.betGems.toLocaleString('vi-VN')} Ngọc`}
+                  </span>
                 </span>
+                {!isDraw && (
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-sm font-extrabold bg-amber-500/15 border border-amber-400/40 text-amber-700 dark:text-amber-300">
+                    +{didWin ? RPS_WIN_EXP : RPS_LOSS_EXP} Exp
+                  </span>
+                )}
               </div>
               <p className="text-xs opacity-90 mt-1">
                 {didWin
-                  ? `Tuyệt vời! Bạn đã đánh bại ${opponentName} và cộng Ngọc vào kho.`
+                  ? `Tuyệt vời! Bạn đã đánh bại ${opponentName}, cộng +${ch.betGems.toLocaleString('vi-VN')} Ngọc & +${RPS_WIN_EXP} Exp.`
                   : isDraw
                     ? `Cả hai đều ra ${myMoveMeta?.labelVi ?? ''}! Không ai bị trừ Ngọc.`
-                    : `${opponentName} đã đoán trúng chiêu lần này. Thử gạ tái đấu gỡ lại nhé!`}
+                    : `${opponentName} đã đoán trúng chiêu lần này. Bạn vẫn nhận +${RPS_LOSS_EXP} Exp — thử gạ tái đấu gỡ lại nhé!`}
               </p>
               {didWin && (
                 <button
@@ -1618,23 +1630,30 @@ export function RpsDuelManager() {
                             vs {opponentName}
                           </span>
                           {isResolved ? (
-                            <span
-                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold tabular-nums ${
-                                isWin
-                                  ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
-                                  : isDraw
-                                    ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
-                                    : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
-                              }`}
-                            >
-                              {isWin ? (
-                                <>
-                                  <Crown className="w-3 h-3" />+{ch.betGems} Ngọc
-                                </>
-                              ) : isDraw ? (
-                                'Hòa (±0)'
-                              ) : (
-                                `-${ch.betGems} Ngọc`
+                            <span className="inline-flex flex-wrap items-center gap-1.5 tabular-nums">
+                              <span
+                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-extrabold ${
+                                  isWin
+                                    ? 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                                    : isDraw
+                                      ? 'bg-sky-100 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                                      : 'bg-rose-100 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                                }`}
+                              >
+                                {isWin ? (
+                                  <>
+                                    <Crown className="w-3 h-3" />+{ch.betGems} Ngọc
+                                  </>
+                                ) : isDraw ? (
+                                  'Hòa (±0)'
+                                ) : (
+                                  `-${ch.betGems} Ngọc`
+                                )}
+                              </span>
+                              {!isDraw && (
+                                <span className="px-2 py-0.5 rounded-md text-[11px] font-extrabold bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300">
+                                  +{isWin ? RPS_WIN_EXP : RPS_LOSS_EXP} Exp
+                                </span>
                               )}
                             </span>
                           ) : (
