@@ -150,6 +150,89 @@ export function buildLesson(bp: LessonBlueprint): LessonDoc {
     fillCandidates[7] || fillCandidates[1] || vocabulary[7],
   ].filter(Boolean);
 
+  const VERB_PHRASE_STARTERS = new Set([
+    'be', 'get', 'take', 'check', 'try', 'turn', 'set', 'call', 'follow', 'look',
+    'lock', 'pick', 'build', 'move', 'hand', 'cordon', 'carry', 'come', 'go',
+    'give', 'keep', 'make', 'put', 'run', 'work', 'break', 'bring', 'cut',
+    'find', 'hold', 'pay', 'point', 'pull', 'send', 'show', 'shut', 'sign',
+    'stand', 'start', 'stay', 'step', 'switch', 'wake', 'write', 'speak', 'talk',
+    'clean', 'fill', 'hang', 'head', 'hurry', 'join', 'lay', 'leave',
+    'line', 'log', 'pass', 'plan', 'plug', 'reach', 'roll', 'scale', 'sort',
+    'speed', 'stick', 'sum', 'throw', 'tidy', 'track', 'use', 'warm', 'watch',
+    'wear', 'wind', 'wrap', 'zoom',
+  ]);
+  const TIME_OR_ADVERB_PHRASE_RE =
+    /^(last|next|this|every|yesterday|today|tomorrow|right|just|at|in|on|by|for|all|once|so|too|very|a lot|as soon|from time)\b/i;
+  const GREETING_PHRASE_RE =
+    /^(good morning|good afternoon|good evening|good night|excuse me|thank you|nice to meet you|see you)\b/i;
+  const ADJ_OR_PREP_PHRASE_RE =
+    /(\b(to|of|with|for|about|from|into|onto|upon|against|between|among)$)|((ed|ing)\b$)/i;
+
+  const getEffectivePosSet = (v: VocabularyItem): Set<PartOfSpeech> => {
+    const set = new Set<PartOfSpeech>([v.partOfSpeech]);
+    if (v.partOfSpeech === 'adverb') {
+      // Adverbs can collide with adverbial phrases (e.g., "yesterday" vs "last week")
+      set.add('phrase');
+      return set;
+    }
+    if (v.partOfSpeech !== 'phrase') {
+      return set;
+    }
+
+    const lowerWord = v.word.trim().toLowerCase();
+    const firstToken = lowerWord.split(/\s+/)[0] ?? '';
+    const escaped = escapeRegExp(v.word);
+
+    // Adverbial phrases always collide with adverbs
+    set.add('adverb');
+
+    const usedAsGreeting = GREETING_PHRASE_RE.test(lowerWord);
+    if (usedAsGreeting) {
+      // Prevent adjectives like "welcome" from colliding with greetings ("_______, Mr. Nam.")
+      set.add('adjective');
+      return set;
+    }
+
+    const usedAsVerb =
+      VERB_PHRASE_STARTERS.has(firstToken) ||
+      new RegExp(
+        `\\b(to|will|can|could|may|might|must|should|would|let['’]s|don['’]t|doesn['’]t|didn['’]t|please|gladly|easily|quickly)\\s+${escaped}\\b`,
+        'i'
+      ).test(v.exampleEn);
+    if (usedAsVerb) {
+      set.add('verb');
+    }
+
+    const usedAsAdjOrPrep =
+      ADJ_OR_PREP_PHRASE_RE.test(lowerWord) ||
+      new RegExp(
+        `\\b(is|are|was|were|be|been|seem|seems|feel|feels|become|becomes|very|more|most|quite|so)\\s+${escaped}\\b`,
+        'i'
+      ).test(v.exampleEn);
+    if (usedAsAdjOrPrep) {
+      set.add('adjective');
+      set.add('preposition');
+    }
+
+    const usedAsTimeOrAdverb = TIME_OR_ADVERB_PHRASE_RE.test(lowerWord);
+    if (!usedAsVerb && !usedAsTimeOrAdverb) {
+      // Compound noun phrases like "echo chamber", "life expectancy", "boarding pass"
+      set.add('noun');
+    }
+
+    return set;
+  };
+
+  const hasPosOverlap = (a: VocabularyItem, b: VocabularyItem): boolean => {
+    if (a.partOfSpeech === b.partOfSpeech) return true;
+    const setA = getEffectivePosSet(a);
+    const setB = getEffectivePosSet(b);
+    for (const pos of setA) {
+      if (setB.has(pos)) return true;
+    }
+    return false;
+  };
+
   chosenFill.forEach((target, qOffset) => {
     const regex = new RegExp(`\\b${escapeRegExp(target.word)}\\b`, 'i');
     const hasBlankMatch = regex.test(target.exampleEn);
@@ -157,13 +240,22 @@ export function buildLesson(bp: LessonBlueprint): LessonDoc {
       ? target.exampleEn.replace(regex, '_______')
       : `Choose the best word meaning "${target.meaningVi}": _______`;
 
-    // Prefer distractors with a DIFFERENT part of speech so only the target word fits grammatically
+    // Prefer distractors with a non-overlapping part of speech so only the target word fits grammatically
     const targetLower = target.word.toLowerCase();
     const otherWords = vocabulary.filter(
       (v) => v.id !== target.id && v.word.toLowerCase() !== targetLower
     );
-    const differentPosPool = otherWords.filter((v) => v.partOfSpeech !== target.partOfSpeech);
-    const samePosPool = otherWords.filter((v) => v.partOfSpeech === target.partOfSpeech);
+    const rawDifferentPosPool = otherWords.filter((v) => !hasPosOverlap(target, v));
+    // For time/adverb phrases (e.g., "last week"), prefer non-noun distractors first
+    // so blanks following a noun ("the workshop _______?") cannot form accidental compound nouns.
+    const isTimePhraseTarget =
+      target.partOfSpeech === 'phrase' && TIME_OR_ADVERB_PHRASE_RE.test(targetLower);
+    const nonNounDifferentPosPool = isTimePhraseTarget
+      ? rawDifferentPosPool.filter((v) => v.partOfSpeech !== 'noun')
+      : [];
+    const differentPosPool =
+      nonNounDifferentPosPool.length >= 3 ? nonNounDifferentPosPool : rawDifferentPosPool;
+    const samePosPool = otherWords.filter((v) => hasPosOverlap(target, v));
 
     const pickRotated = (pool: VocabularyItem[], count: number, offset: number): VocabularyItem[] => {
       if (pool.length === 0 || count <= 0) return [];
@@ -183,7 +275,7 @@ export function buildLesson(bp: LessonBlueprint): LessonDoc {
     const hasSamePosDistractor = chosenSamePos.length > 0;
 
     const { options, correctIndex } = buildOptions(target.word, distractors, bp.order + qOffset + 2);
-    // When a lesson lacks 3 different-POS words and a same-POS distractor is included,
+    // When a lesson lacks 3 non-overlapping distractors and a confusable POS distractor is included,
     // display the Vietnamese sentence meaning so only one answer is unambiguously correct.
     const meaningCue =
       hasBlankMatch && hasSamePosDistractor && target.exampleVi
