@@ -6,6 +6,7 @@ import {
   BookOpenText,
   CheckCircle2,
   ClipboardCheck,
+  Cpu,
   Database,
   Edit3,
   Gem,
@@ -28,6 +29,7 @@ import {
   TabActiveIndicator,
   useTabDirection,
 } from '../components/MotionTabTransition';
+import { AdminAiControlsTab } from '../components/admin/AdminAiControlsTab';
 import { AdminAnnouncementsTab } from '../components/admin/AdminAnnouncementsTab';
 import { AdminFeedbackTab } from '../components/admin/AdminFeedbackTab';
 import { AdminPasswordGate } from '../components/admin/AdminPasswordGate';
@@ -36,6 +38,7 @@ import { AdminSecurityTab } from '../components/admin/AdminSecurityTab';
 import { AdminUsersTab } from '../components/admin/AdminUsersTab';
 import { useApp } from '../context/AppContext';
 import { isFirestoreQuotaError } from '../firebase';
+import { AI_FEATURE_CATALOG } from '../services/aiFeatureSettingsService';
 import { adminListSystemAnnouncements } from '../services/announcementService';
 import {
   adminDeleteFeedback,
@@ -77,6 +80,7 @@ import { formatTimestampVi, getQuizRatingVi, sanitizeId } from '../utils/helpers
 
 type AdminTab =
   | 'overview'
+  | 'ai-controls'
   | 'levels'
   | 'lessons'
   | 'reading'
@@ -250,14 +254,20 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
     readingPassagesLoading,
     leaderboard,
     firestoreSeeded,
+    aiFeatureSettings,
     refreshCurriculum,
     refreshReadingPassages,
     refreshLeaderboard,
     addToast,
   } = useApp();
+  const activeAiFeatureCount = useMemo(() => {
+    if (!aiFeatureSettings.masterEnabled) return 0;
+    return AI_FEATURE_CATALOG.filter((item) => aiFeatureSettings[item.key]).length;
+  }, [aiFeatureSettings]);
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const adminTabDirection = useTabDirection(activeTab, [
     'overview',
+    'ai-controls',
     'levels',
     'lessons',
     'reading',
@@ -967,6 +977,12 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
         <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-xl self-start">
           {[
             { id: 'overview' as const, label: 'Tổng quan & Seed', icon: Database, badge: 0 },
+            {
+              id: 'ai-controls' as const,
+              label: `Quản lý AI (${activeAiFeatureCount}/${AI_FEATURE_CATALOG.length})`,
+              icon: Cpu,
+              badge: 0,
+            },
             { id: 'levels' as const, label: `Cấp độ (${levels.length})`, icon: Layers, badge: 0 },
             { id: 'lessons' as const, label: `Bài học (${lessons.length})`, icon: BookOpen, badge: 0 },
             {
@@ -1570,6 +1586,9 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
           onRequestDelete={requestDeleteFeedback}
         />
       )}
+
+      {/* TAB 1B: AI FEATURE TOGGLES & QUOTA CONTROLS */}
+      {activeTab === 'ai-controls' && <AdminAiControlsTab />}
 
       {/* TAB 6: ADMIN PASSWORD & SECURITY */}
       {activeTab === 'security' && (

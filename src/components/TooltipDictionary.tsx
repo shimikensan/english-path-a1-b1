@@ -63,7 +63,7 @@ function getSourceLabel(source: DictionaryEntry['source']): string {
 }
 
 export function TooltipDictionary() {
-  const { lessons, readingPassages, isOnline } = useApp();
+  const { lessons, readingPassages, isOnline, isAiFeatureEnabled, aiFeatureSettings } = useApp();
 
   const localDict = useMemo(
     () => buildLocalCurriculumDictionary(lessons, readingPassages),
@@ -86,6 +86,10 @@ export function TooltipDictionary() {
   localDictRef.current = localDict;
   const isOnlineRef = useRef(isOnline);
   isOnlineRef.current = isOnline;
+  const isAiTranslateEnabledRef = useRef(isAiFeatureEnabled('aiTranslate'));
+  isAiTranslateEnabledRef.current = isAiFeatureEnabled('aiTranslate');
+  const disabledNoticeRef = useRef(aiFeatureSettings.disabledNoticeVi);
+  disabledNoticeRef.current = aiFeatureSettings.disabledNoticeVi;
 
   const closeTooltip = useCallback(() => {
     abortControllerRef.current?.abort();
@@ -152,6 +156,25 @@ export function TooltipDictionary() {
           entry: null,
           error: null,
           offlineMiss: true,
+        });
+        return;
+      }
+
+      // Admin AI Translate toggle check before calling server AI endpoint
+      if (!isAiTranslateEnabledRef.current) {
+        setTooltip({
+          x: anchorX,
+          y: anchorY,
+          word,
+          sentence,
+          mode,
+          loading: false,
+          entry: null,
+          error:
+            'Từ/câu này chưa có trong từ điển nội bộ. ' +
+            (disabledNoticeRef.current ||
+              'Tính năng Từ điển dịch AI đang tạm tắt bởi Quản trị viên.'),
+          offlineMiss: false,
         });
         return;
       }

@@ -390,7 +390,8 @@ function base64ToAudioBlobUrl(base64: string, mimeType: string): string {
 }
 
 export function ListeningLabPage() {
-  const { profile, firebaseUser, awardBonusGems, addToast } = useApp();
+  const { profile, firebaseUser, awardBonusGems, addToast, isAiFeatureEnabled } = useApp();
+  const aiTtsEnabled = isAiFeatureEnabled('aiListeningTts');
   const uid = profile?.uid || firebaseUser?.uid || null;
   const defaultLevel: CEFROption = (profile?.currentLevel as CEFROption | undefined) || 'B1';
 
@@ -424,7 +425,9 @@ export function ListeningLabPage() {
   const [compAnswers, setCompAnswers] = useState<Record<string, number>>({});
 
   // --- AUDIO PLAYER STATE (Gemini Studio WAV + Browser TTS Fallback) ---
-  const [audioEngine, setAudioEngine] = useState<AudioEngineMode>('studio_ai');
+  const [audioEngine, setAudioEngine] = useState<AudioEngineMode>(() =>
+    aiTtsEnabled ? 'studio_ai' : 'browser_tts'
+  );
   const [playbackSpeed, setPlaybackSpeed] = useState<number>(1.0);
   const [loopSentence, setLoopSentence] = useState(false);
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
@@ -436,6 +439,12 @@ export function ListeningLabPage() {
   const loopRef = useRef(false);
   const speedRef = useRef(1.0);
   const playAllQueueRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    if (!aiTtsEnabled && audioEngine === 'studio_ai') {
+      setAudioEngine('browser_tts');
+    }
+  }, [aiTtsEnabled, audioEngine]);
 
   useEffect(() => {
     loopRef.current = loopSentence;
@@ -564,7 +573,7 @@ export function ListeningLabPage() {
         });
       };
 
-      if (audioEngine === 'browser_tts') {
+      if (audioEngine === 'browser_tts' || !aiTtsEnabled) {
         playViaBrowserTts();
         return;
       }
@@ -630,7 +639,7 @@ export function ListeningLabPage() {
         playViaBrowserTts();
       }
     },
-    [activePack, playingSentenceId, stopAllAudio, audioEngine, accent, voice]
+    [activePack, playingSentenceId, stopAllAudio, audioEngine, aiTtsEnabled, accent, voice]
   );
 
   // --- GENERATE FRESH LISTENING LAB VIA /api/ai/listening-lab ---
@@ -1248,17 +1257,24 @@ export function ListeningLabPage() {
                 >
                   <button
                     type="button"
+                    disabled={!aiTtsEnabled}
+                    title={
+                      aiTtsEnabled
+                        ? 'Sử dụng giọng đọc tự nhiên AI Studio (Gemini TTS)'
+                        : 'Giọng AI Studio đang tạm tắt bởi Quản trị viên — đang dùng giọng trình duyệt miễn phí'
+                    }
                     onClick={() => {
+                      if (!aiTtsEnabled) return;
                       stopAllAudio();
                       setAudioEngine('studio_ai');
                     }}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
-                      audioEngine === 'studio_ai'
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap disabled:opacity-50 disabled:cursor-not-allowed ${
+                      audioEngine === 'studio_ai' && aiTtsEnabled
                         ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                         : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    Giọng AI Studio
+                    {aiTtsEnabled ? 'Giọng AI Studio' : 'AI Studio (Tạm tắt)'}
                   </button>
                   <button
                     type="button"

@@ -2613,6 +2613,63 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "AiFeatureSettings": {
+      "title": "AiFeatureSettings",
+      "description": "Admin-managed global on/off toggle flags for each AI-powered feature to control AI quota usage across the app.",
+      "type": "object",
+      "properties": {
+        "configId": {
+          "type": "string",
+          "enum": ["ai_features"]
+        },
+        "masterEnabled": { "type": "boolean" },
+        "aiChat": { "type": "boolean" },
+        "aiSpeakingMock": { "type": "boolean" },
+        "aiWriting": { "type": "boolean" },
+        "aiAdaptiveStory": { "type": "boolean" },
+        "aiListeningLab": { "type": "boolean" },
+        "aiListeningTts": { "type": "boolean" },
+        "aiVisualSnap": { "type": "boolean" },
+        "aiTopicQuiz": { "type": "boolean" },
+        "aiTranslate": { "type": "boolean" },
+        "disabledNoticeVi": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedByName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "configId",
+        "masterEnabled",
+        "aiChat",
+        "aiSpeakingMock",
+        "aiWriting",
+        "aiAdaptiveStory",
+        "aiListeningLab",
+        "aiListeningTts",
+        "aiVisualSnap",
+        "aiTopicQuiz",
+        "aiTranslate",
+        "disabledNoticeVi",
+        "updatedBy",
+        "updatedByName",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -2747,6 +2804,10 @@
     "/private_clubs/{clubId}/announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/PrivateClubAnnouncement" },
       "description": "Private Club announcements authored by Leader or Deputies and accessible only to active club members."
+    },
+    "/app_settings/{configId}": {
+      "schema": { "$ref": "#/entities/AiFeatureSettings" },
+      "description": "Global Admin-managed application feature configuration including granular AI feature on/off toggles."
     }
   }
 }

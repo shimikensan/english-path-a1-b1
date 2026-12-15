@@ -18,6 +18,7 @@ import {
   VolumeX,
   Wand2,
 } from 'lucide-react';
+import { AiFeatureGate } from '../components/AiFeatureGate';
 import { SpeakingMockExamPanel } from '../components/SpeakingMockExamPanel';
 import { useApp } from '../context/AppContext';
 import type { VocabularyItem } from '../types';
@@ -146,8 +147,14 @@ function saveStoredChat(scenario: string, messages: ChatMessage[]): void {
   }
 }
 
-export function AITutorPage() {
-  const { profile, lessons, addToast } = useApp();
+interface AITutorPageProps {
+  onOpenAdmin?: () => void;
+}
+
+export function AITutorPage({ onOpenAdmin }: AITutorPageProps = {}) {
+  const { profile, lessons, addToast, isAiFeatureEnabled, aiFeatureSettings } = useApp();
+  const chatEnabled = isAiFeatureEnabled('aiChat');
+  const speakingMockEnabled = isAiFeatureEnabled('aiSpeakingMock');
 
   const [mode, setMode] = useState<TutorMode>('conversation');
   const [accent, setAccent] = useState<SpeechAccent>('en-US');
@@ -440,6 +447,15 @@ export function AITutorPage() {
         timestamp: Date.now(),
       };
 
+      if (!isAiFeatureEnabled('aiChat')) {
+        const pausedMsg =
+          aiFeatureSettings.disabledNoticeVi ||
+          'Tính năng Hội thoại AI 2 chiều đang tạm tắt bởi Quản trị viên.';
+        setChatError(pausedMsg);
+        addToast('info', pausedMsg);
+        return;
+      }
+
       const updatedHistory = [...baseMessages, userMsg];
       setMessages(updatedHistory);
       saveStoredChat(scenario, updatedHistory);
@@ -576,6 +592,8 @@ export function AITutorPage() {
       detectUsedTargetWords,
       autoSpeakChat,
       addToast,
+      isAiFeatureEnabled,
+      aiFeatureSettings.disabledNoticeVi,
     ]
   );
 
@@ -645,6 +663,9 @@ export function AITutorPage() {
             >
               <MessageSquare className="w-4 h-4 shrink-0" />
               <span>Hội thoại &amp; Nói 2 chiều</span>
+              {!chatEnabled && (
+                <span className="text-[10px] font-semibold opacity-75">(Tạm tắt)</span>
+              )}
             </button>
             <button
               type="button"
@@ -659,15 +680,21 @@ export function AITutorPage() {
             >
               <Award className="w-4 h-4 shrink-0" />
               <span>Thi thử Speaking</span>
+              {!speakingMockEnabled && (
+                <span className="text-[10px] font-semibold opacity-75">(Tạm tắt)</span>
+              )}
             </button>
           </div>
         </div>
       </section>
 
       {mode === 'mock_exam' ? (
-        <SpeakingMockExamPanel accent={accent} onChangeAccent={setAccent} />
+        <AiFeatureGate featureKey="aiSpeakingMock" compact onOpenAdmin={onOpenAdmin}>
+          <SpeakingMockExamPanel accent={accent} onChangeAccent={setAccent} />
+        </AiFeatureGate>
       ) : (
-        <>
+        <AiFeatureGate featureKey="aiChat" compact onOpenAdmin={onOpenAdmin}>
+          <>
           {/* Scenario, Level & Active Vocabulary Deck Controls */}
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Level & Scenario Config */}
@@ -1254,7 +1281,8 @@ export function AITutorPage() {
           </div>
         </div>
       </section>
-        </>
+          </>
+        </AiFeatureGate>
       )}
     </div>
   );

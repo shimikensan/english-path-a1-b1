@@ -1445,6 +1445,36 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAiFeatureSettings(data) {
+      return data.keys().hasAll([
+          'configId', 'masterEnabled', 'aiChat', 'aiSpeakingMock', 'aiWriting',
+          'aiAdaptiveStory', 'aiListeningLab', 'aiListeningTts', 'aiVisualSnap',
+          'aiTopicQuiz', 'aiTranslate', 'disabledNoticeVi',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'configId', 'masterEnabled', 'aiChat', 'aiSpeakingMock', 'aiWriting',
+          'aiAdaptiveStory', 'aiListeningLab', 'aiListeningTts', 'aiVisualSnap',
+          'aiTopicQuiz', 'aiTranslate', 'disabledNoticeVi',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ])
+        && data.configId is string && data.configId == 'ai_features'
+        && data.masterEnabled is bool
+        && data.aiChat is bool
+        && data.aiSpeakingMock is bool
+        && data.aiWriting is bool
+        && data.aiAdaptiveStory is bool
+        && data.aiListeningLab is bool
+        && data.aiListeningTts is bool
+        && data.aiVisualSnap is bool
+        && data.aiTopicQuiz is bool
+        && data.aiTranslate is bool
+        && data.disabledNoticeVi is string && data.disabledNoticeVi.size() <= 220
+        && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
+        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100
+        && data.updatedAt is timestamp;
+    }
+
     // --- Collection: users (PII Isolated to Owner & Admin) ---
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
@@ -1847,6 +1877,30 @@ service cloud.firestore {
           'updatedBy', 'updatedByName', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(configId) && configId == 'music';
+    }
+
+    // --- Collection: app_settings (Admin-managed Global AI Feature Toggles) ---
+    match /app_settings/{configId} {
+      allow get: if isValidId(configId) && configId == 'ai_features' && isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(configId)
+        && configId == 'ai_features'
+        && isValidAiFeatureSettings(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(configId)
+        && configId == 'ai_features'
+        && isValidAiFeatureSettings(incoming())
+        && incoming().configId == existing().configId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'masterEnabled', 'aiChat', 'aiSpeakingMock', 'aiWriting',
+          'aiAdaptiveStory', 'aiListeningLab', 'aiListeningTts', 'aiVisualSnap',
+          'aiTopicQuiz', 'aiTranslate', 'disabledNoticeVi',
+          'updatedBy', 'updatedByName', 'updatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(configId) && configId == 'ai_features';
     }
 
     // --- Collection: club_music_chunks (Persistent Chunked Binary Audio for 3D Club BGM) ---

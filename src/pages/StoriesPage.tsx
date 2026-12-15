@@ -139,7 +139,16 @@ function StoryCoverImage({
 }
 
 export function StoriesPage() {
-  const { profile, lessons, readingPassages, isOnline, recordStudyActivity, addToast } = useApp();
+  const {
+    profile,
+    lessons,
+    readingPassages,
+    isOnline,
+    recordStudyActivity,
+    addToast,
+    isAiFeatureEnabled,
+    aiFeatureSettings,
+  } = useApp();
 
   // Library filter state
   const [levelFilter, setLevelFilter] = useState<LevelFilter>('ALL');
@@ -406,6 +415,21 @@ export function StoriesPage() {
         return;
       }
 
+      if (!isAiFeatureEnabled('aiTranslate')) {
+        setWordLookup({
+          rawWord: cleaned,
+          sentenceEn,
+          loading: false,
+          entry: null,
+          error:
+            'Từ này chưa có trong từ điển nội bộ. ' +
+            (aiFeatureSettings.disabledNoticeVi ||
+              'Tính năng Từ điển dịch AI đang tạm tắt bởi Quản trị viên.'),
+          offlineMiss: false,
+        });
+        return;
+      }
+
       // 4. Server-side AI Dictionary (/api/ai/translate)
       const controller = new AbortController();
       lookupAbortRef.current = controller;
@@ -475,7 +499,7 @@ export function StoriesPage() {
         });
       }
     },
-    [isOnline, localCurriculumDict, storyGlossaryMap]
+    [isOnline, localCurriculumDict, storyGlossaryMap, isAiFeatureEnabled, aiFeatureSettings.disabledNoticeVi]
   );
 
   // Filtered stories for Library View

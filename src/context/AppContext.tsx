@@ -56,6 +56,11 @@ import {
   type PilotHangarState,
 } from '../data/pilotGearCatalog';
 import { syncUserNameAcrossRelationships } from '../services/marriageService';
+import {
+  checkAiFeatureEnabled,
+  DEFAULT_AI_FEATURE_SETTINGS,
+  subscribeAiFeatureSettings,
+} from '../services/aiFeatureSettingsService';
 import { RPS_LOSS_EXP, RPS_WIN_EXP } from '../services/rpsService';
 import {
   auth,
@@ -146,6 +151,8 @@ import {
 import { subscribeMyEdenGardens } from '../services/edenGardenService';
 import { getMountainPeakConfig } from '../data/mountainClimb';
 import type {
+  AiFeatureKey,
+  AiFeatureSettingsDoc,
   EdenGardenDoc,
   LeaderboardEntryDoc,
   LearnerCEFRLevel,
@@ -372,6 +379,8 @@ interface AppContextValue {
   pendingMountainInvitesCount: number;
   myEdenGardens: EdenGardenDoc[];
   pendingEdenInvitesCount: number;
+  aiFeatureSettings: AiFeatureSettingsDoc;
+  isAiFeatureEnabled: (featureKey: AiFeatureKey) => boolean;
 }
 
 const AppContext = createContext<AppContextValue | undefined>(undefined);
@@ -409,6 +418,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
+  const [aiFeatureSettings, setAiFeatureSettings] = useState<AiFeatureSettingsDoc>(() => ({
+    ...DEFAULT_AI_FEATURE_SETTINGS,
+  }));
+
+  const isAiFeatureEnabled = useCallback(
+    (featureKey: AiFeatureKey) => checkAiFeatureEnabled(aiFeatureSettings, featureKey),
+    [aiFeatureSettings]
+  );
 
   const clearRevokedNotice = useCallback(() => setRevokedNotice(null), []);
 
@@ -761,6 +778,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
 
     const attachSubscriptions = (isRootAdmin: boolean) => {
+      unsubscribers.push(
+        subscribeAiFeatureSettings((settings) => {
+          if (!cancelled) {
+            setAiFeatureSettings(settings);
+          }
+        })
+      );
       unsubscribers.push(
         subscribeUserProfile(
           firebaseUser.uid,
@@ -4101,6 +4125,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         pendingMountainInvitesCount,
         myEdenGardens,
         pendingEdenInvitesCount,
+        aiFeatureSettings,
+        isAiFeatureEnabled,
       }}
     >
       {children}

@@ -620,6 +620,36 @@ export interface RpsChallengeDoc {
   updatedAt?: Timestamp | Date;
 }
 
+export type AiFeatureKey =
+  | 'aiChat'
+  | 'aiSpeakingMock'
+  | 'aiWriting'
+  | 'aiAdaptiveStory'
+  | 'aiListeningLab'
+  | 'aiListeningTts'
+  | 'aiVisualSnap'
+  | 'aiTopicQuiz'
+  | 'aiTranslate';
+
+export interface AiFeatureSettingsDoc {
+  configId: 'ai_features';
+  masterEnabled: boolean;
+  aiChat: boolean;
+  aiSpeakingMock: boolean;
+  aiWriting: boolean;
+  aiAdaptiveStory: boolean;
+  aiListeningLab: boolean;
+  aiListeningTts: boolean;
+  aiVisualSnap: boolean;
+  aiTopicQuiz: boolean;
+  aiTranslate: boolean;
+  disabledNoticeVi: string;
+  updatedBy: string;
+  updatedByName: string;
+  updatedAt?: Timestamp | Date;
+}
+
+
 export interface RpsDuelTarget {
   opponentUid: string;
   opponentName: string;
@@ -893,6 +923,7 @@ export type AppRoute =
   | 'ai-story'
   | 'ai-listening'
   | 'ai-visual'
+  | 'ai-vocab-quiz'
   | 'english-club'
   | 'private-clubs'
   | 'sunflower-farm'

@@ -23,6 +23,7 @@ import {
   GraduationCap,
   Headphones,
   Home,
+  ListChecks,
   Loader2,
   LogOut,
   Maximize2,
@@ -152,6 +153,12 @@ const NAV_GROUPS: NavGroup[] = [
         icon: Camera,
         keywords: 'ai visual snap hinh anh chup anh mo ta anh toeic speaking ielts picture description',
       },
+      {
+        id: 'ai-vocab-quiz',
+        label: 'AI Tạo đề Từ vựng',
+        icon: ListChecks,
+        keywords: 'ai quiz tao de trac nghiem tu vung chu de bat ky speed test topic',
+      },
     ],
   },
   {
@@ -267,6 +274,7 @@ export function Layout({
     pendingMountainInvitesCount,
     pendingEdenInvitesCount,
     leaderboard,
+    isAiFeatureEnabled,
     addToast,
   } = useApp();
   const { audioEnabled, toggleAudio } = useCockpitAudio();
@@ -507,12 +515,21 @@ export function Layout({
       const isEdenItem = item.id === 'eden-garden';
       const isImpacted = isLeaderboardItem && Boolean(leaderboardImpact);
       const isAdminItem = item.id === 'admin';
+      const isAiPaused =
+        (item.id === 'ai-tutor' &&
+          !isAiFeatureEnabled('aiChat') &&
+          !isAiFeatureEnabled('aiSpeakingMock')) ||
+        (item.id === 'ai-writing' && !isAiFeatureEnabled('aiWriting')) ||
+        (item.id === 'ai-story' && !isAiFeatureEnabled('aiAdaptiveStory')) ||
+        (item.id === 'ai-listening' && !isAiFeatureEnabled('aiListeningLab')) ||
+        (item.id === 'ai-visual' && !isAiFeatureEnabled('aiVisualSnap')) ||
+        (item.id === 'ai-vocab-quiz' && !isAiFeatureEnabled('aiTopicQuiz'));
 
       return (
         <motion.button
           key={item.id}
           type="button"
-          title={item.label}
+          title={isAiPaused ? `${item.label} (Đang tạm tắt bởi Admin)` : item.label}
           data-gem-target={isLeaderboardItem ? 'leaderboard' : undefined}
           onClick={() => {
             handleSelectRoute(item.id);
@@ -540,7 +557,9 @@ export function Layout({
                 ? 'text-[#D94E00] dark:text-[#FF8524] font-semibold'
                 : isAdminItem
                   ? 'text-amber-700 dark:text-[#FF8524] hover:bg-[#FF6B00]/10'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
+                  : isAiPaused
+                    ? 'text-slate-400 dark:text-slate-500 hover:bg-slate-100/80 dark:hover:bg-slate-800/70'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/80 dark:hover:bg-slate-800/70 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           {active && !isImpacted && (
@@ -614,6 +633,10 @@ export function Layout({
                   className="relative z-10 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums shrink-0"
                 >
                   {pendingEdenInvitesCount > 99 ? '99+' : pendingEdenInvitesCount}
+                </span>
+              ) : isAiPaused ? (
+                <span className="relative z-10 text-[10px] font-semibold text-slate-400 dark:text-slate-500 shrink-0">
+                  Tắt
                 </span>
               ) : null}
             </>

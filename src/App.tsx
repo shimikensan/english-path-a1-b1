@@ -42,6 +42,8 @@ import { AITutorPage } from './pages/AITutorPage';
 import { AIWritingCoachPage } from './pages/AIWritingCoachPage';
 import { ListeningLabPage } from './pages/ListeningLabPage';
 import { VisualSnapPage } from './pages/VisualSnapPage';
+import { AITopicVocabQuiz } from './components/AITopicVocabQuiz';
+import { AiFeatureGate } from './components/AiFeatureGate';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EnglishClubPage } from './pages/EnglishClubPage';
@@ -88,6 +90,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   'ai-story': 'AI Sáng tạo Truyện & Bài tập từ "Từ hay quên"',
   'ai-listening': 'AI Luyện Nghe & Chép Chính Tả Tự Nhiên',
   'ai-visual': 'AI Học Tiếng Anh qua Hình Ảnh Thực Tế',
+  'ai-vocab-quiz': 'AI Tạo Đề Trắc Nghiệm Từ Vựng Theo Chủ Đề',
   'english-club': 'Câu lạc bộ Tiếng Anh 3D',
   'private-clubs': 'Club riêng · Vinh danh Exp Tuần & Tháng',
   vocabulary: 'Kho từ vựng',
@@ -123,6 +126,7 @@ const ROUTE_NAV_ORDER: readonly AppRoute[] = [
   'ai-story',
   'ai-listening',
   'ai-visual',
+  'ai-vocab-quiz',
   'english-club',
   'private-clubs',
   'vocabulary',
@@ -536,11 +540,54 @@ function AppShell() {
                 onOpenLesson={(id, tab) => handleOpenLesson(id, tab ?? 'vocabulary')}
               />
             )}
-            {route === 'ai-tutor' && <AITutorPage />}
-            {route === 'ai-writing' && <AIWritingCoachPage />}
-            {route === 'ai-story' && <AdaptiveStoryPage />}
-            {route === 'ai-listening' && <ListeningLabPage />}
-            {route === 'ai-visual' && <VisualSnapPage />}
+            {route === 'ai-tutor' && (
+              <AITutorPage onOpenAdmin={() => handleNavigate('admin')} />
+            )}
+            {route === 'ai-writing' && (
+              <AiFeatureGate
+                featureKey="aiWriting"
+                onBack={() => handleNavigate('dashboard')}
+                onOpenAdmin={() => handleNavigate('admin')}
+              >
+                <AIWritingCoachPage />
+              </AiFeatureGate>
+            )}
+            {route === 'ai-story' && (
+              <AiFeatureGate
+                featureKey="aiAdaptiveStory"
+                onBack={() => handleNavigate('dashboard')}
+                onOpenAdmin={() => handleNavigate('admin')}
+              >
+                <AdaptiveStoryPage />
+              </AiFeatureGate>
+            )}
+            {route === 'ai-listening' && (
+              <AiFeatureGate
+                featureKey="aiListeningLab"
+                onBack={() => handleNavigate('dashboard')}
+                onOpenAdmin={() => handleNavigate('admin')}
+              >
+                <ListeningLabPage />
+              </AiFeatureGate>
+            )}
+            {route === 'ai-visual' && (
+              <AiFeatureGate
+                featureKey="aiVisualSnap"
+                onBack={() => handleNavigate('dashboard')}
+                onOpenAdmin={() => handleNavigate('admin')}
+              >
+                <VisualSnapPage />
+              </AiFeatureGate>
+            )}
+            {route === 'ai-vocab-quiz' && (
+              <AiFeatureGate
+                featureKey="aiTopicQuiz"
+                onBack={() => handleNavigate('dashboard')}
+                onOpenAdmin={() => handleNavigate('admin')}
+              >
+                <AITopicVocabQuiz />
+              </AiFeatureGate>
+            )}
             {route === 'english-club' && <EnglishClubPage onNavigate={handleNavigate} />}
             {route === 'private-clubs' && <PrivateClubsPage />}
             {route === 'vocabulary' && (
@@ -570,7 +617,10 @@ function AppShell() {
             )}
             {route === 'practice' && <PracticePage />}
             {route === 'quizzes' && (
-              <QuizzesHubPage onStartLessonQuiz={(id) => handleOpenLesson(id, 'quiz')} />
+              <QuizzesHubPage
+                onStartLessonQuiz={(id) => handleOpenLesson(id, 'quiz')}
+                onOpenAdmin={() => handleNavigate('admin')}
+              />
             )}
             {route === 'saved' && (
               <SavedWordsPage onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')} />
