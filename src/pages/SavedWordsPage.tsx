@@ -1,11 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, CloudOff, HardDriveDownload, Heart, Search, Volume2, Printer } from 'lucide-react';
+import {
+  CheckCircle2,
+  CloudOff,
+  HardDriveDownload,
+  Heart,
+  Mic,
+  Search,
+  Volume2,
+  Printer,
+} from 'lucide-react';
 import { useApp } from '../context/AppContext';
-import type { UserVocabularyDoc } from '../types';
+import type { LessonDoc, UserVocabularyDoc, VocabularyItem } from '../types';
 import { formatTimestampVi } from '../utils/helpers';
 import { speakEnglish } from '../utils/speech';
+import {
+  loadPronunciationHistory,
+  type StoredPronunciationRecord,
+} from '../utils/pronunciationScorer';
 import { ExportPdfModal } from '../components/ExportPdfModal';
+import { PronunciationCoachModal } from '../components/PronunciationCoachModal';
 import {
   AnimatedTabPanel,
   TabActiveIndicator,
@@ -17,13 +31,34 @@ interface SavedWordsPageProps {
 }
 
 export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
-  const { lessons, vocabMap, offlineVocabSyncedAt, isOnline, toggleVocabState, addToast } = useApp();
+  const {
+    profile,
+    firebaseUser,
+    lessons,
+    vocabMap,
+    offlineVocabSyncedAt,
+    isOnline,
+    toggleVocabState,
+    addToast,
+  } = useApp();
+  const uid = profile?.uid || firebaseUser?.uid || null;
   const [tab, setTab] = useState<'learned' | 'favorites'>('learned');
   const tabDirection = useTabDirection(tab, ['learned', 'favorites'] as const);
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState<string>('ALL');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [showExportModal, setShowExportModal] = useState(false);
+  const [pronHistory, setPronHistory] = useState<Record<string, StoredPronunciationRecord>>(() =>
+    loadPronunciationHistory(uid)
+  );
+  const [coachTarget, setCoachTarget] = useState<{
+    vocab: VocabularyItem;
+    lesson: LessonDoc | null;
+  } | null>(null);
+
+  useEffect(() => {
+    setPronHistory(loadPronunciationHistory(uid));
+  }, [uid]);
 
   const learnedCount = useMemo(
     () => Object.values(vocabMap).filter((v) => v.isLearned).length,
@@ -86,9 +121,30 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
     }
   };
 
+  const openPronunciationForSaved = (item: UserVocabularyDoc) => {
+    const lesson = lessons.find((l) => l.lessonId === item.lessonId) ?? null;
+    const vocab: VocabularyItem = lesson?.vocabulary.find((v) => v.id === item.vocabularyId) || {
+      id: item.vocabularyId,
+      word: item.word,
+      ipa: item.ipa,
+      partOfSpeech: (item.partOfSpeech as VocabularyItem['partOfSpeech']) || 'noun',
+      meaningVi: item.meaningVi,
+      exampleEn: item.exampleEn,
+      exampleVi: item.exampleVi,
+    };
+    setCoachTarget({ vocab, lesson });
+  };
+
   return (
     <div className="space-y-6">
       <ExportPdfModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
+      <PronunciationCoachModal
+        isOpen={Boolean(coachTarget)}
+        onClose={() => setCoachTarget(null)}
+        vocab={coachTarget?.vocab ?? null}
+        lesson={coachTarget?.lesson ?? null}
+        onScoreSaved={(nextHistory) => setPronHistory(nextHistory)}
+      />
 
       <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -285,10 +341,29 @@ export function SavedWordsPage({ onOpenLesson }: SavedWordsPageProps) {
                 <button
                   type="button"
                   onClick={() => speakEnglish(item.word)}
-                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50"
+                  className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
                   aria-label={`Nghe phát âm ${item.word}`}
+                  title="Nghe phát âm mẫu"
                 >
                   <Volume2 className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openPronunciationForSaved(item)}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                    pronHistory[item.vocabularyId] && pronHistory[item.vocabularyId].bestScore >= 80
+                      ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
+                      : 'border-amber-300/80 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/40 text-[#D94E00] dark:text-[#FF8524] hover:bg-amber-100 dark:hover:bg-amber-950/70'
+                  }`}
+                  aria-label={`Chấm phát âm ${item.word}`}
+                  title="Chấm điểm phát âm bằng giọng nói"
+                >
+                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    {pronHistory[item.vocabularyId]
+                      ? `${pronHistory[item.vocabularyId].bestScore}%`
+                      : 'Đọc thử'}
+                  </span>
                 </button>
                 <button
                   type="button"

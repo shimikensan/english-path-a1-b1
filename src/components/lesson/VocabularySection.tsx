@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -7,6 +7,7 @@ import {
   Heart,
   Layers,
   List,
+  Mic,
   RotateCw,
   Volume2,
   X,
@@ -21,29 +22,54 @@ import { ESP_VOCAB_IMAGE_MAP } from '../../data';
 import type { LessonDoc, VocabularyItem } from '../../types';
 import { playCardFlipBeep, playCorrectBeep } from '../../utils/cockpitAudio';
 import { speakEnglish, type SpeechAccent } from '../../utils/speech';
+import {
+  loadPronunciationHistory,
+  type StoredPronunciationRecord,
+} from '../../utils/pronunciationScorer';
+import { PronunciationCoachModal } from '../PronunciationCoachModal';
+import { VocabPronunciationStudio } from '../VocabPronunciationStudio';
 
 interface VocabularySectionProps {
   lesson: LessonDoc;
   onNextSection: () => void;
 }
 
-type VocabViewMode = 'flashcard' | 'list' | 'review_learned';
+type VocabViewMode = 'flashcard' | 'list' | 'pronunciation' | 'review_learned';
 
 export function VocabularySection({ lesson, onNextSection }: VocabularySectionProps) {
-  const { vocabMap, toggleVocabState, addToast } = useApp();
+  const { profile, firebaseUser, vocabMap, toggleVocabState, addToast } = useApp();
+  const uid = profile?.uid || firebaseUser?.uid || null;
   const [viewMode, setViewMode] = useState<VocabViewMode>('flashcard');
-  const viewModeDirection = useTabDirection(viewMode, ['flashcard', 'list', 'review_learned'] as const);
+  const viewModeDirection = useTabDirection(viewMode, [
+    'flashcard',
+    'list',
+    'pronunciation',
+    'review_learned',
+  ] as const);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [accent, setAccent] = useState<SpeechAccent>('en-US');
   const [savingId, setSavingId] = useState<string | null>(null);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
+  const [pronHistory, setPronHistory] = useState<Record<string, StoredPronunciationRecord>>(() =>
+    loadPronunciationHistory(uid)
+  );
+  const [coachVocab, setCoachVocab] = useState<VocabularyItem | null>(null);
   const [previewMedia, setPreviewMedia] = useState<{
     word: string;
     meaningVi: string;
     imageUrl: string;
     captionVi: string;
   } | null>(null);
+
+  useEffect(() => {
+    setPronHistory(loadPronunciationHistory(uid));
+  }, [uid]);
+
+  const lessonPronEntries = useMemo(
+    () => lesson.vocabulary.map((vocab) => ({ lesson, vocab })),
+    [lesson]
+  );
 
   const learnedIds = useMemo(() => {
     const set = new Set<string>();
@@ -143,6 +169,25 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
           <motion.button
             type="button"
             whileTap={{ scale: 0.97 }}
+            onClick={() => setViewMode('pronunciation')}
+            className={`relative inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              viewMode === 'pronunciation'
+                ? 'text-[#D94E00] dark:text-[#FF8524]'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            {viewMode === 'pronunciation' && (
+              <TabActiveIndicator
+                layoutId="vocab-section-view-mode"
+                className="absolute inset-0 rounded-lg bg-white dark:bg-slate-900 shadow-xs ring-1 ring-[#FF6B00]/30"
+              />
+            )}
+            <Mic className="relative z-10 w-3.5 h-3.5" />
+            <span className="relative z-10">Luyện phát âm</span>
+          </motion.button>
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
             onClick={() => {
               setViewMode('review_learned');
               setCurrentIndex(0);
@@ -206,9 +251,15 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
         </div>
       </div>
 
-      {/* Flashcard / Review Learned Mode */}
+      {/* Flashcard / Pronunciation / Review Learned Mode */}
       <AnimatedTabPanel activeKey={viewMode} direction={viewModeDirection}>
-      {viewMode !== 'list' ? (
+      {viewMode === 'pronunciation' ? (
+        <VocabPronunciationStudio
+          entries={lessonPronEntries}
+          defaultAccent={accent}
+          onHistoryChange={(nextHistory) => setPronHistory(nextHistory)}
+        />
+      ) : viewMode !== 'list' ? (
         activeDeck.length === 0 ? (
           <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-10 text-center space-y-3">
             <p className="text-base font-bold text-slate-900 dark:text-white">
@@ -304,17 +355,30 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
                             <div className="text-sm sm:text-base font-mono text-[#D94E00] dark:text-[#FF8524]">
                               {currentWord.ipa}
                             </div>
-                            <div className="pt-1">
+                            <div className="pt-1 flex flex-wrap items-center justify-center sm:justify-start gap-2">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   speakEnglish(currentWord.word, { accent });
                                 }}
-                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-[#FF6B00]/30 text-[#D94E00] dark:text-[#FF8524] text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
+                                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-[#FF6B00]/30 text-[#D94E00] dark:text-[#FF8524] text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
                               >
                                 <Volume2 className="w-4 h-4" />
                                 Nghe phát âm
+                              </button>
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setCoachVocab(currentWord);
+                                }}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                              >
+                                <Mic className="w-3.5 h-3.5" />
+                                {pronHistory[currentWord.id]
+                                  ? `Phát âm (${pronHistory[currentWord.id].bestScore}%)`
+                                  : 'Chấm phát âm'}
                               </button>
                             </div>
                           </div>
@@ -327,17 +391,30 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
                           <div className="text-base font-mono text-[#D94E00] dark:text-[#FF8524]">
                             {currentWord.ipa}
                           </div>
-                          <div className="pt-2">
+                          <div className="pt-2 flex flex-wrap items-center justify-center gap-2">
                             <button
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
                                 speakEnglish(currentWord.word, { accent });
                               }}
-                              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-[#FF6B00]/30 text-[#D94E00] dark:text-[#FF8524] text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors"
+                              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-[#FF6B00]/30 text-[#D94E00] dark:text-[#FF8524] text-xs font-semibold hover:bg-amber-100 dark:hover:bg-amber-900/50 transition-colors cursor-pointer"
                             >
                               <Volume2 className="w-4 h-4" />
                               Nghe phát âm
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setCoachVocab(currentWord);
+                              }}
+                              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-900 text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                            >
+                              <Mic className="w-3.5 h-3.5" />
+                              {pronHistory[currentWord.id]
+                                ? `Phát âm (${pronHistory[currentWord.id].bestScore}%)`
+                                : 'Chấm phát âm'}
                             </button>
                           </div>
                         </div>
@@ -519,10 +596,25 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
                   <button
                     type="button"
                     onClick={() => speakEnglish(vocab.word, { accent })}
-                    className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50"
+                    className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-blue-950/50 transition-colors cursor-pointer"
                     aria-label={`Nghe phát âm ${vocab.word}`}
+                    title="Nghe phát âm mẫu"
                   >
                     <Volume2 className="w-4 h-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCoachVocab(vocab)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                      pronHistory[vocab.id] && pronHistory[vocab.id].bestScore >= 80
+                        ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-950/70'
+                        : 'border-amber-300/80 dark:border-amber-800/80 bg-amber-50/70 dark:bg-amber-950/40 text-[#D94E00] dark:text-[#FF8524] hover:bg-amber-100 dark:hover:bg-amber-950/70'
+                    }`}
+                    aria-label={`Chấm phát âm ${vocab.word}`}
+                    title="Chấm điểm phát âm bằng giọng nói"
+                  >
+                    <Mic className="w-3.5 h-3.5 shrink-0" />
+                    <span>{pronHistory[vocab.id] ? `${pronHistory[vocab.id].bestScore}%` : 'Đọc thử'}</span>
                   </button>
                   <button
                     type="button"
@@ -619,6 +711,14 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
           </div>
         </div>
       )}
+      <PronunciationCoachModal
+        isOpen={Boolean(coachVocab)}
+        onClose={() => setCoachVocab(null)}
+        vocab={coachVocab}
+        lesson={lesson}
+        defaultAccent={accent}
+        onScoreSaved={(nextHistory) => setPronHistory(nextHistory)}
+      />
     </div>
   );
 }

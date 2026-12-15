@@ -1148,7 +1148,7 @@ export function Layout({
             </div>
           </header>
         ) : (
-          <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-6 lg:px-8 flex items-center justify-between gap-2 sm:gap-3">
+          <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2 sm:gap-3 overflow-x-clip">
             <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
@@ -1165,14 +1165,14 @@ export function Layout({
                   animate={{ opacity: 1, y: 0 }}
                   exit={{ opacity: 0, y: -4 }}
                   transition={{ duration: 0.16, ease: TAB_PANEL_EASE }}
-                  className="text-[13px] sm:text-base lg:text-lg font-bold text-slate-900 dark:text-white truncate"
+                  className="text-[13px] sm:text-base font-bold text-slate-900 dark:text-white truncate"
                 >
                   {pageTitle}
                 </motion.h1>
               </AnimatePresence>
             </div>
 
-            <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1 sm:gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => void handleQuickCheckIn()}
@@ -1187,7 +1187,7 @@ export function Layout({
                     ? 'Đã điểm danh hôm nay'
                     : `Điểm danh hôm nay nhận ${DAILY_CHECKIN_REWARD_GEMS} Ngọc và ${DAILY_CHECKIN_REWARD_EXP} Exp`
                 }
-                className={`relative items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
+                className={`relative items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap ${
                   checkedInToday
                     ? 'hidden sm:inline-flex border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 cursor-default'
                     : 'inline-flex border-amber-500/60 bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white hover:from-[#FF7A1A] hover:to-amber-400 shadow-[0_0_14px_rgba(255,107,0,0.3)] cursor-pointer disabled:opacity-60'
@@ -1200,12 +1200,12 @@ export function Layout({
                 ) : (
                   <CalendarCheck2 className="w-3.5 h-3.5 shrink-0" />
                 )}
-                <span className="hidden lg:inline">
+                <span className="hidden xl:inline">
                   {checkedInToday
                     ? 'Đã điểm danh'
                     : `Điểm danh +${DAILY_CHECKIN_REWARD_GEMS}`}
                 </span>
-                <span className="lg:hidden">
+                <span className="xl:hidden">
                   {checkedInToday ? 'Đã điểm' : `+${DAILY_CHECKIN_REWARD_GEMS}`}
                 </span>
                 {!checkedInToday && hangarHydrated && (
@@ -1221,15 +1221,14 @@ export function Layout({
                 onClick={() => handleSelectRoute('leaderboard')}
                 title={`${onlineUsersCount} học viên đang online — nhấn để xem trên Bảng xếp hạng`}
                 aria-label={`${onlineUsersCount} người đang online`}
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-[11px] sm:text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-[11px] sm:text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500" />
                 </span>
                 <span>{onlineUsersCount}</span>
-                <span className="hidden xl:inline font-semibold">đang online</span>
-                <span className="hidden sm:inline xl:hidden font-semibold">online</span>
+                <span className="hidden sm:inline font-semibold">online</span>
               </button>
 
               <button
@@ -1238,15 +1237,15 @@ export function Layout({
                 title="Mở Bảng xếp hạng học viên"
                 aria-label="Mở Bảng xếp hạng"
                 aria-current={currentRoute === 'leaderboard' ? 'page' : undefined}
-                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`hidden md:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   currentRoute === 'leaderboard'
                     ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] shadow-[0_0_14px_rgba(255,107,0,0.2)]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
                 }`}
               >
                 <Trophy className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xl:inline font-semibold">Bảng xếp hạng</span>
-                <span className="hidden sm:inline xl:hidden font-semibold">BXH</span>
+                <span className="hidden min-[1680px]:inline font-semibold">Bảng xếp hạng</span>
+                <span className="min-[1680px]:hidden font-semibold">BXH</span>
               </button>
 
               <button
@@ -1262,16 +1261,16 @@ export function Layout({
                     ? `Hộp thư tin nhắn: ${dmUnreadCount} chưa đọc`
                     : 'Mở hộp thư tin nhắn'
                 }
-                className={`relative inline-flex items-center justify-center gap-1 sm:gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   dmUnreadCount > 0
                     ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
                 }`}
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xl:inline font-semibold">Tin nhắn</span>
+                <span className="hidden min-[1560px]:inline font-semibold">Tin nhắn</span>
                 {dmUnreadCount > 0 && (
-                  <span className="relative inline-flex items-center justify-center min-w-[18px] sm:min-w-[20px] h-[18px] sm:h-5 px-1 sm:px-1.5 rounded-full bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold tabular-nums shadow-xs">
+                  <span className="relative inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold tabular-nums shadow-xs">
                     <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
                     <span className="relative">
                       {dmUnreadCount > 99 ? '99+' : dmUnreadCount}
@@ -1295,16 +1294,16 @@ export function Layout({
                 }
                 animate={rpsPendingCount > 0 ? { scale: [1, 1.06, 1] } : { scale: 1 }}
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className={`relative inline-flex items-center justify-center gap-1 sm:gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   rpsPendingCount > 0
                     ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] hover:bg-[#FF6B00]/25 shadow-[0_0_14px_rgba(255,107,0,0.22)]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
                 }`}
               >
                 <Swords className="w-3.5 h-3.5 shrink-0" />
-                <span className="hidden xl:inline font-semibold">Oẳn Tù Tì</span>
+                <span className="hidden min-[1560px]:inline font-semibold">Oẳn Tù Tì</span>
                 {rpsPendingCount > 0 && (
-                  <span className="relative inline-flex items-center justify-center min-w-[18px] sm:min-w-[20px] h-[18px] sm:h-5 px-1 sm:px-1.5 rounded-full bg-rose-600 text-white text-[10px] sm:text-[11px] font-extrabold tabular-nums shadow-xs">
+                  <span className="relative inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold tabular-nums shadow-xs">
                     <span className="absolute -inset-0.5 rounded-full bg-rose-500/60 animate-ping pointer-events-none" />
                     <span className="relative">
                       {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
@@ -1341,21 +1340,21 @@ export function Layout({
                 <span>Lv.{pilotExpLevel.level}</span>
                 <span className="text-amber-500/60" aria-hidden="true">·</span>
                 <span>{expBreakdown.totalExp.toLocaleString('vi-VN')}</span>
-                <span className="hidden xl:inline font-semibold">Exp</span>
+                <span className="hidden 2xl:inline font-semibold">Exp</span>
               </button>
 
-              <div className="hidden 2xl:flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums mr-1">
+              <div className="hidden min-[1820px]:flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums mx-0.5">
                 <Flame className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524]" />
-                <span>{profile?.streakDays ?? 1} ngày bay</span>
+                <span>{profile?.streakDays ?? 1} ngày</span>
                 <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
                   ·
                 </span>
                 <span className="font-semibold text-[#D94E00] dark:text-[#FF8524]">
-                  {PILOT_RANKS[profile?.currentLevel || 'A1']?.rankVi || 'Học viên Phi công'} ({profile?.currentLevel || 'A1'})
+                  {PILOT_RANKS[profile?.currentLevel || 'A1']?.rankVi || 'Học viên'} ({profile?.currentLevel || 'A1'})
                 </span>
               </div>
 
-              <div className="hidden sm:flex items-center gap-1.5 sm:gap-2">
+              <div className="hidden sm:flex items-center gap-1.5">
                 <PWAInstallButton />
 
                 <button
@@ -1364,10 +1363,12 @@ export function Layout({
                   disabled={reloadingApp}
                   title="Tải lại ứng dụng & cập nhật phiên bản mới nhất"
                   aria-label="Tải lại để cập nhật phiên bản mới"
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
                 >
                   <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
-                  <span className="hidden md:inline">{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
+                  <span className="hidden min-[1560px]:inline">
+                    {reloadingApp ? 'Đang tải...' : 'Reload'}
+                  </span>
                 </button>
 
                 {onToggleFocusMode && (currentRoute === 'dashboard' || currentRoute === 'lesson') && (
@@ -1375,10 +1376,11 @@ export function Layout({
                     type="button"
                     onClick={onToggleFocusMode}
                     title="Bật chế độ Focus Mode (ẩn thanh điều hướng và mở bài học hiện tại toàn màn hình)"
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15 text-xs font-semibold transition-colors whitespace-nowrap"
+                    aria-label="Bật chế độ Focus Mode"
+                    className="inline-flex items-center justify-center gap-1.5 p-2 min-[1440px]:px-2.5 min-[1440px]:py-1.5 rounded-lg border border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                   >
                     <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                    <span className="hidden xl:inline">Focus Mode</span>
+                    <span className="hidden min-[1440px]:inline">Focus</span>
                   </button>
                 )}
 
@@ -1390,23 +1392,25 @@ export function Layout({
                       ? 'Đang bật tiếng bíp buồng lái (nhấn để tắt)'
                       : 'Đang tắt tiếng bíp buồng lái (nhấn để bật)'
                   }
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     audioEnabled
-                      ? 'border-[#FF6B00]/40 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/15'
-                      : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      ? 'border-[#FF6B00]/45 bg-[#FF6B00]/12 text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/20'
+                      : 'border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/60 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
                   }`}
                   aria-label={audioEnabled ? 'Tắt âm thanh phản hồi buồng lái' : 'Bật âm thanh phản hồi buồng lái'}
                   aria-pressed={audioEnabled}
                 >
                   {audioEnabled ? (
                     <>
-                      <Volume2 className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
-                      <span className="hidden xl:inline">Bíp buồng lái</span>
+                      <Volume2 className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
+                      <span className="hidden min-[1440px]:inline">Bíp buồng lái</span>
+                      <span className="hidden md:inline min-[1440px]:hidden">Bíp</span>
                     </>
                   ) : (
                     <>
-                      <VolumeX className="w-4 h-4 shrink-0" />
-                      <span className="hidden xl:inline">Tắt bíp</span>
+                      <VolumeX className="w-3.5 h-3.5 shrink-0" />
+                      <span className="hidden min-[1440px]:inline">Tắt bíp</span>
+                      <span className="hidden md:inline min-[1440px]:hidden">Tắt</span>
                     </>
                   )}
                 </button>

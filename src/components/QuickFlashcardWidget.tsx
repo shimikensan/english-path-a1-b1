@@ -6,6 +6,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
+  Mic,
   RotateCcw,
   Shuffle,
   Volume2,
@@ -14,6 +15,7 @@ import { useApp } from '../context/AppContext';
 import type { LearnerCEFRLevel, LessonDoc, PartOfSpeech, VocabularyItem } from '../types';
 import { playCorrectBeep } from '../utils/cockpitAudio';
 import { speakEnglish } from '../utils/speech';
+import { PronunciationCoachModal } from './PronunciationCoachModal';
 
 interface QuickFlashcardWidgetProps {
   onOpenLesson: (lessonId: string) => void;
@@ -66,6 +68,7 @@ export function QuickFlashcardWidget({
   const [savingAction, setSavingAction] = useState<'learned' | 'favorite' | null>(null);
   const [reviewedIds, setReviewedIds] = useState<string[]>([]);
   const [rememberedIds, setRememberedIds] = useState<string[]>([]);
+  const [coachOpen, setCoachOpen] = useState(false);
 
   // Ref to read latest vocabMap during deck generation without reshuffling on every mark-learned click
   const vocabMapRef = useRef(vocabMap);
@@ -472,6 +475,18 @@ export function QuickFlashcardWidget({
                     >
                       <Volume2 className="w-4 h-4" />
                     </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setCoachOpen(true);
+                      }}
+                      aria-label={`Chấm phát âm ${currentEntry.vocab.word}`}
+                      title="Chấm điểm phát âm bằng giọng nói"
+                      className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:border-[#FF6B00]/50 hover:text-[#D94E00] dark:hover:text-[#FF8524] transition-colors cursor-pointer shrink-0"
+                    >
+                      <Mic className="w-4 h-4" />
+                    </button>
                   </div>
                   {currentEntry.vocab.ipa && (
                     <p className="text-sm sm:text-base font-mono font-semibold text-[#D94E00] dark:text-[#FF8524]">
@@ -605,6 +620,13 @@ export function QuickFlashcardWidget({
           </div>
         </div>
       ) : null}
+
+      <PronunciationCoachModal
+        isOpen={coachOpen && Boolean(currentEntry)}
+        onClose={() => setCoachOpen(false)}
+        vocab={currentEntry?.vocab ?? null}
+        lesson={currentEntry?.lesson ?? null}
+      />
     </section>
   );
 }
