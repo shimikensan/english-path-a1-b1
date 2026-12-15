@@ -37,7 +37,11 @@ import { readLastOfflineVocabCache } from './utils/offlineVocabCache';
 import { speakEnglish } from './utils/speech';
 import { AccountPage } from './pages/AccountPage';
 import { AdminPage } from './pages/AdminPage';
+import { AdaptiveStoryPage } from './pages/AdaptiveStoryPage';
 import { AITutorPage } from './pages/AITutorPage';
+import { AIWritingCoachPage } from './pages/AIWritingCoachPage';
+import { ListeningLabPage } from './pages/ListeningLabPage';
+import { VisualSnapPage } from './pages/VisualSnapPage';
 import { AuthPage } from './pages/AuthPage';
 import { DashboardPage } from './pages/DashboardPage';
 import { EnglishClubPage } from './pages/EnglishClubPage';
@@ -79,7 +83,11 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   specialized: 'Tiếng Anh Chuyên ngành (ESP)',
   toeic: 'Luyện thi Tiếng Anh TOEIC',
   ielts: 'Luyện thi Tiếng Anh IELTS',
-  'ai-tutor': 'Nhắn tin tiếng Anh với AI',
+  'ai-tutor': 'Hội thoại 2 chiều & Thi thử Speaking AI',
+  'ai-writing': 'AI Chấm & Nâng cấp bài viết',
+  'ai-story': 'AI Sáng tạo Truyện & Bài tập từ "Từ hay quên"',
+  'ai-listening': 'AI Luyện Nghe & Chép Chính Tả Tự Nhiên',
+  'ai-visual': 'AI Học Tiếng Anh qua Hình Ảnh Thực Tế',
   'english-club': 'Câu lạc bộ Tiếng Anh 3D',
   'private-clubs': 'Club riêng · Vinh danh Exp Tuần & Tháng',
   vocabulary: 'Kho từ vựng',
@@ -111,6 +119,10 @@ const ROUTE_NAV_ORDER: readonly AppRoute[] = [
   'toeic',
   'ielts',
   'ai-tutor',
+  'ai-writing',
+  'ai-story',
+  'ai-listening',
+  'ai-visual',
   'english-club',
   'private-clubs',
   'vocabulary',
@@ -226,6 +238,7 @@ function AppShell() {
       if (
         nextRoute === 'practice' ||
         nextRoute === 'ai-tutor' ||
+        nextRoute === 'ai-writing' ||
         nextRoute === 'english-club' ||
         nextRoute === 'reading' ||
         nextRoute === 'stories' ||
@@ -524,6 +537,10 @@ function AppShell() {
               />
             )}
             {route === 'ai-tutor' && <AITutorPage />}
+            {route === 'ai-writing' && <AIWritingCoachPage />}
+            {route === 'ai-story' && <AdaptiveStoryPage />}
+            {route === 'ai-listening' && <ListeningLabPage />}
+            {route === 'ai-visual' && <VisualSnapPage />}
             {route === 'english-club' && <EnglishClubPage onNavigate={handleNavigate} />}
             {route === 'private-clubs' && <PrivateClubsPage />}
             {route === 'vocabulary' && (

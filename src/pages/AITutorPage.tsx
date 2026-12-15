@@ -1,25 +1,37 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Award,
   BookOpen,
   CheckCircle2,
   Languages,
   Loader2,
   MessageSquare,
+  Mic,
+  Radio,
   RefreshCw,
   Send,
   Sparkles,
+  Square,
   Trash2,
   Volume2,
+  VolumeX,
   Wand2,
 } from 'lucide-react';
+import { SpeakingMockExamPanel } from '../components/SpeakingMockExamPanel';
 import { useApp } from '../context/AppContext';
 import type { VocabularyItem } from '../types';
 import { playCorrectBeep } from '../utils/cockpitAudio';
 import { recordDailyAiMessage } from '../utils/dailyChallenges';
-import { speakEnglish } from '../utils/speech';
+import {
+  isSpeechRecognitionSupported,
+  startContinuousSpeechCapture,
+  type ContinuousSpeechController,
+} from '../utils/pronunciationScorer';
+import { speakEnglish, stopSpeaking, type SpeechAccent } from '../utils/speech';
 
 type CEFROption = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP';
+type TutorMode = 'conversation' | 'mock_exam';
 
 interface ScenarioOption {
   id: string;
@@ -137,6 +149,9 @@ function saveStoredChat(scenario: string, messages: ChatMessage[]): void {
 export function AITutorPage() {
   const { profile, lessons, addToast } = useApp();
 
+  const [mode, setMode] = useState<TutorMode>('conversation');
+  const [accent, setAccent] = useState<SpeechAccent>('en-US');
+
   const defaultLevel = (profile?.currentLevel as CEFROption | undefined) || 'A1';
   const [level, setLevel] = useState<CEFROption>(defaultLevel);
   const [scenario, setScenario] = useState<string>('daily');
@@ -203,15 +218,71 @@ export function AITutorPage() {
     }
   }, []);
 
-  // --- TEXT CHAT STATE ---
+  // --- TEXT & 2-WAY VOICE CHAT STATE ---
   const [messages, setMessages] = useState<ChatMessage[]>(() => loadStoredChat('daily'));
   const [chatInput, setChatInput] = useState<string>('');
   const [chatLoading, setChatLoading] = useState<boolean>(false);
   const [chatError, setChatError] = useState<string>('');
   const [lastFailedMessage, setLastFailedMessage] = useState<string>('');
-  const [autoSpeakChat, setAutoSpeakChat] = useState<boolean>(false);
+  const [autoSpeakChat, setAutoSpeakChat] = useState<boolean>(true);
+  const [voiceLoopMode, setVoiceLoopMode] = useState<boolean>(false);
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const [isAiSpeaking, setIsAiSpeaking] = useState<boolean>(false);
+  const [voiceActive, setVoiceActive] = useState<boolean>(false);
+  const [liveInterimText, setLiveInterimText] = useState<string>('');
+  const [voiceError, setVoiceError] = useState<string>('');
   const [showTranslations, setShowTranslations] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  const speechCtrlRef = useRef<ContinuousSpeechController | null>(null);
+  const voiceLoopRef = useRef<boolean>(false);
+  const accentRef = useRef<SpeechAccent>('en-US');
+  const modeRef = useRef<TutorMode>('conversation');
+  const isMountedRef = useRef<boolean>(true);
+  const handleSendChatRef = useRef<
+    ((overrideText?: string, isRetry?: boolean) => Promise<void>) | null
+  >(null);
+  const startVoiceInputRef = useRef<(() => void) | null>(null);
+
+  const speechRecSupported = isSpeechRecognitionSupported();
+
+  useEffect(() => {
+    voiceLoopRef.current = voiceLoopMode;
+  }, [voiceLoopMode]);
+
+  useEffect(() => {
+    accentRef.current = accent;
+  }, [accent]);
+
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+
+  const stopVoiceCapture = useCallback((abort = false) => {
+    if (speechCtrlRef.current) {
+      if (abort) {
+        speechCtrlRef.current.abort();
+      } else {
+        speechCtrlRef.current.stop();
+      }
+      speechCtrlRef.current = null;
+    }
+    setIsListening(false);
+    setVoiceActive(false);
+    setLiveInterimText('');
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      if (speechCtrlRef.current) {
+        speechCtrlRef.current.abort();
+        speechCtrlRef.current = null;
+      }
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     setMessages(loadStoredChat(scenario));
@@ -222,6 +293,124 @@ export function AITutorPage() {
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [messages, chatLoading]);
+
+  const startVoiceInput = useCallback(() => {
+    if (!speechRecSupported) {
+      const msg =
+        'Trình duyệt hiện tại chưa hỗ trợ nhận diện giọng nói. Hãy dùng Chrome hoặc Edge phiên bản mới để luyện nói 2 chiều.';
+      setVoiceError(msg);
+      addToast('error', msg);
+      return;
+    }
+
+    if (speechCtrlRef.current) {
+      speechCtrlRef.current.stop();
+      return;
+    }
+
+    stopSpeaking();
+    setIsAiSpeaking(false);
+    setVoiceError('');
+    setLiveInterimText('');
+
+    const ctrl = startContinuousSpeechCapture({
+      accent: accentRef.current,
+      autoRestartOnSilence: false,
+      maxDurationMs: 25000,
+      onStart: () => {
+        if (!isMountedRef.current) return;
+        setIsListening(true);
+        setVoiceError('');
+      },
+      onSound: () => {
+        if (!isMountedRef.current) return;
+        setVoiceActive(true);
+      },
+      onTranscriptChange: ({ combinedText }) => {
+        if (!isMountedRef.current) return;
+        setLiveInterimText(combinedText);
+      },
+      onComplete: ({ transcript }) => {
+        if (!isMountedRef.current) return;
+        speechCtrlRef.current = null;
+        setIsListening(false);
+        setVoiceActive(false);
+        setLiveInterimText('');
+
+        const cleaned = transcript.trim();
+        if (!cleaned) return;
+
+        if (voiceLoopRef.current) {
+          void handleSendChatRef.current?.(cleaned);
+        } else {
+          setChatInput((prev) => (prev.trim() ? `${prev.trim()} ${cleaned}` : cleaned));
+        }
+      },
+      onError: (code, msgVi) => {
+        if (!isMountedRef.current) return;
+        speechCtrlRef.current = null;
+        setIsListening(false);
+        setVoiceActive(false);
+        setLiveInterimText('');
+        if (code === 'no-speech' && voiceLoopRef.current) {
+          setVoiceError('Không nghe thấy giọng nói. Nhấn nút Micro để tiếp tục hội thoại.');
+          return;
+        }
+        setVoiceError(msgVi);
+      },
+    });
+
+    speechCtrlRef.current = ctrl;
+  }, [speechRecSupported, addToast]);
+
+  useEffect(() => {
+    startVoiceInputRef.current = startVoiceInput;
+  }, [startVoiceInput]);
+
+  const handleToggleVoiceLoop = useCallback(() => {
+    if (voiceLoopMode) {
+      setVoiceLoopMode(false);
+      stopVoiceCapture(true);
+      stopSpeaking();
+      setIsAiSpeaking(false);
+      setVoiceError('');
+      return;
+    }
+    if (!speechRecSupported) {
+      addToast(
+        'error',
+        'Trình duyệt chưa hỗ trợ nhận diện giọng nói. Vui lòng dùng Chrome hoặc Edge.'
+      );
+      return;
+    }
+    setVoiceLoopMode(true);
+    setAutoSpeakChat(true);
+    setVoiceError('');
+    addToast(
+      'info',
+      'Đã bật Nói 2 chiều tự động: bạn nói xong AI tự gửi, AI đọc xong micro tự mở lại.'
+    );
+    if (!chatLoading && !isListening) {
+      window.setTimeout(() => {
+        if (isMountedRef.current && modeRef.current === 'conversation') {
+          startVoiceInputRef.current?.();
+        }
+      }, 150);
+    }
+  }, [voiceLoopMode, speechRecSupported, chatLoading, isListening, stopVoiceCapture, addToast]);
+
+  const handleSwitchMode = useCallback(
+    (nextMode: TutorMode) => {
+      if (nextMode === mode) return;
+      setVoiceLoopMode(false);
+      stopVoiceCapture(true);
+      stopSpeaking();
+      setIsAiSpeaking(false);
+      setVoiceError('');
+      setMode(nextMode);
+    },
+    [mode, stopVoiceCapture]
+  );
 
   const currentScenarioMeta = useMemo(
     () => SCENARIOS.find((s) => s.id === scenario) || SCENARIOS[0],
@@ -344,8 +533,26 @@ export function AITutorPage() {
         const nextMessages = [...updatedHistory, aiMsg];
         setMessages(nextMessages);
         saveStoredChat(scenario, nextMessages);
-        if (autoSpeakChat && aiMsg.textEn) {
-          speakEnglish(aiMsg.textEn);
+        if ((autoSpeakChat || voiceLoopRef.current) && aiMsg.textEn) {
+          setIsAiSpeaking(true);
+          speakEnglish(aiMsg.textEn, {
+            accent: accentRef.current,
+            onEnd: () => {
+              if (!isMountedRef.current) return;
+              setIsAiSpeaking(false);
+              if (voiceLoopRef.current && modeRef.current === 'conversation') {
+                window.setTimeout(() => {
+                  if (
+                    isMountedRef.current &&
+                    voiceLoopRef.current &&
+                    modeRef.current === 'conversation'
+                  ) {
+                    startVoiceInputRef.current?.();
+                  }
+                }, 350);
+              }
+            },
+          });
         }
       } catch (err) {
         const msg =
@@ -364,6 +571,7 @@ export function AITutorPage() {
       scenario,
       level,
       profile?.fullName,
+      profile?.uid,
       targetWordsList,
       detectUsedTargetWords,
       autoSpeakChat,
@@ -371,11 +579,19 @@ export function AITutorPage() {
     ]
   );
 
+  useEffect(() => {
+    handleSendChatRef.current = handleSendChat;
+  }, [handleSendChat]);
+
   const handleClearChat = () => {
+    stopVoiceCapture(true);
+    stopSpeaking();
+    setIsAiSpeaking(false);
     setMessages([]);
     saveStoredChat(scenario, []);
     setChatError('');
     setLastFailedMessage('');
+    setVoiceError('');
     addToast('info', 'Đã làm mới cuộc hội thoại cho chủ đề này.');
   };
 
@@ -388,25 +604,72 @@ export function AITutorPage() {
 
   return (
     <div className="space-y-6">
-      {/* Cockpit AI Chat Header */}
+      {/* Cockpit AI Speaking & Conversation Studio Header */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] cockpit-grid border border-slate-700/80 rounded-2xl p-6 text-white">
-        <div className="space-y-2 max-w-3xl">
-          <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#FF8524]">
-            <MessageSquare className="w-4 h-4" />
-            <span>COCKPIT AI COACH · ACTIVE VOCABULARY CHAT</span>
+        <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="flex items-center gap-2 text-xs font-mono font-bold text-[#FF8524]">
+              {mode === 'conversation' ? (
+                <Mic className="w-4 h-4" />
+              ) : (
+                <Award className="w-4 h-4" />
+              )}
+              <span>COCKPIT AI SPEAKING &amp; CONVERSATION STUDIO</span>
+            </div>
+            <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+              Hội thoại 2 chiều &amp; Thi thử Speaking AI
+            </h2>
+            <p className="text-sm text-slate-300 leading-relaxed">
+              Luyện nói phản xạ 2 chiều bằng giọng nói cùng Cơ trưởng AI, hoặc bước vào phòng Thi
+              thử Speaking chuẩn IELTS, Phỏng vấn và Chuyên ngành (ESP) có giám khảo AI chấm 4 tiêu
+              chí.
+            </p>
           </div>
-          <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
-            Nhắn tin tiếng Anh chủ động cùng Cơ trưởng AI
-          </h2>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Luyện phản xạ viết và giao tiếp tiếng Anh theo từng chủ đề, nhận góp ý sửa lỗi ngữ pháp,
-            cách diễn đạt tự nhiên hơn và nhiệm vụ ứng dụng từ vựng chủ động theo đúng cấp độ CEFR.
-          </p>
+
+          {/* Mode Switch Tabs */}
+          <div
+            role="tablist"
+            aria-label="Chọn chế độ luyện nói AI"
+            className="inline-flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-950/60 border border-slate-700/80 self-start lg:self-center shrink-0"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'conversation'}
+              onClick={() => handleSwitchMode('conversation')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                mode === 'conversation'
+                  ? 'bg-[#FF6B00] text-white shadow-[0_0_14px_rgba(255,107,0,0.35)]'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+              }`}
+            >
+              <MessageSquare className="w-4 h-4 shrink-0" />
+              <span>Hội thoại &amp; Nói 2 chiều</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'mock_exam'}
+              onClick={() => handleSwitchMode('mock_exam')}
+              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap ${
+                mode === 'mock_exam'
+                  ? 'bg-[#FF6B00] text-white shadow-[0_0_14px_rgba(255,107,0,0.35)]'
+                  : 'text-slate-300 hover:text-white hover:bg-slate-800/70'
+              }`}
+            >
+              <Award className="w-4 h-4 shrink-0" />
+              <span>Thi thử Speaking</span>
+            </button>
+          </div>
         </div>
       </section>
 
-      {/* Scenario, Level & Active Vocabulary Deck Controls */}
-      <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
+      {mode === 'mock_exam' ? (
+        <SpeakingMockExamPanel accent={accent} onChangeAccent={setAccent} />
+      ) : (
+        <>
+          {/* Scenario, Level & Active Vocabulary Deck Controls */}
+          <section className="grid grid-cols-1 xl:grid-cols-12 gap-5">
         {/* Level & Scenario Config */}
         <div className="xl:col-span-7 bg-white dark:bg-slate-900 cockpit-radar-panel p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -503,7 +766,7 @@ export function AITutorPage() {
                 <button
                   key={item.id}
                   type="button"
-                  onClick={() => speakEnglish(item.word)}
+                  onClick={() => speakEnglish(item.word, { accent })}
                   title={`Nghe phát âm "${item.word}" — ${item.meaningVi}`}
                   className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-left transition-colors ${
                     isUsed
@@ -535,33 +798,71 @@ export function AITutorPage() {
         <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div>
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
-              Nhắn tin tiếng Anh · {currentScenarioMeta.labelVi} ({level})
+              Hội thoại &amp; Nói tiếng Anh · {currentScenarioMeta.labelVi} ({level})
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Mỗi tin nhắn đều nhận phản hồi tiếng Anh tự nhiên, góp ý sửa lỗi ngữ pháp & từ vựng gợi ý
+              Nói bằng Micro hoặc gõ tin nhắn — nhận phản hồi giọng nói, góp ý sửa lỗi &amp; gợi ý
+              diễn đạt tự nhiên
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* US / UK Accent Switch */}
+            <div
+              role="group"
+              aria-label="Chọn giọng tiếng Anh"
+              className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700"
+            >
+              {(['en-US', 'en-GB'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setAccent(code)}
+                  className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors whitespace-nowrap ${
+                    accent === code
+                      ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
+                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  {code === 'en-US' ? 'US' : 'UK'}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
               onClick={() => setAutoSpeakChat((v) => !v)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-colors whitespace-nowrap ${
                 autoSpeakChat
                   ? 'border-[#FF6B00]/50 bg-[#FF6B00]/10 text-[#D94E00] dark:text-[#FF8524]'
                   : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
               }`}
             >
               <Volume2 className="w-3.5 h-3.5" />
-              {autoSpeakChat ? 'Tự đọc phản hồi: Bật' : 'Tự đọc phản hồi: Tắt'}
+              <span>{autoSpeakChat ? 'Tự đọc: Bật' : 'Tự đọc: Tắt'}</span>
             </button>
+
+            <button
+              type="button"
+              onClick={handleToggleVoiceLoop}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-bold transition-colors whitespace-nowrap ${
+                voiceLoopMode
+                  ? 'border-[#FF6B00] bg-[#FF6B00] text-white shadow-[0_0_12px_rgba(255,107,0,0.3)]'
+                  : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#FF6B00]/60 hover:bg-[#FF6B00]/5'
+              }`}
+              title="Bật chế độ nói rảnh tay: bạn nói xong tự gửi, AI trả lời xong micro tự mở lại"
+            >
+              <Radio className={`w-3.5 h-3.5 ${voiceLoopMode ? 'animate-pulse' : ''}`} />
+              <span>{voiceLoopMode ? 'Nói 2 chiều: Đang bật' : 'Nói 2 chiều tự động'}</span>
+            </button>
+
             {messages.length > 0 && (
               <button
                 type="button"
                 onClick={handleClearChat}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                Làm mới hội thoại
+                <span>Làm mới</span>
               </button>
             )}
           </div>
@@ -634,7 +935,15 @@ export function AITutorPage() {
                       </p>
                       <button
                         type="button"
-                        onClick={() => speakEnglish(msg.textEn)}
+                        onClick={() => {
+                          setIsAiSpeaking(true);
+                          speakEnglish(msg.textEn, {
+                            accent,
+                            onEnd: () => {
+                              if (isMountedRef.current) setIsAiSpeaking(false);
+                            },
+                          });
+                        }}
                         title="Nghe phát âm tiếng Anh"
                         className="p-2 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#FF6B00] hover:border-[#FF6B00]/50 transition-colors shrink-0"
                       >
@@ -688,7 +997,7 @@ export function AITutorPage() {
                         </div>
                         <button
                           type="button"
-                          onClick={() => speakEnglish(msg.naturalSuggestion!)}
+                          onClick={() => speakEnglish(msg.naturalSuggestion!, { accent })}
                           title="Nghe câu gợi ý"
                           className="p-1.5 rounded-lg text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 shrink-0"
                         >
@@ -708,7 +1017,7 @@ export function AITutorPage() {
                             <button
                               key={`${msg.id}-v-${vIdx}`}
                               type="button"
-                              onClick={() => speakEnglish(v.word)}
+                              onClick={() => speakEnglish(v.word, { accent })}
                               className="text-left p-2.5 rounded-lg bg-white dark:bg-slate-900/80 border border-slate-200 dark:border-slate-700 hover:border-[#FF6B00]/50 transition-colors space-y-0.5"
                             >
                               <div className="flex items-center justify-between gap-2">
@@ -787,15 +1096,145 @@ export function AITutorPage() {
           <div ref={chatEndRef} />
         </div>
 
+        {/* Live 2-Way Voice Status & Interim Transcript Bar */}
+        {(voiceLoopMode || isListening || isAiSpeaking || voiceError) && (
+          <div className="px-4 py-2.5 border-t border-slate-200 dark:border-slate-800 bg-slate-100/85 dark:bg-slate-900/90 space-y-2">
+            {(voiceLoopMode || isListening || isAiSpeaking) && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5">
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  {isListening ? (
+                    <div className="flex items-end gap-0.5 h-4 shrink-0" aria-hidden="true">
+                      <span
+                        className={`w-1 rounded-full bg-rose-500 transition-all ${
+                          voiceActive ? 'h-4 animate-pulse' : 'h-2'
+                        }`}
+                      />
+                      <span
+                        className={`w-1 rounded-full bg-[#FF6B00] transition-all ${
+                          voiceActive ? 'h-3 animate-pulse' : 'h-1.5'
+                        }`}
+                      />
+                      <span
+                        className={`w-1 rounded-full bg-rose-500 transition-all ${
+                          voiceActive ? 'h-4 animate-pulse' : 'h-2.5'
+                        }`}
+                      />
+                    </div>
+                  ) : isAiSpeaking ? (
+                    <Volume2 className="w-4 h-4 text-[#FF6B00] animate-pulse shrink-0" />
+                  ) : (
+                    <Radio className="w-4 h-4 text-emerald-500 shrink-0" />
+                  )}
+
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-bold text-slate-800 dark:text-slate-100">
+                      {isListening
+                        ? voiceLoopMode
+                          ? 'Đang nghe bạn nói... (ngừng nói câu sẽ tự gửi)'
+                          : 'Đang thu giọng nói tiếng Anh... (nhấn Dừng để chèn vào ô nhập)'
+                        : isAiSpeaking
+                          ? 'Cơ trưởng AI đang trả lời bằng giọng nói...'
+                          : 'Chế độ Nói 2 chiều đang sẵn sàng — nhấn Micro để tiếp tục'}
+                    </div>
+                    {liveInterimText && (
+                      <p className="text-xs text-[#D94E00] dark:text-[#FF8524] italic truncate mt-0.5">
+                        &ldquo;{liveInterimText}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {isAiSpeaking && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        stopSpeaking();
+                        setIsAiSpeaking(false);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors"
+                    >
+                      <VolumeX className="w-3.5 h-3.5" />
+                      <span>Dừng đọc</span>
+                    </button>
+                  )}
+                  {isListening && (
+                    <button
+                      type="button"
+                      onClick={() => stopVoiceCapture(false)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold transition-colors"
+                    >
+                      <Square className="w-3 h-3 fill-current" />
+                      <span>{voiceLoopMode ? 'Gửi ngay' : 'Dừng thu'}</span>
+                    </button>
+                  )}
+                  {voiceLoopMode && (
+                    <button
+                      type="button"
+                      onClick={handleToggleVoiceLoop}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 transition-colors"
+                    >
+                      <span>Tắt rảnh tay</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {voiceError && (
+              <div className="flex items-center justify-between gap-2 text-xs text-rose-700 dark:text-rose-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <span>{voiceError}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVoiceError('')}
+                  className="text-[11px] font-semibold underline hover:no-underline shrink-0"
+                >
+                  Ẩn
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Composer Bar */}
         <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
-          <div className="flex items-end gap-3">
+          <div className="flex items-end gap-2.5">
+            <button
+              type="button"
+              disabled={chatLoading}
+              onClick={startVoiceInput}
+              title={
+                isListening
+                  ? 'Nhấn để dừng thu giọng nói'
+                  : 'Nhấn để nói tiếng Anh bằng Micro'
+              }
+              aria-label={isListening ? 'Dừng thu giọng nói' : 'Nói tiếng Anh bằng Micro'}
+              className={`inline-flex items-center justify-center w-11 h-11 rounded-xl border transition-all shrink-0 disabled:opacity-50 ${
+                isListening
+                  ? 'border-rose-500 bg-rose-600 hover:bg-rose-700 text-white shadow-[0_0_16px_rgba(225,29,72,0.4)] animate-pulse'
+                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-[#FF6B00] hover:text-[#FF6B00]'
+              }`}
+            >
+              {isListening ? (
+                <Square className="w-4 h-4 fill-current" />
+              ) : (
+                <Mic className="w-5 h-5" />
+              )}
+            </button>
+
             <textarea
               rows={2}
               value={chatInput}
               onChange={(e) => setChatInput(e.target.value)}
               onKeyDown={handleChatKeyDown}
-              placeholder="Nhập tin nhắn tiếng Anh của bạn... (Nhấn Enter để gửi, Shift+Enter để xuống dòng)"
+              placeholder={
+                isListening
+                  ? 'Đang nghe bạn nói tiếng Anh...'
+                  : 'Nhập hoặc nhấn nút Micro để nói tiếng Anh... (Enter để gửi, Shift+Enter xuống dòng)'
+              }
               disabled={chatLoading}
               className="flex-1 resize-none px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#FF6B00] disabled:opacity-60"
             />
@@ -815,6 +1254,8 @@ export function AITutorPage() {
           </div>
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }

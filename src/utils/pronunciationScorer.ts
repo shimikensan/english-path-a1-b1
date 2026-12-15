@@ -923,3 +923,220 @@ export function computePronunciationStats(
     averageBestScore: Math.round(scoreSum / records.length),
   };
 }
+
+export interface ContinuousSpeechController {
+  stop: () => void;
+  abort: () => void;
+}
+
+/**
+ * Continuous multi-sentence English speech recognition helper for 2-way AI voice chat
+ * and Mock Speaking exams. Automatically accumulates finalized segments, reports live
+ * interim text + average engine confidence, and handles browser silence restarts smoothly
+ * until the user stops or maxDurationMs elapses.
+ */
+export function startContinuousSpeechCapture(options: {
+  accent: SpeechAccent;
+  autoRestartOnSilence?: boolean;
+  maxDurationMs?: number;
+  onStart?: () => void;
+  onSound?: () => void;
+  onTranscriptChange: (payload: {
+    finalText: string;
+    interimText: string;
+    combinedText: string;
+    avgConfidence: number;
+  }) => void;
+  onComplete?: (payload: {
+    transcript: string;
+    avgConfidence: number;
+    durationSec: number;
+  }) => void;
+  onError: (code: SpeechRecognitionErrorCode, messageVi: string) => void;
+}): ContinuousSpeechController {
+  const Ctor = getRecognitionConstructor();
+  if (!Ctor) {
+    options.onError('not-supported', getSpeechErrorMessageVi('not-supported'));
+    return { stop: () => undefined, abort: () => undefined };
+  }
+
+  let stoppedByUser = false;
+  let aborted = false;
+  let activeRecognition: BrowserSpeechRecognition | null = null;
+  let committedParts: string[] = [];
+  let latestInterim = '';
+  let confidenceSum = 0;
+  let confidenceCount = 0;
+  const startedAt = Date.now();
+  let maxTimer: number | null = null;
+
+  const clearMaxTimer = () => {
+    if (maxTimer !== null) {
+      window.clearTimeout(maxTimer);
+      maxTimer = null;
+    }
+  };
+
+  const getCombined = () => {
+    const finalText = committedParts.join(' ').replace(/\s+/g, ' ').trim();
+    const interimText = latestInterim.trim();
+    const combinedText = [finalText, interimText].filter(Boolean).join(' ').trim();
+    const avgConfidence =
+      confidenceCount > 0 ? Math.round((confidenceSum / confidenceCount) * 100) / 100 : 0.85;
+    return { finalText, interimText, combinedText, avgConfidence };
+  };
+
+  const mapErr = (raw: string): SpeechRecognitionErrorCode => {
+    switch (raw) {
+      case 'not-allowed':
+        return 'not-allowed';
+      case 'service-not-allowed':
+        return 'service-not-allowed';
+      case 'no-speech':
+        return 'no-speech';
+      case 'audio-capture':
+        return 'audio-capture';
+      case 'network':
+        return 'network';
+      case 'aborted':
+        return 'aborted';
+      default:
+        return 'unknown';
+    }
+  };
+
+  const finishNormally = () => {
+    clearMaxTimer();
+    if (aborted) return;
+    const { combinedText, avgConfidence } = getCombined();
+    const durationSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+    options.onComplete?.({
+      transcript: combinedText,
+      avgConfidence,
+      durationSec,
+    });
+  };
+
+  const launchInstance = () => {
+    if (stoppedByUser || aborted) return;
+    const rec = new Ctor();
+    activeRecognition = rec;
+    rec.lang = options.accent;
+    rec.continuous = Boolean(options.autoRestartOnSilence);
+    rec.interimResults = true;
+    rec.maxAlternatives = 2;
+
+    rec.onaudiostart = () => {
+      options.onStart?.();
+    };
+    rec.onsoundstart = () => {
+      options.onSound?.();
+    };
+    rec.onspeechstart = () => {
+      options.onSound?.();
+    };
+
+    rec.onresult = (event) => {
+      if (aborted) return;
+      const interimBatch: string[] = [];
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        if (!result || result.length === 0) continue;
+        const alt = result[0];
+        if (!alt?.transcript) continue;
+        if (result.isFinal) {
+          const piece = alt.transcript.trim();
+          if (piece) {
+            committedParts.push(piece);
+            if (typeof alt.confidence === 'number' && alt.confidence > 0) {
+              confidenceSum += alt.confidence;
+              confidenceCount += 1;
+            }
+          }
+        } else {
+          const piece = alt.transcript.trim();
+          if (piece) interimBatch.push(piece);
+        }
+      }
+      latestInterim = interimBatch.join(' ');
+      options.onTranscriptChange(getCombined());
+    };
+
+    rec.onerror = (event) => {
+      if (aborted) return;
+      const code = mapErr(event.error || 'unknown');
+      if (code === 'no-speech' && options.autoRestartOnSilence && !stoppedByUser) {
+        // Keep listening during brief thinking pauses in Speaking Mock Exams
+        return;
+      }
+      stoppedByUser = true;
+      clearMaxTimer();
+      if (code !== 'aborted') {
+        options.onError(code, getSpeechErrorMessageVi(code));
+      }
+    };
+
+    rec.onend = () => {
+      if (aborted) return;
+      if (!stoppedByUser && options.autoRestartOnSilence) {
+        // Commit any trailing interim text before restarting smoothly
+        if (latestInterim.trim()) {
+          committedParts.push(latestInterim.trim());
+          latestInterim = '';
+          options.onTranscriptChange(getCombined());
+        }
+        try {
+          launchInstance();
+          return;
+        } catch {
+          // Fall through to complete if browser blocks restart
+        }
+      }
+      finishNormally();
+    };
+
+    try {
+      rec.start();
+    } catch {
+      stoppedByUser = true;
+      clearMaxTimer();
+      options.onError('unknown', getSpeechErrorMessageVi('unknown'));
+    }
+  };
+
+  if (options.maxDurationMs && options.maxDurationMs > 0) {
+    maxTimer = window.setTimeout(() => {
+      stoppedByUser = true;
+      try {
+        activeRecognition?.stop();
+      } catch {
+        finishNormally();
+      }
+    }, options.maxDurationMs);
+  }
+
+  launchInstance();
+
+  return {
+    stop: () => {
+      stoppedByUser = true;
+      clearMaxTimer();
+      try {
+        activeRecognition?.stop();
+      } catch {
+        finishNormally();
+      }
+    },
+    abort: () => {
+      aborted = true;
+      stoppedByUser = true;
+      clearMaxTimer();
+      try {
+        activeRecognition?.abort();
+      } catch {
+        // Ignore
+      }
+    },
+  };
+}
+

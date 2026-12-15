@@ -8,6 +8,7 @@ import {
   BookOpenText,
   Briefcase,
   CalendarCheck2,
+  Camera,
   CheckCircle2,
   ChevronDown,
   ClipboardCheck,
@@ -20,6 +21,7 @@ import {
   Gamepad2,
   Gem,
   GraduationCap,
+  Headphones,
   Home,
   Loader2,
   LogOut,
@@ -33,6 +35,7 @@ import {
   Mountain,
   PanelLeftClose,
   PanelLeftOpen,
+  PenTool,
   Phone,
   Plane,
   Radar,
@@ -40,6 +43,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  Sparkles,
   Sprout,
   Swords,
   Trophy,
@@ -47,6 +51,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  Wand2,
   X,
   Zap,
 } from 'lucide-react';
@@ -98,7 +103,7 @@ interface NavItem {
   keywords?: string;
 }
 
-type NavGroupId = 'courses' | 'library' | 'games' | 'community' | 'personal';
+type NavGroupId = 'ai-suite' | 'courses' | 'library' | 'games' | 'community' | 'personal';
 
 interface NavGroup {
   id: NavGroupId;
@@ -109,10 +114,46 @@ interface NavGroup {
 
 const PINNED_NAV: NavItem[] = [
   { id: 'dashboard', label: 'Trang chủ', icon: Home, keywords: 'home dashboard tong quan' },
-  { id: 'ai-tutor', label: 'Nhắn tin AI', icon: MessageSquare, keywords: 'ai tutor tro ly chat hoi dap' },
 ];
 
 const NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'ai-suite',
+    label: 'Phòng luyện AI',
+    icon: Sparkles,
+    items: [
+      {
+        id: 'ai-tutor',
+        label: 'Hội thoại & Nói AI',
+        icon: MessageSquare,
+        keywords: 'ai tutor tro ly chat hoi dap noi speaking luyen noi thi thu ielts voice',
+      },
+      {
+        id: 'ai-writing',
+        label: 'Chấm bài viết AI',
+        icon: PenTool,
+        keywords: 'ai writing cham bai viet sua loi ielts toeic email luan van',
+      },
+      {
+        id: 'ai-story',
+        label: 'Truyện AI từ yếu',
+        icon: Wand2,
+        keywords: 'ai story adaptive truyen sang tao tu hay quen tu yeu bai tap dien tu',
+      },
+      {
+        id: 'ai-listening',
+        label: 'Nghe & Chép AI',
+        icon: Headphones,
+        keywords: 'ai listening dictation luyen nghe chep chinh ta noi am giong ai studio ielts toeic',
+      },
+      {
+        id: 'ai-visual',
+        label: 'Học qua Ảnh AI',
+        icon: Camera,
+        keywords: 'ai visual snap hinh anh chup anh mo ta anh toeic speaking ielts picture description',
+      },
+    ],
+  },
   {
     id: 'courses',
     label: 'Chương trình học',
@@ -244,15 +285,16 @@ export function Layout({
     if (typeof window !== 'undefined') {
       try {
         const raw = window.localStorage.getItem(SIDEBAR_OPEN_GROUP_KEY) as NavGroupId | null;
-        if (raw && ['courses', 'library', 'games', 'community', 'personal'].includes(raw)) {
+        if (raw && ['ai-suite', 'courses', 'library', 'games', 'community', 'personal'].includes(raw)) {
           savedGroup = raw;
         }
       } catch {
         savedGroup = null;
       }
     }
-    const defaultOpen: NavGroupId = activeGroup ?? savedGroup ?? 'courses';
+    const defaultOpen: NavGroupId = activeGroup ?? savedGroup ?? 'ai-suite';
     return {
+      'ai-suite': defaultOpen === 'ai-suite',
       courses: defaultOpen === 'courses',
       library: defaultOpen === 'library',
       games: defaultOpen === 'games',
@@ -278,6 +320,7 @@ export function Layout({
     const activeGroup = findGroupForRoute(effectiveRoute);
     if (!activeGroup) return;
     setOpenGroups({
+      'ai-suite': activeGroup === 'ai-suite',
       courses: activeGroup === 'courses',
       library: activeGroup === 'library',
       games: activeGroup === 'games',
@@ -315,6 +358,7 @@ export function Layout({
       }
       // Keep sidebar crisp: opening a group collapses sibling groups automatically
       return {
+        'ai-suite': groupId === 'ai-suite' ? willOpen : false,
         courses: groupId === 'courses' ? willOpen : false,
         library: groupId === 'library' ? willOpen : false,
         games: groupId === 'games' ? willOpen : false,
@@ -782,6 +826,7 @@ export function Layout({
                       // ignore storage errors
                     }
                     setOpenGroups({
+                      'ai-suite': group.id === 'ai-suite',
                       courses: group.id === 'courses',
                       library: group.id === 'library',
                       games: group.id === 'games',
