@@ -261,7 +261,6 @@ export function Layout({
     };
   });
   const [navSearchQuery, setNavSearchQuery] = useState('');
-  const [authorInfoOpen, setAuthorInfoOpen] = useState(false);
   const [rpsPendingCount, setRpsPendingCount] = useState(0);
   const [dmUnreadCount, setDmUnreadCount] = useState(0);
   const [claimingCheckIn, setClaimingCheckIn] = useState(false);
@@ -900,58 +899,45 @@ export function Layout({
               })}
             </div>
 
-            {/* Compact Collapsible Software Author Info */}
-            <div className="pt-2 mt-2 border-t border-slate-200/80 dark:border-slate-800/80">
-              <button
-                type="button"
-                aria-expanded={authorInfoOpen}
-                onClick={() => setAuthorInfoOpen((prev) => !prev)}
-                className="w-full flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs text-slate-500 dark:text-slate-400 hover:bg-slate-100/70 dark:hover:bg-slate-800/50 hover:text-slate-800 dark:hover:text-slate-200 transition-colors cursor-pointer"
-              >
-                <span className="truncate font-medium">Tác giả phần mềm</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
-                    authorInfoOpen ? 'rotate-180' : ''
-                  }`}
-                />
-              </button>
-
-              {authorInfoOpen && (
-                <div className="mt-1.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 p-3 space-y-2.5">
-                  <div className="flex items-start gap-2.5">
-                    <img
-                      src="/assets/aistudio/Capture_73767794.JPG"
-                      alt="Đại úy Nguyễn Văn Biên"
-                      className="w-11 h-13 rounded-lg object-cover object-top border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs bg-white"
-                    />
-                    <div className="min-w-0 space-y-0.5">
-                      <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
-                        Đại úy Nguyễn Văn Biên
-                      </p>
-                      <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                        Đội Tham mưu Tổng hợp
-                        <br />
-                        Phòng Kỹ Thuật bảo vệ
-                        <br />
-                        Bộ Tư lệnh Cảnh vệ
-                      </p>
-                    </div>
-                  </div>
-                  <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-700/70 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
-                    <Phone className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
-                    <span className="text-slate-500 dark:text-slate-400">SĐT/Zalo:</span>
-                    <a
-                      href="https://zalo.me/0349007041"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title="Nhắn Zalo trực tiếp với tác giả"
-                      className="font-semibold text-slate-900 dark:text-white hover:text-[#D94E00] dark:hover:text-[#FF8524] tabular-nums transition-colors"
-                    >
-                      0349007041
-                    </a>
+            {/* Software Author Card (always expanded) */}
+            <div className="pt-3 mt-3 border-t border-slate-200 dark:border-slate-800">
+              <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/90 dark:border-slate-700/80 p-3 space-y-2.5">
+                <div className="text-[10px] font-extrabold uppercase tracking-wider text-[#D94E00] dark:text-[#FF8524]">
+                  Tác giả phần mềm
+                </div>
+                <div className="flex items-start gap-2.5">
+                  <img
+                    src="/assets/aistudio/Capture_73767794.JPG"
+                    alt="Đại úy Nguyễn Văn Biên"
+                    className="w-12 h-14 rounded-lg object-cover object-top border border-slate-200 dark:border-slate-700 shrink-0 shadow-xs bg-white"
+                  />
+                  <div className="min-w-0 space-y-1">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white leading-snug">
+                      Đại úy Nguyễn Văn Biên
+                    </p>
+                    <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
+                      Đội Tham mưu Tổng hợp
+                      <br />
+                      Phòng Kỹ Thuật bảo vệ
+                      <br />
+                      Bộ Tư lệnh Cảnh vệ
+                    </p>
                   </div>
                 </div>
-              )}
+                <div className="pt-1.5 border-t border-slate-200/80 dark:border-slate-700/70 flex items-center gap-1.5 text-[11px] text-slate-600 dark:text-slate-300">
+                  <Phone className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
+                  <span className="text-slate-500 dark:text-slate-400">SĐT/Zalo:</span>
+                  <a
+                    href="https://zalo.me/0349007041"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title="Nhắn Zalo trực tiếp với tác giả"
+                    className="font-semibold text-slate-900 dark:text-white hover:text-[#D94E00] dark:hover:text-[#FF8524] tabular-nums transition-colors inline-flex items-center gap-1"
+                  >
+                    0349007041
+                  </a>
+                </div>
+              </div>
             </div>
           </>
         )}

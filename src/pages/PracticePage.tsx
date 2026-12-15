@@ -5,9 +5,11 @@ import {
   ChevronRight,
   RotateCcw,
   RotateCw,
+  Timer,
   Volume2,
   XCircle,
 } from 'lucide-react';
+import { VocabSpeedTest } from '../components/VocabSpeedTest';
 import { useApp } from '../context/AppContext';
 import type { VocabularyItem } from '../types';
 import {
@@ -19,8 +21,22 @@ import {
 import { shuffleArray } from '../utils/helpers';
 import { speakEnglish } from '../utils/speech';
 
-type PracticeSource = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP' | 'TOEIC' | 'IELTS' | 'learned' | 'favorite';
-type PracticeMode = 'flashcard' | 'speed_quiz';
+type PracticeSource = 'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP' | 'TOEIC' | 'IELTS' | 'learned' | 'favorite';
+type PracticeMode = 'speed_quiz' | 'speed_test' | 'flashcard';
+
+const SOURCE_LABELS: Record<PracticeSource, string> = {
+  ALL: 'Tất cả cấp độ',
+  A1: 'Level A1',
+  A2: 'Level A2',
+  B1: 'Level B1',
+  B2: 'Level B2',
+  C1: 'Level C1',
+  ESP: 'Chuyên ngành',
+  TOEIC: 'TOEIC',
+  IELTS: 'IELTS',
+  learned: 'Từ đã học',
+  favorite: 'Từ yêu thích',
+};
 
 interface SpeedQuestion {
   vocab: VocabularyItem;
@@ -51,7 +67,9 @@ export function PracticePage() {
   const pool = useMemo<VocabularyItem[]>(() => {
     const all: VocabularyItem[] = [];
     lessons.forEach((l) => {
-      if (
+      if (source === 'ALL') {
+        all.push(...l.vocabulary);
+      } else if (
         source === 'A1' ||
         source === 'A2' ||
         source === 'B1' ||
@@ -119,6 +137,7 @@ export function PracticePage() {
           </span>
           {(
             [
+              { id: 'ALL', label: 'Tất cả' },
               { id: 'A1', label: 'Level A1' },
               { id: 'A2', label: 'Level A2' },
               { id: 'B1', label: 'Level B1' },
@@ -135,7 +154,7 @@ export function PracticePage() {
               key={item.id}
               type="button"
               onClick={() => resetSession(item.id)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 source === item.id
                   ? 'bg-[#FF6B00] text-white shadow-[0_0_12px_rgba(255,107,0,0.22)]'
                   : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
@@ -146,25 +165,37 @@ export function PracticePage() {
           ))}
         </div>
 
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl self-start">
+        <div className="inline-flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl self-start shrink-0">
           <button
             type="button"
             onClick={() => resetSession(undefined, 'speed_quiz')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               mode === 'speed_quiz'
                 ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
-                : 'text-slate-600 dark:text-slate-400'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             Phản xạ nhanh 10 từ
           </button>
           <button
             type="button"
+            onClick={() => resetSession(undefined, 'speed_test')}
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              mode === 'speed_test'
+                ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Timer className="w-3.5 h-3.5 shrink-0" />
+            Thi thử tốc độ (Speed Test)
+          </button>
+          <button
+            type="button"
             onClick={() => resetSession(undefined, 'flashcard')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               mode === 'flashcard'
                 ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
-                : 'text-slate-600 dark:text-slate-400'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
             Lật thẻ Flashcard trộn
@@ -172,11 +203,17 @@ export function PracticePage() {
         </div>
       </div>
 
-      {/* Empty Guard */}
-      {pool.length < (mode === 'speed_quiz' ? 4 : 1) ? (
+      {/* Mode Content */}
+      {mode === 'speed_test' ? (
+        <VocabSpeedTest
+          pool={pool}
+          sourceKey={`practice_${source}`}
+          sourceLabel={SOURCE_LABELS[source]}
+        />
+      ) : pool.length < (mode === 'speed_quiz' ? 4 : 1) ? (
         <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-10 text-center space-y-2">
           <p className="text-base font-bold text-slate-900 dark:text-white">
-            Chưa đủ từ vựng trong nhóm "{source === 'learned' ? 'Từ đã học' : 'Từ yêu thích'}"
+            Chưa đủ từ vựng trong nhóm "{SOURCE_LABELS[source]}"
           </p>
           <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
             {mode === 'speed_quiz'
