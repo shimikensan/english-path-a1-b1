@@ -350,7 +350,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       playGoldClink();
       setFloatingReward({
         key: Date.now(),
-        label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc · ${quiz.nodeNameVi}`,
+        label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp · ${quiz.nodeNameVi}`,
       });
       setActiveQuiz({
         ...quiz,
@@ -389,7 +389,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
       playGoldClink();
       setFloatingReward({
         key: Date.now(),
-        label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc · ${quiz.nodeNameVi}`,
+        label: `+${EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp · ${quiz.nodeNameVi}`,
       });
       setActiveQuiz({ ...quiz, status: 'correct', errorMsg: undefined });
       if (quizAutoCloseTimerRef.current) {
@@ -1264,7 +1264,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
                   </div>
                   <div className="text-sm font-extrabold text-white truncate">
                     {activeQuiz.nodeNameVi} ·{' '}
-                    <span className="text-amber-300">+{EDEN_REWARD_PER_ITEM_GEMS} Ngọc</span>
+                    <span className="text-amber-300">+{EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp</span>
                   </div>
                 </div>
               </div>
@@ -1347,7 +1347,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
               {activeQuiz.status === 'submitting' && (
                 <div className="rounded-xl border border-amber-400/40 bg-amber-500/15 px-3.5 py-2.5 text-xs font-bold text-amber-200 flex items-center gap-2">
                   <Sparkles className="w-4 h-4 animate-spin shrink-0" />
-                  <span>Chính xác! Đang thu hoạch {activeQuiz.nodeNameVi} và cộng +50 Ngọc...</span>
+                  <span>Chính xác! Đang thu hoạch {activeQuiz.nodeNameVi} và cộng +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp...</span>
                 </div>
               )}
 
@@ -1357,7 +1357,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-1.5 text-xs sm:text-sm font-extrabold text-emerald-300">
                       <CheckCircle2 className="w-4 h-4 shrink-0" />
-                      <span>Chính xác! Bạn nhận ngay +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc</span>
+                      <span>Chính xác! Bạn nhận ngay +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp</span>
                     </div>
                   </div>
                   <p className="text-xs text-emerald-100/90 leading-relaxed">
@@ -1387,7 +1387,7 @@ export const EdenGarden3DScene: React.FC<EdenGarden3DSceneProps> = ({
                       className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-gradient-to-r from-amber-400 to-emerald-400 hover:from-amber-300 hover:to-emerald-300 text-slate-950 text-xs font-extrabold cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Thử thu hoạch lại (+50 Ngọc)</span>
+                      <span>Thử thu hoạch lại (+{EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp)</span>
                     </button>
                     <button
                       type="button"
