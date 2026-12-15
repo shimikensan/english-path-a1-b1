@@ -37,6 +37,7 @@ import {
   LuckyWheelModal,
 } from '../components/LuckyWheelModal';
 import { PilotHallOfFame } from '../components/PilotHallOfFame';
+import { QuickFlashcardWidget } from '../components/QuickFlashcardWidget';
 import { StudyStreakWidget } from '../components/StudyStreakWidget';
 import { WordOfTheDayCard } from '../components/WordOfTheDayCard';
 import { useApp } from '../context/AppContext';
@@ -467,6 +468,12 @@ export function DashboardPage({
           </p>
         </div>
       </section>
+
+      {/* Quick-Flip Random Vocabulary Flashcard Widget */}
+      <QuickFlashcardWidget
+        onOpenLesson={onOpenLesson}
+        onOpenPractice={() => onNavigate('practice')}
+      />
 
       {/* Bảng vàng phi công — Top 3 Weekly Gems Hall of Fame with Radiant Auras */}
       <PilotHallOfFame onNavigate={onNavigate} />
