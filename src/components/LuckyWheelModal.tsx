@@ -12,6 +12,7 @@ import {
   Volume2,
   VolumeX,
   X,
+  Zap,
 } from 'lucide-react';
 import { useApp } from '../context/AppContext';
 import {
@@ -20,6 +21,7 @@ import {
   LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS,
   LUCKY_WHEEL_SEGMENTS,
   LUCKY_WHEEL_SLICE_DEG,
+  LUCKY_WHEEL_SPIN_EXP,
   pickWeightedWheelSegment,
   type LuckyWheelSegment,
 } from '../data/luckyWheel';
@@ -425,7 +427,9 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               <span className="text-slate-600 hidden sm:inline" aria-hidden="true">
                 ·
               </span>
-              <span className="text-sky-300 hidden sm:inline">10 mức phần thưởng · Tối đa 1.000 Ngọc</span>
+              <span className="text-sky-300 hidden sm:inline">
+                10 mức phần thưởng · Tối đa 1.000 Ngọc · +{LUCKY_WHEEL_SPIN_EXP} Exp/lượt
+              </span>
             </div>
             <h2
               id="lucky-wheel-modal-title"
@@ -821,7 +825,8 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
               )}
 
               <p className="text-[11px] text-slate-400 text-center">
-                Mỗi ngày vào học nhận <strong className="text-slate-200">1 lượt miễn phí</strong>. Hết lượt có thể{' '}
+                Mỗi ngày vào học nhận <strong className="text-slate-200">1 lượt miễn phí</strong> và mỗi lần quay đều
+                cộng ngay <strong className="text-amber-300">+{LUCKY_WHEEL_SPIN_EXP} Exp</strong>. Hết lượt có thể{' '}
                 <strong className="text-sky-300">đổi {LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy +1 lượt</strong>{' '}
                 hoặc trúng ô <strong className="text-emerald-400">+2 / +3 lượt</strong> để quay tiếp ngay!
               </p>
@@ -903,8 +908,13 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-extrabold text-white">
-                      {landedSegment.celebrationTitle}
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-extrabold text-white">
+                        {landedSegment.celebrationTitle}
+                      </span>
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 border border-amber-300/40 text-[11px] font-extrabold text-amber-200 tabular-nums">
+                        <Zap className="w-3 h-3 text-amber-300" />+{LUCKY_WHEEL_SPIN_EXP} Exp
+                      </span>
                     </div>
                     <p className="text-xs text-slate-200/90 mt-1 leading-relaxed">
                       {landedSegment.celebrationMessage}
@@ -918,16 +928,16 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
                   {isSpinning
                     ? 'Đang xoay vòng quay may mắn...'
                     : availability.totalAvailableSpins > 0
-                      ? 'Sẵn sàng cất cánh nhận Ngọc!'
+                      ? 'Sẵn sàng cất cánh nhận Ngọc & Exp!'
                       : 'Bạn đã dùng hết lượt quay hôm nay'}
                 </div>
                 <p className="text-xs text-slate-400 mt-1 leading-relaxed">
                   {isSpinning
-                    ? 'Kim chỉ đang lướt qua 10 ô phần thưởng. Phần thưởng Ngọc sẽ cộng trực tiếp vào kho Hangar 3D ngay khi vòng quay dừng.'
+                    ? `Kim chỉ đang lướt qua 10 ô phần thưởng. Phần thưởng Ngọc cùng +${LUCKY_WHEEL_SPIN_EXP} Exp sẽ cộng trực tiếp vào tài khoản ngay khi vòng quay dừng.`
                     : availability.totalAvailableSpins > 0
-                      ? 'Nhấn nút QUAY ở tâm vòng quay để thử vận may nhận từ 100 đến 1.000 Ngọc kiến thức hoặc thêm 2–3 lượt quay miễn phí.'
+                      ? `Nhấn nút QUAY ở tâm vòng quay để nhận ngay +${LUCKY_WHEEL_SPIN_EXP} Exp mỗi lượt và thử vận may trúng từ 100 đến 1.000 Ngọc hoặc thêm 2–3 lượt quay miễn phí.`
                       : canAffordExtraSpin
-                        ? `Bạn có thể đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy ngay +1 lượt quay tiếp, hoặc quay lại vào ngày mai (sau ${timeUntilTomorrow}) để nhận lượt miễn phí mới!`
+                        ? `Bạn có thể đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy ngay +1 lượt quay tiếp (mỗi lượt vẫn nhận +${LUCKY_WHEEL_SPIN_EXP} Exp), hoặc quay lại vào ngày mai (sau ${timeUntilTomorrow}) để nhận lượt miễn phí mới!`
                         : `Học thêm bài để tích đủ ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc đổi lượt quay tiếp, hoặc quay lại ngày mai (sau ${timeUntilTomorrow}) để nhận lượt miễn phí mới!`}
                 </p>
               </div>
@@ -1200,7 +1210,7 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
                 ·
               </span>
               <span className={hasSpins ? 'text-sky-300' : 'text-slate-500 dark:text-slate-400'}>
-                100 – 1.000 Ngọc · Thêm 2–3 lượt quay
+                100 – 1.000 Ngọc · +{LUCKY_WHEEL_SPIN_EXP} Exp/lượt · Thêm 2–3 lượt quay
               </span>
             </div>
 
@@ -1218,8 +1228,8 @@ export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProp
               }`}
             >
               {hasSpins
-                ? 'Mỗi ngày vào học được quay miễn phí 1 lần để nhận từ 100 đến 1.000 Ngọc kiến thức mua trang bị & máy bay 3D.'
-                : `Lượt miễn phí mới mở sau ${timeUntilTomorrow} — hoặc đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy +1 lượt quay tiếp ngay! Tổng Ngọc đã quay: ${(hangarState.luckyWheel?.totalGemsWon ?? 0).toLocaleString('vi-VN')} Ngọc.`}
+                ? `Mỗi ngày vào học được quay miễn phí 1 lần — nhận ngay +${LUCKY_WHEEL_SPIN_EXP} Exp mỗi lượt quay cùng cơ hội trúng từ 100 đến 1.000 Ngọc kiến thức mua trang bị & máy bay 3D.`
+                : `Lượt miễn phí mới mở sau ${timeUntilTomorrow} — hoặc đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS} Ngọc lấy +1 lượt quay tiếp ngay (+${LUCKY_WHEEL_SPIN_EXP} Exp/lượt)! Tổng Ngọc đã quay: ${(hangarState.luckyWheel?.totalGemsWon ?? 0).toLocaleString('vi-VN')} Ngọc.`}
             </p>
           </div>
         </div>

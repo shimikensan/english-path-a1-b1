@@ -32,6 +32,7 @@ import { computeEarnedLevelBadgeIds } from '../data/levelBadges';
 import {
   getLuckyWheelAvailability,
   LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS,
+  LUCKY_WHEEL_SPIN_EXP,
   type LuckyWheelSegment,
 } from '../data/luckyWheel';
 import {
@@ -2739,6 +2740,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       const next: PilotHangarState = {
         ...current,
         bonusGems: Math.min(100000000, current.bonusGems + safeGems),
+        bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + LUCKY_WHEEL_SPIN_EXP),
         luckyWheel: nextLuckyWheel,
       };
       hangarStateRef.current = next;
@@ -2748,10 +2750,18 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         triggerGemFlight({
           amount: safeGems,
           lessonCompleted: segment.tier === 'jackpot',
-          label: `Vòng quay may mắn · +${safeGems.toLocaleString('vi-VN')} Ngọc`,
+          label: `Vòng quay may mắn · +${safeGems.toLocaleString('vi-VN')} Ngọc & +${LUCKY_WHEEL_SPIN_EXP} Exp`,
         });
       } else if (safeExtra > 0) {
-        addToast('success', `Vòng quay may mắn: Bạn được quay thêm ${safeExtra} lượt miễn phí!`);
+        addToast(
+          'success',
+          `Vòng quay may mắn: Bạn được quay thêm ${safeExtra} lượt miễn phí & +${LUCKY_WHEEL_SPIN_EXP} Exp!`
+        );
+      } else {
+        addToast(
+          'info',
+          `Vòng quay may mắn: Chúc may mắn lần sau! Bạn vẫn nhận +${LUCKY_WHEEL_SPIN_EXP} Exp.`
+        );
       }
     },
     [profile?.uid, firebaseUser?.uid, persistHangar, triggerGemFlight, addToast]
