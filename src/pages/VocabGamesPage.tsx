@@ -12,6 +12,7 @@ import {
   Trophy,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react';
 import {
   AnimatedTabPanel,
@@ -34,6 +35,7 @@ interface GameHighScores {
   goldMiner: number;
   catcher: number;
   wordsMastered: number;
+  totalExpEarned: number;
 }
 
 const DEFAULT_SCORES: GameHighScores = {
@@ -41,6 +43,7 @@ const DEFAULT_SCORES: GameHighScores = {
   goldMiner: 0,
   catcher: 0,
   wordsMastered: 0,
+  totalExpEarned: 0,
 };
 
 function readScores(storageKey: string): GameHighScores {
@@ -53,6 +56,7 @@ function readScores(storageKey: string): GameHighScores {
       goldMiner: typeof parsed.goldMiner === 'number' ? parsed.goldMiner : 0,
       catcher: typeof parsed.catcher === 'number' ? parsed.catcher : 0,
       wordsMastered: typeof parsed.wordsMastered === 'number' ? parsed.wordsMastered : 0,
+      totalExpEarned: typeof parsed.totalExpEarned === 'number' ? parsed.totalExpEarned : 0,
     };
   } catch {
     return DEFAULT_SCORES;
@@ -119,14 +123,21 @@ export function VocabGamesPage({
     setGameSfxMuted(nextMuted);
   };
 
-  const handleWordMastered = useCallback(() => {
-    recordStudyActivity();
-    awardBonusGems(2, undefined, 5);
-    persistScores((prev) => ({
-      ...prev,
-      wordsMastered: prev.wordsMastered + 1,
-    }));
-  }, [persistScores, recordStudyActivity, awardBonusGems]);
+  const handleWordMastered = useCallback(
+    (reward?: { exp?: number; gems?: number; count?: number; reason?: string }) => {
+      const expGain = Math.max(1, Math.floor(reward?.exp ?? 10));
+      const gemsGain = Math.max(0, Math.floor(reward?.gems ?? 2));
+      const wordCount = Math.max(0, Math.floor(reward?.count ?? 1));
+      recordStudyActivity();
+      awardBonusGems(gemsGain, reward?.reason, expGain);
+      persistScores((prev) => ({
+        ...prev,
+        wordsMastered: prev.wordsMastered + wordCount,
+        totalExpEarned: prev.totalExpEarned + expGain,
+      }));
+    },
+    [persistScores, recordStudyActivity, awardBonusGems]
+  );
 
   const handleWordalotScore = useCallback(
     (points: number) => {
@@ -207,12 +218,12 @@ export function VocabGamesPage({
             Khu Vui Chơi Từ Vựng
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-400 max-w-2xl">
-            Ghi nhớ mặt chữ, phát âm và nghĩa tiếng Việt tự nhiên qua 3 trò chơi rèn phản xạ lấy dữ liệu trực tiếp từ kho từ vựng A1–C1 & Chuyên ngành.
+            Ghi nhớ mặt chữ, phát âm và nghĩa tiếng Việt tự nhiên qua tất cả các trò chơi tương tác — mọi trò chơi đều cộng điểm kinh nghiệm <strong className="text-amber-600 dark:text-amber-400">EXP</strong> & Ngọc vào hồ sơ của bạn.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <div className="flex items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-slate-600 dark:text-slate-300 tabular-nums">
             <span>
               Kho từ: <strong className="text-slate-900 dark:text-white">{vocabPool.length}</strong>
             </span>
@@ -224,6 +235,13 @@ export function VocabGamesPage({
               <strong className="text-emerald-600 dark:text-emerald-400">
                 {scores.wordsMastered} từ
               </strong>
+            </span>
+            <span className="text-slate-300 dark:text-slate-700" aria-hidden="true">
+              ·
+            </span>
+            <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+              <Zap className="w-3.5 h-3.5" />
+              +{scores.totalExpEarned.toLocaleString('vi-VN')} Exp
             </span>
           </div>
 
@@ -267,7 +285,7 @@ export function VocabGamesPage({
                 Nông trại vui vẻ 3D
               </h3>
               <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                Mua hạt giống hoa hướng dương theo cấp độ đã hoàn thành (50–250 Ngọc), chờ 24 giờ và trả lời nghĩa từ vựng đúng cấp độ để thu hoạch nhân đôi số Ngọc!
+                Mua hạt giống hoa hướng dương theo cấp độ đã hoàn thành (50–250 Ngọc), chờ 24 giờ và trả lời nghĩa từ vựng đúng cấp độ để thu hoạch nhân đôi số Ngọc kèm điểm kinh nghiệm <strong className="text-amber-300">+Exp</strong>!
               </p>
             </div>
           </div>
@@ -297,7 +315,7 @@ export function VocabGamesPage({
                 Leo Núi Tiếng Anh 3D (15 / 20 / 30 Câu)
               </h3>
               <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                Rủ 1 bạn đồng hành trên Bảng xếp hạng cùng chinh phục đỉnh núi 3D! Mỗi câu đúng nhận +100 Ngọc và thưởng lớn +500 / +1.000 / +1.500 Ngọc khi chạm đỉnh.
+                Rủ 1 bạn đồng hành trên Bảng xếp hạng cùng chinh phục đỉnh núi 3D! Mỗi câu đúng nhận +100 Ngọc & <strong className="text-amber-300">+25 Exp</strong>, thưởng lớn +500 / +1.000 / +1.500 Ngọc & <strong className="text-amber-300">+125–375 Exp</strong> khi chạm đỉnh.
               </p>
             </div>
           </div>
@@ -324,10 +342,10 @@ export function VocabGamesPage({
                 Thế giới 3D Three.js & GSAP · Dành cho cặp đôi
               </div>
               <h3 className="text-base sm:text-lg font-extrabold text-white">
-                Vườn địa đàng (30 phút · +50 Ngọc/hoa & quả)
+                Vườn địa đàng (30 phút · +50 Ngọc & +15 Exp/hoa & quả)
               </h3>
               <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
-                Chỉ dành riêng cho người đã kết hôn hoặc đã cầu hôn thành công! Cùng nhau dạo qua cầu suối xanh, cột đá thành cổ châu Âu, hái hoa & bứt quả nhận +50 Ngọc mỗi món.
+                Chỉ dành riêng cho người đã kết hôn hoặc đã cầu hôn thành công! Cùng nhau dạo qua cầu suối xanh, cột đá thành cổ châu Âu, hái hoa & bứt quả nhận +50 Ngọc và <strong className="text-amber-300">+15 Exp</strong> mỗi món.
               </p>
             </div>
           </div>
@@ -399,6 +417,16 @@ export function VocabGamesPage({
               <p className="text-xs text-slate-600 dark:text-slate-400 mt-2.5 leading-relaxed">
                 {game.description}
               </p>
+              <div className="mt-2.5 inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                <Zap className="w-3 h-3" />
+                <span>
+                  {game.id === 'wordalot'
+                    ? '+10 Exp/từ · +30 Exp hoàn thành màn'
+                    : game.id === 'gold-miner'
+                      ? '+10–18 Exp/thỏi vàng · +15 Exp hết phiên'
+                      : '+10–16 Exp/từ · +15 Exp hết lượt'}
+                </span>
+              </div>
             </motion.button>
           );
         })}

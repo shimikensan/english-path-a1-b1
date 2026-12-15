@@ -625,6 +625,7 @@ export async function pickEdenGardenItemTx(params: {
   localHangar: PilotHangarState;
 }): Promise<{
   gainedGems: number;
+  gainedExp: number;
   nextHangar: PilotHangarState;
 }> {
   const { sessionId, uid, nodeId, localHangar } = params;
@@ -714,6 +715,7 @@ export async function pickEdenGardenItemTx(params: {
 
       return {
         gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
+        gainedExp: 15,
         nextHangar: safeHangar,
       };
     });
@@ -793,6 +795,7 @@ export async function pickEdenGardenItemTx(params: {
 
       return {
         gainedGems: EDEN_REWARD_PER_ITEM_GEMS,
+        gainedExp: 15,
         nextHangar: safeHangar,
       };
     } catch (fallbackErr) {

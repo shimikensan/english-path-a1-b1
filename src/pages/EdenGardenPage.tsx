@@ -413,7 +413,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
           <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Trả lời đúng 1 câu trắc nghiệm tiếng Anh cho mỗi hoa/quả để nhận ngay{' '}
             <strong className="text-amber-600 dark:text-amber-400">
-              +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc
+              +{EDEN_REWARD_PER_ITEM_GEMS} Ngọc & +15 Exp
             </strong>
           </div>
         </div>
@@ -456,7 +456,7 @@ export const EdenGardenPage: React.FC<EdenGardenPageProps> = ({ onNavigate }) =>
               Dạo bước bên nhau giữa thảm hoa rực rỡ, cây ăn trái sum suê, dòng suối xanh mát bắc cầu gỗ, cột đá thành cổ châu Âu và ánh nắng chan hòa. Cần đối phương đồng ý lời mời để cả hai cùng vào vườn, tối đa{' '}
               <strong className="text-rose-600 dark:text-rose-300">{EDEN_MAX_VISITS_PER_DAY} lần/ngày</strong>{' '}
               (mỗi lần cách nhau <strong className="text-sky-600 dark:text-sky-300">5 giờ</strong>) và nhận ngay{' '}
-              <strong className="text-amber-600 dark:text-amber-300">+50 Ngọc/món</strong> trong{' '}
+              <strong className="text-amber-600 dark:text-amber-300">+50 Ngọc & +15 Exp/món</strong> trong{' '}
               <strong className="text-sky-600 dark:text-sky-300">
                 {Math.round(EDEN_GARDEN_DURATION_MS / 60000)} phút
               </strong>

@@ -11,6 +11,7 @@ import {
   Trophy,
   Volume2,
   X,
+  Zap,
 } from 'lucide-react';
 import { WORDALOT_PUZZLES, type WordalotClueWord, type WordalotPuzzle } from '../../data/wordalotPuzzles';
 import type { LearnerCEFRLevel } from '../../types';
@@ -24,7 +25,7 @@ import { speakEnglish } from '../../utils/speech';
 
 interface WordalotGameProps {
   onScoreUpdate?: (points: number) => void;
-  onWordMastered?: () => void;
+  onWordMastered?: (reward?: { exp?: number; gems?: number; count?: number; reason?: string }) => void;
 }
 
 interface CellMeta {
@@ -125,6 +126,8 @@ export function WordalotGame({ onScoreUpdate, onWordMastered }: WordalotGameProp
   );
   const [hintsUsed, setHintsUsed] = useState(0);
   const [score, setScore] = useState(0);
+  const [sessionExp, setSessionExp] = useState(0);
+  const [lastPuzzleExp, setLastPuzzleExp] = useState(0);
   const [wrongFlashKey, setWrongFlashKey] = useState<string | null>(null);
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -166,6 +169,7 @@ export function WordalotGame({ onScoreUpdate, onWordMastered }: WordalotGameProp
     setActiveWordId(target.words[0].id);
     setFocusedKey(cellKey(target.words[0].row, target.words[0].col));
     setHintsUsed(0);
+    setLastPuzzleExp(0);
     setWrongFlashKey(null);
     setImgFailed(false);
   }, []);
@@ -186,15 +190,33 @@ export function WordalotGame({ onScoreUpdate, onWordMastered }: WordalotGameProp
         const updatedSolved = [...prevSolved, ...newlySolved.map((w) => w.id)];
         setSolvedWordIds(updatedSolved);
         const earned = newlySolved.length * 100;
+        const wordExp = newlySolved.length * 10;
+        const wordGems = newlySolved.length * 2;
+        const completedNow = updatedSolved.length === puzzle.words.length;
+        const completionBonusExp = completedNow ? 30 : 0;
+        const completionBonusGems = completedNow ? 5 : 0;
+        const totalExpGain = wordExp + completionBonusExp;
+        const totalGemsGain = wordGems + completionBonusGems;
+
         setScore((s) => {
           const nextScore = s + earned;
           onScoreUpdate?.(nextScore);
           return nextScore;
         });
-        onWordMastered?.();
+        setSessionExp((prev) => prev + totalExpGain);
+        setLastPuzzleExp((prev) => prev + totalExpGain);
+
+        onWordMastered?.({
+          exp: totalExpGain,
+          gems: totalGemsGain,
+          count: newlySolved.length,
+          reason: completedNow
+            ? `Hoàn thành màn Wordalot “${puzzle.titleVi}”`
+            : undefined,
+        });
         speakEnglish(newlySolved[0].word);
 
-        if (updatedSolved.length === puzzle.words.length) {
+        if (completedNow) {
           playLevelFanfare();
           setCompletedPuzzleIds((prev) => {
             if (prev.includes(puzzle.id)) return prev;
@@ -424,13 +446,18 @@ export function WordalotGame({ onScoreUpdate, onWordMastered }: WordalotGameProp
           </button>
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
           <span>
             Đã giải <strong className="text-slate-900 dark:text-white">{solvedWordIds.length}/{puzzle.words.length}</strong> từ
           </span>
           <span aria-hidden="true">·</span>
           <span>
             Điểm <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+            <Zap className="w-3.5 h-3.5" />
+            +{sessionExp} Exp
           </span>
           <span aria-hidden="true">·</span>
           <span>Gợi ý: {hintsUsed}</span>
@@ -705,7 +732,11 @@ export function WordalotGame({ onScoreUpdate, onWordMastered }: WordalotGameProp
                       Hoàn thành xuất sắc màn “{puzzle.titleVi}”!
                     </h3>
                     <p className="text-xs text-slate-600 dark:text-slate-300">
-                      Bạn đã giải trọn bộ {puzzle.words.length} từ vựng qua tranh.
+                      Bạn đã giải trọn bộ {puzzle.words.length} từ vựng qua tranh · Nhận{' '}
+                      <strong className="text-amber-600 dark:text-amber-400">
+                        +{lastPuzzleExp} Exp
+                      </strong>{' '}
+                      (gồm thưởng +30 Exp hoàn thành màn).
                     </p>
                   </div>
                 </div>

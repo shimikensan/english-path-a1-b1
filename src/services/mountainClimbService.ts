@@ -959,6 +959,7 @@ export async function claimMountainClimbGemsTx(params: {
   session: MountainClimbDoc;
   hangar: PilotHangarState;
   creditedGems: number;
+  creditedExp: number;
 } | null> {
   const { sessionId, uid, localHangar } = params;
   const sessionRef = doc(db, COLLECTION, sessionId);
@@ -996,10 +997,11 @@ export async function claimMountainClimbGemsTx(params: {
         ? normalizeHangarState(existingRaw)
         : normalizeHangarState(localHangar);
 
+      const creditedExp = Math.max(10, Math.round(delta / 4));
       const safeHangar = preserveExistingHangarMonotonicFields(existingRaw, {
         ...remoteHangar,
         bonusGems: Math.min(100000000, remoteHangar.bonusGems + delta),
-        bonusExp: Math.min(100000000, (remoteHangar.bonusExp || 0) + Math.max(10, Math.round(delta / 4))),
+        bonusExp: Math.min(100000000, (remoteHangar.bonusExp || 0) + creditedExp),
       });
 
       tx.set(hangarRef, buildCleanPilotHangarPayload(uid, safeHangar));
@@ -1022,6 +1024,7 @@ export async function claimMountainClimbGemsTx(params: {
         },
         hangar: safeHangar,
         creditedGems: delta,
+        creditedExp,
       };
     });
 

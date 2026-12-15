@@ -2143,18 +2143,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             // Ignore storage quota errors
           }
           const isSummit = session.status === 'summited';
+          const expLabel =
+            res.creditedExp > 0
+              ? ` · +${res.creditedExp.toLocaleString('vi-VN')} Exp`
+              : '';
           triggerGemFlight({
             amount: res.creditedGems,
             lessonCompleted: isSummit,
             label: isSummit
-              ? `Chạm đỉnh Leo Núi · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc`
-              : `Leo Núi chặng ${session.lastClearedStep} · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc`,
+              ? `Chạm đỉnh Leo Núi · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc${expLabel}`
+              : `Leo Núi chặng ${session.lastClearedStep} · +${res.creditedGems.toLocaleString('vi-VN')} Ngọc${expLabel}`,
           });
           addToast(
             'success',
             isSummit
-              ? `Chúc mừng bạn và đồng đội đã chinh phục đỉnh núi! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc.`
-              : `Vượt qua chặng ${session.lastClearedStep}/${session.totalQuestions} Leo Núi! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc.`
+              ? `Chúc mừng bạn và đồng đội đã chinh phục đỉnh núi! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc${expLabel}.`
+              : `Vượt qua chặng ${session.lastClearedStep}/${session.totalQuestions} Leo Núi! Cộng +${res.creditedGems.toLocaleString('vi-VN')} Ngọc${expLabel}.`
           );
         })
         .catch(() => undefined)

@@ -13,6 +13,7 @@ import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { formatTimestampVi, getQuizRatingVi } from '../utils/helpers';
 import { ExportPdfModal } from '../components/ExportPdfModal';
+import { ExpGrowthChart } from '../components/ExpGrowthChart';
 
 interface ProgressPageProps {
   onOpenLesson: (lessonId: string) => void;
@@ -76,6 +77,9 @@ export function ProgressPage({ onOpenLesson }: ProgressPageProps) {
       </div>
 
       <ExportPdfModal isOpen={showExportModal} onClose={() => setShowExportModal(false)} />
+
+      {/* Daily & Weekly EXP Growth Recharts Visualization */}
+      <ExpGrowthChart />
 
       {/* Level Mastery Cards */}
       <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

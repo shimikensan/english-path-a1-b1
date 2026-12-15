@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, Play, RotateCcw, Target, Trophy, Volume2 } from 'lucide-react';
+import { Heart, Play, RotateCcw, Target, Trophy, Volume2, Zap } from 'lucide-react';
 import type { GameVocabEntry } from './GoldMinerVocabGame';
 import { playCorrectChime, playLevelFanfare, playWrongBuzz } from '../../utils/gameSfx';
 import { speakEnglish } from '../../utils/speech';
@@ -7,7 +7,7 @@ import { speakEnglish } from '../../utils/speech';
 interface VocabCatcherGameProps {
   vocabPool: GameVocabEntry[];
   onHighScore?: (score: number) => void;
-  onWordMastered?: () => void;
+  onWordMastered?: (reward?: { exp?: number; gems?: number; count?: number; reason?: string }) => void;
 }
 
 type CatcherPhase = 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER';
@@ -65,6 +65,7 @@ export function VocabCatcherGame({
     null
   );
   const [caughtWords, setCaughtWords] = useState<GameVocabEntry[]>([]);
+  const [sessionExp, setSessionExp] = useState(0);
 
   const filteredPool = useMemo(() => {
     const clean = vocabPool.filter((v) => v.word.length <= 16);
@@ -88,6 +89,7 @@ export function VocabCatcherGame({
     combo: number;
     lives: number;
     caughtCount: number;
+    sessionExp: number;
     spawnTimer: number;
     sinceLastTargetSpawn: number;
   }>({
@@ -101,6 +103,7 @@ export function VocabCatcherGame({
     combo: 0,
     lives: MAX_LIVES,
     caughtCount: 0,
+    sessionExp: 0,
     spawnTimer: 0.4,
     sinceLastTargetSpawn: 0,
   });
@@ -129,11 +132,13 @@ export function VocabCatcherGame({
     st.combo = 0;
     st.lives = MAX_LIVES;
     st.caughtCount = 0;
+    st.sessionExp = 0;
     st.spawnTimer = 0.25;
     st.sinceLastTargetSpawn = 2;
 
     setScore(0);
     setCombo(0);
+    setSessionExp(0);
     setLives(MAX_LIVES);
     setSpeedTier(1);
     setCaughtWords([]);
@@ -316,26 +321,29 @@ export function VocabCatcherGame({
             st.combo += 1;
             st.caughtCount += 1;
             const earned = 100 + Math.min(6, st.combo - 1) * 20;
+            const expEarned = 10 + Math.min(6, (st.combo - 1) * 2);
             st.score += earned;
+            st.sessionExp += expEarned;
             const nextTier = 1 + Math.floor(st.caughtCount / 5);
             setScore(st.score);
             setCombo(st.combo);
+            setSessionExp(st.sessionExp);
             setSpeedTier(nextTier);
             onHighScore?.(st.score);
-            onWordMastered?.();
+            onWordMastered?.({ exp: expEarned, gems: 2, count: 1 });
             playCorrectChime();
             speakEnglish(tok.vocab.word);
             spawnBurst(swayX, BASKET_Y - 6, '#34D399');
             st.popups.push({
               x: swayX,
               y: BASKET_Y - 24,
-              text: `+${earned} · ${tok.vocab.word}`,
+              text: `+${earned} · +${expEarned} Exp · ${tok.vocab.word}`,
               color: '#6EE7B7',
               life: 1.2,
             });
             setCaughtWords((prev) => [tok.vocab, ...prev]);
             setFeedback({
-              text: `Tuyệt vời! ${tok.vocab.word} (${tok.vocab.ipa}) = ${tok.vocab.meaningVi} (+${earned} điểm)`,
+              text: `Tuyệt vời! ${tok.vocab.word} (${tok.vocab.ipa}) = ${tok.vocab.meaningVi} (+${earned} điểm · +${expEarned} Exp)`,
               tone: 'correct',
             });
 
@@ -365,6 +373,17 @@ export function VocabCatcherGame({
 
             if (st.lives <= 0) {
               ended = true;
+              if (st.caughtCount > 0) {
+                const finishBonusExp = 15;
+                st.sessionExp += finishBonusExp;
+                setSessionExp(st.sessionExp);
+                onWordMastered?.({
+                  exp: finishBonusExp,
+                  gems: 3,
+                  count: 0,
+                  reason: `Hoàn thành lượt Hứng từ vựng (${st.caughtCount} từ)`,
+                });
+              }
               break;
             }
           }
@@ -554,9 +573,14 @@ export function VocabCatcherGame({
           ))}
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
           <span>
             Điểm: <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+            <Zap className="w-3.5 h-3.5" />
+            +{sessionExp} Exp
           </span>
           <span aria-hidden="true">·</span>
           <span>
@@ -623,7 +647,7 @@ export function VocabCatcherGame({
                 <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-xs font-mono">→</kbd> để hứng đúng từ tiếng Anh khớp với nghĩa tiếng Việt phía trên và né các từ sai!
               </p>
               <p className="text-xs text-sky-300/90 tabular-nums">
-                Kho từ hiện tại: {filteredPool.length} từ vựng · 3 mạng sống · Tốc độ tăng dần theo combo
+                Kho từ hiện tại: {filteredPool.length} từ vựng · 3 mạng sống · Thưởng +10–16 Exp/từ + 15 Exp hoàn thành
               </p>
             </div>
             <button
@@ -676,7 +700,8 @@ export function VocabCatcherGame({
                     Hoàn thành lượt chơi Hứng từ vựng!
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    Điểm số: <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong> · Hứng đúng{' '}
+                    Điểm số: <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong> · Nhận{' '}
+                    <strong className="text-amber-600 dark:text-amber-400">+{sessionExp} Exp</strong> · Hứng đúng{' '}
                     <strong>{caughtWords.length}</strong> từ · Cấp tốc độ đạt được: <strong>{speedTier}</strong>
                   </p>
                 </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pickaxe, Play, RotateCcw, Trophy, Volume2 } from 'lucide-react';
+import { Pickaxe, Play, RotateCcw, Trophy, Volume2, Zap } from 'lucide-react';
 import type { VocabularyItem } from '../../types';
 import {
   playGoldClink,
@@ -21,7 +21,7 @@ export interface GameVocabEntry {
 interface GoldMinerVocabGameProps {
   vocabPool: GameVocabEntry[];
   onHighScore?: (score: number) => void;
-  onWordMastered?: () => void;
+  onWordMastered?: (reward?: { exp?: number; gems?: number; count?: number; reason?: string }) => void;
 }
 
 type MinerPhase = 'TITLE_MENU' | 'PLAYING' | 'GAME_OVER';
@@ -140,6 +140,7 @@ export function GoldMinerVocabGame({
   } | null>(null);
   const [minedWords, setMinedWords] = useState<GameVocabEntry[]>([]);
   const [attemptsCount, setAttemptsCount] = useState(0);
+  const [sessionExp, setSessionExp] = useState(0);
 
   const filteredPool = useMemo(() => {
     const singleOrShort = vocabPool.filter((v) => v.word.length <= 16);
@@ -153,6 +154,8 @@ export function GoldMinerVocabGame({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const scoreRef = useRef(0);
   const comboRef = useRef(0);
+  const minedCountRef = useRef(0);
+  const sessionExpRef = useRef(0);
   const phaseRef = useRef<MinerPhase>('TITLE_MENU');
   const poolRef = useRef<GameVocabEntry[]>(filteredPool);
   poolRef.current = filteredPool;
@@ -196,8 +199,11 @@ export function GoldMinerVocabGame({
     if (poolRef.current.length < 4) return;
     scoreRef.current = 0;
     comboRef.current = 0;
+    minedCountRef.current = 0;
+    sessionExpRef.current = 0;
     setScore(0);
     setCombo(0);
+    setSessionExp(0);
     setTimeLeft(ROUND_SECONDS);
     setMinedWords([]);
     setAttemptsCount(0);
@@ -240,6 +246,17 @@ export function GoldMinerVocabGame({
           window.clearInterval(timer);
           setPhase('GAME_OVER');
           onHighScore?.(scoreRef.current);
+          if (minedCountRef.current > 0) {
+            const finishBonusExp = 15;
+            sessionExpRef.current += finishBonusExp;
+            setSessionExp(sessionExpRef.current);
+            onWordMastered?.({
+              exp: finishBonusExp,
+              gems: 3,
+              count: 0,
+              reason: `Hoàn thành phiên Đào vàng (${minedCountRef.current} từ)`,
+            });
+          }
           playLevelFanfare();
           return 0;
         }
@@ -247,7 +264,7 @@ export function GoldMinerVocabGame({
       });
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [phase, onHighScore]);
+  }, [phase, onHighScore, onWordMastered]);
 
   // Main 60fps Canvas Loop
   useEffect(() => {
@@ -355,23 +372,27 @@ export function GoldMinerVocabGame({
           if (reeled) {
             if (reeled.isTarget) {
               comboRef.current += 1;
+              minedCountRef.current += 1;
               const bonus = reeled.isGem ? 50 : 0;
               const earned = 100 + Math.min(5, comboRef.current - 1) * 25 + bonus;
+              const expEarned = 10 + (reeled.isGem ? 5 : 0) + (comboRef.current >= 3 ? 3 : 0);
               scoreRef.current += earned;
+              sessionExpRef.current += expEarned;
               setScore(scoreRef.current);
               setCombo(comboRef.current);
+              setSessionExp(sessionExpRef.current);
               onHighScore?.(scoreRef.current);
-              onWordMastered?.();
+              onWordMastered?.({ exp: expEarned, gems: reeled.isGem ? 3 : 2, count: 1 });
               speakEnglish(reeled.vocab.word);
               setMinedWords((prev) => [reeled.vocab, ...prev]);
               setStatusNotice({
-                text: `Chính xác! ${reeled.vocab.word} (${reeled.vocab.ipa}) = ${reeled.vocab.meaningVi} (+${earned} điểm)`,
+                text: `Chính xác! ${reeled.vocab.word} (${reeled.vocab.ipa}) = ${reeled.vocab.meaningVi} (+${earned} điểm · +${expEarned} Exp)`,
                 tone: 'correct',
               });
               gs.floaters.push({
                 x: ORIGIN_X,
                 y: SURFACE_Y + 34,
-                text: `+${earned} · ${reeled.vocab.word}`,
+                text: `+${earned} · +${expEarned} Exp · ${reeled.vocab.word}`,
                 color: '#FDE047',
                 life: 1.25,
               });
@@ -598,9 +619,14 @@ export function GoldMinerVocabGame({
           ))}
         </div>
 
-        <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
+        <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300 tabular-nums">
           <span>
             Điểm: <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="inline-flex items-center gap-1 font-bold text-amber-600 dark:text-amber-400">
+            <Zap className="w-3.5 h-3.5" />
+            +{sessionExp} Exp
           </span>
           <span aria-hidden="true">·</span>
           <span>
@@ -667,7 +693,7 @@ export function GoldMinerVocabGame({
                 Phía trên hiển thị <strong>nghĩa tiếng Việt</strong>, bên dưới lòng đất là các <strong>thỏi vàng chứa từ tiếng Anh</strong>. Nhấn chuột, chạm màn hình hoặc bấm phím <kbd className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-xs font-mono">Space</kbd> để thả móc gắp đúng thỏi vàng!
               </p>
               <p className="text-xs text-amber-300/90 tabular-nums">
-                Kho từ hiện tại: {filteredPool.length} từ vựng · Thời lượng: {ROUND_SECONDS} giây
+                Kho từ hiện tại: {filteredPool.length} từ vựng · Thời lượng: {ROUND_SECONDS} giây · Thưởng +10–18 Exp/từ + 15 Exp hoàn thành
               </p>
             </div>
             <button
@@ -714,7 +740,8 @@ export function GoldMinerVocabGame({
                     Kết thúc phiên Đào vàng!
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                    Điểm: <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong> · Đào đúng{' '}
+                    Điểm: <strong className="text-[#D94E00] dark:text-[#FF8C2E]">{score}</strong> · Nhận{' '}
+                    <strong className="text-amber-600 dark:text-amber-400">+{sessionExp} Exp</strong> · Đào đúng{' '}
                     <strong>{minedWords.length}</strong> thỏi vàng · Chính xác <strong>{accuracy}%</strong>
                   </p>
                 </div>
