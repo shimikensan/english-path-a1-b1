@@ -306,7 +306,7 @@ async function prepareImageFromSource(
     }
 
     const img = await loadImageElement(imgSrc);
-    const main = renderResizedJpeg(img, 1024, 0.82);
+    const main = renderResizedJpeg(img, 960, 0.8);
     const thumb = renderResizedJpeg(img, 460, 0.68);
     return {
       apiBase64: main.base64,
@@ -487,10 +487,13 @@ export function VisualSnapPage() {
       stopSpeaking();
       setSpeakingKey(null);
 
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 40000);
       try {
         const res = await fetch('/api/ai/visual-snap', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          signal: controller.signal,
           body: JSON.stringify({
             imageBase64: prepared.apiBase64,
             mimeType: prepared.mimeType,
@@ -500,11 +503,13 @@ export function VisualSnapPage() {
         });
         const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         if (!res.ok) {
-          throw new Error(
-            typeof data.error === 'string'
-              ? data.error
-              : 'Không thể phân tích hình ảnh lúc này. Vui lòng thử lại.'
-          );
+          const fallbackMsg =
+            res.status === 413
+              ? 'Ảnh có dung lượng quá lớn. Vui lòng chọn ảnh nhẹ hơn.'
+              : res.status === 503 || res.status === 504
+                ? 'Máy chủ AI đang bận hoặc phản hồi chậm. Vui lòng thử lại sau vài giây.'
+                : 'Không thể phân tích hình ảnh lúc này. Vui lòng thử lại.';
+          throw new Error(typeof data.error === 'string' ? data.error : fallbackMsg);
         }
 
         const newSession: VisualSnapSession = {
@@ -544,11 +549,16 @@ export function VisualSnapPage() {
           `AI đã nhận diện ${newSession.detectedObjects.length} từ vựng thực tế từ ảnh!`
         );
       } catch (err) {
-        const msg =
-          err instanceof Error ? err.message : 'Có lỗi khi phân tích hình ảnh. Vui lòng thử lại.';
+        const isAbort = err instanceof DOMException && err.name === 'AbortError';
+        const msg = isAbort
+          ? 'Yêu cầu phân tích ảnh mất quá nhiều thời gian. Vui lòng thử lại.'
+          : err instanceof Error
+            ? err.message
+            : 'Có lỗi khi phân tích hình ảnh. Vui lòng thử lại.';
         setErrorMsg(msg);
         addToast('error', msg);
       } finally {
+        window.clearTimeout(timeoutId);
         setAnalyzingPhoto(false);
       }
     },
@@ -725,10 +735,13 @@ export function VisualSnapPage() {
 
     setEvaluatingDesc(true);
     setErrorMsg(null);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 40000);
     try {
       const res = await fetch('/api/ai/visual-describe-eval', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
         body: JSON.stringify({
           imageBase64: imgBase64,
           mimeType: imgMime,
@@ -739,11 +752,13 @@ export function VisualSnapPage() {
       });
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
       if (!res.ok) {
-        throw new Error(
-          typeof data.error === 'string'
-            ? data.error
-            : 'Không thể chấm bài mô tả ảnh lúc này. Vui lòng thử lại.'
-        );
+        const fallbackMsg =
+          res.status === 413
+            ? 'Ảnh gửi đối chiếu có dung lượng quá lớn. Hãy tải lại ảnh nhẹ hơn.'
+            : res.status === 503 || res.status === 504
+              ? 'Máy chủ AI đang bận hoặc phản hồi chậm. Vui lòng thử chấm lại sau vài giây.'
+              : 'Không thể chấm bài mô tả ảnh lúc này. Vui lòng thử lại.';
+        throw new Error(typeof data.error === 'string' ? data.error : fallbackMsg);
       }
 
       const evalResult = data as unknown as VisualDescriptionEvaluation;
@@ -768,11 +783,16 @@ export function VisualSnapPage() {
         addToast('success', `AI đã chấm điểm mô tả ảnh: ${evalResult.overallScore}/100!`);
       }
     } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Lỗi khi chấm bài mô tả ảnh. Vui lòng thử lại.';
+      const isAbort = err instanceof DOMException && err.name === 'AbortError';
+      const msg = isAbort
+        ? 'Yêu cầu chấm bài mô tả ảnh mất quá nhiều thời gian. Vui lòng thử lại.'
+        : err instanceof Error
+          ? err.message
+          : 'Lỗi khi chấm bài mô tả ảnh. Vui lòng thử lại.';
       setErrorMsg(msg);
       addToast('error', msg);
     } finally {
+      window.clearTimeout(timeoutId);
       setEvaluatingDesc(false);
     }
   }, [
