@@ -1631,9 +1631,9 @@
         "board": {
           "type": "string",
           "minLength": 100,
-          "maxLength": 100,
-          "pattern": "^[012]{100}$",
-          "description": "Serialized 10x10 Caro board string ('0' empty, '1' challenger X, '2' opponent O)."
+          "maxLength": 576,
+          "pattern": "^[012]+$",
+          "description": "Serialized square N x N Caro board string (10x10=100 up to 24x24=576; '0' empty, '1' challenger X, '2' opponent O)."
         },
         "turnUid": {
           "type": "string",
@@ -1655,15 +1655,15 @@
         },
         "winningLine": {
           "type": "array",
-          "description": "Empty array or 5 cell indices (0..99) forming the winning 5-in-a-row line."
+          "description": "Empty array or 5 cell indices (0..575) forming the winning 5-in-a-row line."
         },
         "moveCount": {
           "type": "number",
-          "description": "Total turns taken including missed quiz attempts (0 to 200)."
+          "description": "Total turns taken including missed quiz attempts (0 to 2000)."
         },
         "placedCount": {
           "type": "number",
-          "description": "Total marks placed on the 10x10 board (0 to 100)."
+          "description": "Total marks placed on the board (0 to 576)."
         },
         "lastMoveByUid": {
           "type": "string",
@@ -1671,7 +1671,7 @@
         },
         "lastMoveIndex": {
           "type": "number",
-          "description": "Target cell index (-1 initially, 0..99)."
+          "description": "Target cell index (-1 initially, 0..575)."
         },
         "lastAnsweredCorrect": {
           "type": "boolean"

@@ -14,6 +14,7 @@ import {
   Handshake,
   History,
   Lock,
+  Maximize2,
   Minus,
   Plus,
   RotateCcw,
@@ -29,7 +30,9 @@ import { AnimatedTabPanel, TabActiveIndicator } from './MotionTabTransition';
 import { useApp } from '../context/AppContext';
 import {
   CARO_BOARD_SIZE,
+  CARO_MAX_BOARD_SIZE,
   drawCaroQuestion,
+  getCaroBoardSize,
   getCaroQuestionCountByFilter,
 } from '../data/caroQuizBank';
 import {
@@ -44,6 +47,7 @@ import {
   CARO_WIN_EXP,
   createCaroChallenge,
   declineCaroChallenge,
+  expandCaroBoard,
   markCaroMatchSettled,
   normalizeCaroBetGems,
   publishCaroIncomingPendingCount,
@@ -83,18 +87,55 @@ type ActiveCaroModal =
 interface ActiveQuizGate {
   matchId: string;
   moveCount: number;
+  boardSize: number;
   cellIndex: number;
   question: CaroQuizQuestion;
   selectedOptionIndex: number | null;
   submitting: boolean;
 }
 
-const COL_LABELS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J'] as const;
+const COL_LABELS = [
+  'A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L',
+  'M', 'N', 'O', 'P', 'Q', 'R', 'S', 'T', 'U', 'V', 'W', 'X',
+] as const;
 
-function formatCellCoord(cellIndex: number): string {
-  if (cellIndex < 0 || cellIndex >= CARO_BOARD_SIZE * CARO_BOARD_SIZE) return '';
-  const row = Math.floor(cellIndex / CARO_BOARD_SIZE) + 1;
-  const col = COL_LABELS[cellIndex % CARO_BOARD_SIZE] || '';
+const CARO_GRID_COLS_CLASS: Record<number, string> = {
+  10: 'grid-cols-10',
+  12: 'grid-cols-12',
+  14: 'grid-cols-[repeat(14,minmax(0,1fr))]',
+  16: 'grid-cols-[repeat(16,minmax(0,1fr))]',
+  18: 'grid-cols-[repeat(18,minmax(0,1fr))]',
+  20: 'grid-cols-[repeat(20,minmax(0,1fr))]',
+  22: 'grid-cols-[repeat(22,minmax(0,1fr))]',
+  24: 'grid-cols-[repeat(24,minmax(0,1fr))]',
+};
+
+const CARO_GRID_ROWS_CLASS: Record<number, string> = {
+  10: 'grid-rows-10',
+  12: 'grid-rows-12',
+  14: 'grid-rows-[repeat(14,minmax(0,1fr))]',
+  16: 'grid-rows-[repeat(16,minmax(0,1fr))]',
+  18: 'grid-rows-[repeat(18,minmax(0,1fr))]',
+  20: 'grid-rows-[repeat(20,minmax(0,1fr))]',
+  22: 'grid-rows-[repeat(22,minmax(0,1fr))]',
+  24: 'grid-rows-[repeat(24,minmax(0,1fr))]',
+};
+
+const CARO_BOARD_WIDTH_CLASS: Record<number, string> = {
+  10: 'w-full max-w-[440px]',
+  12: 'w-[460px] sm:w-[500px]',
+  14: 'w-[520px] sm:w-[560px]',
+  16: 'w-[580px] sm:w-[620px]',
+  18: 'w-[640px] sm:w-[680px]',
+  20: 'w-[700px] sm:w-[740px]',
+  22: 'w-[760px] sm:w-[800px]',
+  24: 'w-[820px] sm:w-[860px]',
+};
+
+function formatCellCoord(cellIndex: number, boardSize = CARO_BOARD_SIZE): string {
+  if (cellIndex < 0 || cellIndex >= boardSize * boardSize) return '';
+  const row = Math.floor(cellIndex / boardSize) + 1;
+  const col = COL_LABELS[cellIndex % boardSize] || '';
   return `${col}${row}`;
 }
 
@@ -289,6 +330,8 @@ export function CaroDuelManager() {
   // Action busy states
   const [busyMatchId, setBusyMatchId] = useState<string | null>(null);
   const [confirmSurrenderId, setConfirmSurrenderId] = useState<string | null>(null);
+  const boardScrollRef = useRef<HTMLDivElement | null>(null);
+  const prevBoardSizeRef = useRef<{ matchId: string; size: number } | null>(null);
 
   // In-board A1/A2 quiz gate state
   const [quizGate, setQuizGate] = useState<ActiveQuizGate | null>(null);
@@ -598,6 +641,34 @@ export function CaroDuelManager() {
     setConfirmSurrenderId(null);
   }, [boardMatch?.matchId, modal.kind]);
 
+  // Keep viewport centered smoothly whenever the board expands beyond 10x10
+  useEffect(() => {
+    if (!boardMatch) {
+      prevBoardSizeRef.current = null;
+      return;
+    }
+    const size = getCaroBoardSize(boardMatch.board);
+    const prev = prevBoardSizeRef.current;
+    const expanded =
+      prev !== null && prev.matchId === boardMatch.matchId && size > prev.size;
+    const openedExpanded =
+      (prev === null || prev.matchId !== boardMatch.matchId) && size > CARO_BOARD_SIZE;
+    prevBoardSizeRef.current = { matchId: boardMatch.matchId, size };
+
+    if ((expanded || openedExpanded) && boardScrollRef.current) {
+      const container = boardScrollRef.current;
+      window.requestAnimationFrame(() => {
+        const targetLeft = Math.max(0, (container.scrollWidth - container.clientWidth) / 2);
+        const targetTop = Math.max(0, (container.scrollHeight - container.clientHeight) / 2);
+        container.scrollTo({
+          left: targetLeft,
+          top: targetTop,
+          behavior: expanded ? 'smooth' : 'auto',
+        });
+      });
+    }
+  }, [boardMatch]);
+
   // Close stale quiz gate if match finishes or turn changes externally
   useEffect(() => {
     if (!quizGate) return;
@@ -774,6 +845,7 @@ export function CaroDuelManager() {
     if (boardMatch.board[cellIndex] !== '0') return;
     if (quizGate) return;
 
+    const currentBoardSize = getCaroBoardSize(boardMatch.board);
     const turnKey = `${boardMatch.matchId}:${boardMatch.moveCount ?? 0}`;
     let question: CaroQuizQuestion;
     if (pinnedTurnQuestionRef.current?.key === turnKey) {
@@ -789,6 +861,7 @@ export function CaroDuelManager() {
     setQuizGate({
       matchId: boardMatch.matchId,
       moveCount: boardMatch.moveCount ?? 0,
+      boardSize: currentBoardSize,
       cellIndex,
       question,
       selectedOptionIndex: null,
@@ -800,7 +873,7 @@ export function CaroDuelManager() {
     async (gate: ActiveQuizGate, optionIdx: number) => {
       if (!uid) return;
       const isCorrect = optionIdx === gate.question.correctIndex;
-      const coord = formatCellCoord(gate.cellIndex);
+      const coord = formatCellCoord(gate.cellIndex, gate.boardSize);
       const summary = isCorrect
         ? `[${gate.question.levelId}] ${myDisplayName} trả lời đúng & đánh vào ô ${coord}.`
         : `[${gate.question.levelId}] ${myDisplayName} trả lời sai ở ô ${coord} — mất lượt!`;
@@ -813,6 +886,7 @@ export function CaroDuelManager() {
           cellIndex: gate.cellIndex,
           answeredCorrect: isCorrect,
           questionSummary: summary,
+          expectedBoardSize: gate.boardSize,
         });
         usedQuestionIdsRef.current.add(gate.question.id);
         pinnedTurnQuestionRef.current = null;
@@ -850,6 +924,28 @@ export function CaroDuelManager() {
       quizAutoSubmitTimerRef.current = null;
       void commitQuizGateToFirestore(updatedGate, optionIndex);
     }, delayMs);
+  };
+
+  const handleExpandBoard = async () => {
+    if (!boardMatch || !uid || busyMatchId) return;
+    const currentSize = getCaroBoardSize(boardMatch.board);
+    if (boardMatch.status !== 'active' || currentSize >= CARO_MAX_BOARD_SIZE) return;
+    setBusyMatchId(boardMatch.matchId);
+    try {
+      const { newSize } = await expandCaroBoard({
+        matchId: boardMatch.matchId,
+        playerName: myDisplayName,
+      });
+      playCardFlipBeep();
+      addToast('success', `Đã mở rộng bàn cờ lên ${newSize}×${newSize}!`);
+    } catch (err) {
+      addToast(
+        'error',
+        formatCaroErrorVi(err, 'Không thể mở rộng bàn cờ lúc này.')
+      );
+    } finally {
+      setBusyMatchId(null);
+    }
   };
 
   const handleConfirmSurrender = async () => {
@@ -1495,7 +1591,7 @@ export function CaroDuelManager() {
       </div>
     ) : null;
 
-  // --- Active Interactive 10x10 Board Modal ---
+  // --- Active Interactive Expandable Board Modal (10x10 up to 24x24) ---
   let boardModalNode: React.ReactNode = null;
   if (modal.kind === 'board' && boardMatch) {
     const isChallenger = boardMatch.challengerUid === uid;
@@ -1505,6 +1601,14 @@ export function CaroDuelManager() {
     const didWin = isFinished && boardMatch.winnerUid === uid;
     const isDraw = isFinished && boardMatch.outcome === 'draw';
     const winSet = new Set(boardMatch.winningLine || []);
+    const boardSize = getCaroBoardSize(boardMatch.board);
+    const totalCells = boardSize * boardSize;
+    const canExpandBoard =
+      boardMatch.status === 'active' && boardSize < CARO_MAX_BOARD_SIZE;
+    const colLabelsForBoard = COL_LABELS.slice(0, boardSize);
+    const gridColsClass = CARO_GRID_COLS_CLASS[boardSize] || 'grid-cols-10';
+    const gridRowsClass = CARO_GRID_ROWS_CLASS[boardSize] || 'grid-rows-10';
+    const boardWidthClass = CARO_BOARD_WIDTH_CLASS[boardSize] || 'w-full max-w-[440px]';
 
     boardModalNode = (
       <div className="fixed inset-0 z-[96] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-2.5 sm:p-4 overflow-y-auto">
@@ -1530,14 +1634,29 @@ export function CaroDuelManager() {
                     Cược {boardMatch.betGems.toLocaleString('vi-VN')} Ngọc
                   </span>
                   <span>·</span>
+                  <span>Bàn {boardSize}×{boardSize}</span>
+                  <span>·</span>
                   <span>Nước đi: {boardMatch.moveCount}</span>
                   <span>·</span>
-                  <span>Ô đã đánh: {boardMatch.placedCount}/100</span>
+                  <span>Ô đã đánh: {boardMatch.placedCount}/{totalCells}</span>
                 </div>
               </div>
             </div>
 
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {canExpandBoard && (
+                <button
+                  type="button"
+                  disabled={busyMatchId === boardMatch.matchId}
+                  onClick={() => void handleExpandBoard()}
+                  title={`Mở rộng bàn cờ thêm 2 ô mỗi chiều (lên ${boardSize + 2}×${boardSize + 2})`}
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-sky-300 dark:border-sky-700/80 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  <Maximize2 className="w-3.5 h-3.5" />
+                  <span>Mở rộng (+2)</span>
+                </button>
+              )}
+
               {boardMatch.status === 'active' && (
                 confirmSurrenderId === boardMatch.matchId ? (
                   <div className="inline-flex items-center gap-1.5 bg-rose-500/15 border border-rose-400/50 rounded-xl px-2.5 py-1">
@@ -1752,96 +1871,115 @@ export function CaroDuelManager() {
               </div>
             )}
 
-            {/* 10x10 Caro Grid */}
-            <div className="flex flex-col items-center">
-              <div className="w-full max-w-[440px]">
-                {/* Column header A-J */}
-                <div className="grid grid-cols-[20px_1fr] gap-1 mb-1">
-                  <div />
-                  <div className="grid grid-cols-10 gap-0.5 sm:gap-1">
-                    {COL_LABELS.map((c) => (
-                      <div
-                        key={c}
-                        className="text-center text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none"
-                      >
-                        {c}
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Rows 1-10 + Cells */}
-                <div className="grid grid-cols-[20px_1fr] gap-1 items-stretch">
-                  <div className="grid grid-rows-10 gap-0.5 sm:gap-1">
-                    {Array.from({ length: CARO_BOARD_SIZE }, (_, r) => (
-                      <div
-                        key={r}
-                        className="flex items-center justify-center text-[10px] font-bold text-slate-400 dark:text-slate-500 tabular-nums select-none"
-                      >
-                        {r + 1}
-                      </div>
-                    ))}
-                  </div>
-
-                  <div
-                    role="grid"
-                    aria-label="Bàn cờ Ca Rô 10 nhân 10"
-                    className="grid grid-cols-10 gap-0.5 sm:gap-1 p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-200/80 dark:bg-slate-800/80 shadow-inner"
-                  >
-                    {Array.from({ length: CARO_BOARD_SIZE * CARO_BOARD_SIZE }, (_, idx) => {
-                      const cell = boardMatch.board[idx] || '0';
-                      const isWinCell = winSet.has(idx);
-                      const isLastMove =
-                        boardMatch.lastMoveIndex === idx && boardMatch.lastAnsweredCorrect;
-                      const canClick =
-                        cell === '0' && isMyTurn && !isFinished && !quizGate;
-                      const coord = formatCellCoord(idx);
-
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          disabled={!canClick}
-                          onClick={() => handleCellClick(idx)}
-                          title={coord}
-                          aria-label={`Ô ${coord} ${
-                            cell === '1'
-                              ? 'quân X'
-                              : cell === '2'
-                                ? 'quân O'
-                                : 'trống'
-                          }`}
-                          className={`group aspect-square rounded-md flex items-center justify-center transition-all select-none relative ${
-                            isWinCell
-                              ? 'bg-amber-200 dark:bg-amber-500/35 ring-2 ring-amber-400 shadow-sm scale-[1.03]'
-                              : isLastMove
-                                ? 'bg-white dark:bg-slate-900 ring-2 ring-amber-400/85'
-                                : cell === '0'
-                                  ? canClick
-                                    ? 'bg-white dark:bg-slate-900 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer active:scale-95'
-                                    : 'bg-white/90 dark:bg-slate-900/90 cursor-default'
-                                  : 'bg-white dark:bg-slate-900 cursor-default'
-                          }`}
+            {/* Dynamic Expandable Caro Grid (10x10 up to 24x24) */}
+            <div className="flex flex-col items-center space-y-2">
+              <div
+                ref={boardScrollRef}
+                className={
+                  boardSize > CARO_BOARD_SIZE
+                    ? 'w-full max-h-[58vh] overflow-auto rounded-xl border border-slate-200/80 dark:border-slate-800/80 p-2 bg-slate-50/40 dark:bg-slate-950/30'
+                    : 'w-full flex justify-center'
+                }
+              >
+                <div className={`${boardWidthClass} mx-auto`}>
+                  {/* Column header */}
+                  <div className="grid grid-cols-[22px_1fr] gap-1 mb-1">
+                    <div />
+                    <div className={`grid ${gridColsClass} gap-0.5 sm:gap-1`}>
+                      {colLabelsForBoard.map((c) => (
+                        <div
+                          key={c}
+                          className="text-center text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none"
                         >
-                          {cell === '1' || cell === '2' ? (
-                            <CaroMarkSvg
-                              mark={cell}
-                              sizeClass="w-4 h-4 sm:w-5 sm:h-5"
-                            />
-                          ) : canClick ? (
-                            <span className="hidden group-hover:flex items-center justify-center pointer-events-none">
-                              <CaroMarkSvg
-                                mark={myMark}
-                                sizeClass="w-4 h-4 sm:w-5 sm:h-5"
-                                faint
-                              />
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
+                          {c}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Row headers + Cells */}
+                  <div className="grid grid-cols-[22px_1fr] gap-1 items-stretch">
+                    <div className={`grid ${gridRowsClass} gap-0.5 sm:gap-1`}>
+                      {Array.from({ length: boardSize }, (_, r) => (
+                        <div
+                          key={r}
+                          className="flex items-center justify-center text-[10px] font-bold text-slate-400 dark:text-slate-500 tabular-nums select-none"
+                        >
+                          {r + 1}
+                        </div>
+                      ))}
+                    </div>
+
+                    <div
+                      role="grid"
+                      aria-label={`Bàn cờ Ca Rô ${boardSize} nhân ${boardSize}`}
+                      className={`grid ${gridColsClass} gap-0.5 sm:gap-1 p-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-200/80 dark:bg-slate-800/80 shadow-inner`}
+                    >
+                      {Array.from({ length: totalCells }, (_, idx) => {
+                        const cell = boardMatch.board[idx] || '0';
+                        const isWinCell = winSet.has(idx);
+                        const isLastMove =
+                          boardMatch.lastMoveIndex === idx && boardMatch.lastAnsweredCorrect;
+                        const canClick =
+                          cell === '0' && isMyTurn && !isFinished && !quizGate;
+                        const coord = formatCellCoord(idx, boardSize);
+                        const markSizeClass =
+                          boardSize >= 18
+                            ? 'w-3.5 h-3.5 sm:w-4 sm:h-4'
+                            : 'w-4 h-4 sm:w-5 sm:h-5';
+
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            disabled={!canClick}
+                            onClick={() => handleCellClick(idx)}
+                            title={coord}
+                            aria-label={`Ô ${coord} ${
+                              cell === '1'
+                                ? 'quân X'
+                                : cell === '2'
+                                  ? 'quân O'
+                                  : 'trống'
+                            }`}
+                            className={`group aspect-square rounded-md flex items-center justify-center transition-all select-none relative ${
+                              isWinCell
+                                ? 'bg-amber-200 dark:bg-amber-500/35 ring-2 ring-amber-400 shadow-sm scale-[1.03]'
+                                : isLastMove
+                                  ? 'bg-white dark:bg-slate-900 ring-2 ring-amber-400/85'
+                                  : cell === '0'
+                                    ? canClick
+                                      ? 'bg-white dark:bg-slate-900 hover:bg-sky-50 dark:hover:bg-slate-800 cursor-pointer active:scale-95'
+                                      : 'bg-white/90 dark:bg-slate-900/90 cursor-default'
+                                    : 'bg-white dark:bg-slate-900 cursor-default'
+                            }`}
+                          >
+                            {cell === '1' || cell === '2' ? (
+                              <CaroMarkSvg mark={cell} sizeClass={markSizeClass} />
+                            ) : canClick ? (
+                              <span className="hidden group-hover:flex items-center justify-center pointer-events-none">
+                                <CaroMarkSvg
+                                  mark={myMark}
+                                  sizeClass={markSizeClass}
+                                  faint
+                                />
+                              </span>
+                            ) : null}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
+              </div>
+
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 text-center">
+                {boardSize > CARO_BOARD_SIZE
+                  ? `Bàn cờ đã mở rộng (${boardSize}×${boardSize}) — kéo/cuộn để di chuyển. `
+                  : ''}
+                {boardSize < CARO_MAX_BOARD_SIZE
+                  ? `Đánh vào viền ngoài sẽ tự động mở rộng bàn cờ (+2 ô mỗi chiều, tối đa ${CARO_MAX_BOARD_SIZE}×${CARO_MAX_BOARD_SIZE}).`
+                  : `Bàn cờ đang ở kích thước tối đa ${CARO_MAX_BOARD_SIZE}×${CARO_MAX_BOARD_SIZE}.`}
               </div>
             </div>
           </div>
@@ -1861,7 +1999,7 @@ export function CaroDuelManager() {
                       CEFR {quizGate.question.levelId}
                     </span>
                     <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
-                      Ô {formatCellCoord(quizGate.cellIndex)} · {quizGate.question.topicTitle}
+                      Ô {formatCellCoord(quizGate.cellIndex, quizGate.boardSize)} · {quizGate.question.topicTitle}
                     </span>
                   </div>
                   {quizGate.selectedOptionIndex === null && !quizGate.submitting && (
@@ -1957,7 +2095,7 @@ export function CaroDuelManager() {
                       <div className="font-extrabold flex items-center justify-between gap-2">
                         <span>
                           {quizGate.selectedOptionIndex === quizGate.question.correctIndex
-                            ? `Chính xác! Đang đặt quân ${myMark === '1' ? 'X' : 'O'} vào ô ${formatCellCoord(quizGate.cellIndex)}...`
+                            ? `Chính xác! Đang đặt quân ${myMark === '1' ? 'X' : 'O'} vào ô ${formatCellCoord(quizGate.cellIndex, quizGate.boardSize)}...`
                             : 'Chưa đúng rồi! Bạn bị mất lượt này.'}
                         </span>
                         {!quizGate.submitting && (
@@ -1989,7 +2127,7 @@ export function CaroDuelManager() {
                     <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                       <ShieldCheck className="w-3.5 h-3.5 text-sky-500 shrink-0" />
                       <span>
-                        Trả lời đúng để đặt quân vào ô {formatCellCoord(quizGate.cellIndex)}. Trả lời sai sẽ chuyển lượt sang đối thủ.
+                        Trả lời đúng để đặt quân vào ô {formatCellCoord(quizGate.cellIndex, quizGate.boardSize)}. Trả lời sai sẽ chuyển lượt sang đối thủ.
                       </span>
                     </div>
                   )}

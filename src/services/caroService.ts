@@ -14,9 +14,14 @@ import {
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
-  CARO_CELL_COUNT,
   CARO_EMPTY_BOARD,
+  CARO_MAX_BOARD_SIZE,
   evaluateCaroBoard,
+  expandCaroBoardByRing,
+  getCaroBoardSize,
+  isCaroEdgeCell,
+  isValidCaroBoardString,
+  remapCaroIndexAfterExpand,
   setCaroBoardCell,
 } from '../data/caroQuizBank';
 import {
@@ -351,9 +356,10 @@ interface CaroTurnPlan {
 function buildCaroTurnPlan(
   current: CaroMatchDoc,
   playerUid: string,
-  safeCellIndex: number,
+  rawCellIndex: number,
   answeredCorrect: boolean,
-  questionSummary: string
+  questionSummary: string,
+  expectedBoardSize?: number
 ): CaroTurnPlan {
   if (current.status !== 'active') {
     throw new Error('Ván Cờ Ca Rô này đã kết thúc.');
@@ -371,15 +377,27 @@ function buildCaroTurnPlan(
   const nextTurnUid = isChallenger ? current.opponentUid : current.challengerUid;
   const playerMark: '1' | '2' = isChallenger ? '1' : '2';
 
-  const safeBoard =
-    typeof current.board === 'string' && /^[012]{100}$/.test(current.board)
-      ? current.board
-      : CARO_EMPTY_BOARD;
+  const safeBoard = isValidCaroBoardString(current.board)
+    ? current.board
+    : CARO_EMPTY_BOARD;
+  const currentBoardSize = getCaroBoardSize(safeBoard);
+
+  // If the board expanded while the player was answering the question, preserve the exact cell
+  let safeCellIndex = rawCellIndex;
+  if (
+    expectedBoardSize &&
+    Number.isInteger(expectedBoardSize) &&
+    currentBoardSize > expectedBoardSize &&
+    (currentBoardSize - expectedBoardSize) % 2 === 0
+  ) {
+    const ringPad = (currentBoardSize - expectedBoardSize) / 2;
+    safeCellIndex = remapCaroIndexAfterExpand(rawCellIndex, expectedBoardSize, ringPad);
+  }
 
   if (
     !Number.isInteger(safeCellIndex) ||
     safeCellIndex < 0 ||
-    safeCellIndex >= CARO_CELL_COUNT ||
+    safeCellIndex >= safeBoard.length ||
     safeBoard[safeCellIndex] !== '0'
   ) {
     throw new Error('Ô cờ này đã được đánh hoặc không hợp lệ.');
@@ -402,6 +420,8 @@ function buildCaroTurnPlan(
   let nextOutcome: CaroMatchOutcome = '';
   let nextWinnerUid = '';
   let nextWinningLine: number[] = [];
+  let finalMoveIndex = safeCellIndex;
+  let expandedToSize: number | null = null;
 
   if (answeredCorrect) {
     nextBoard = setCaroBoardCell(safeBoard, safeCellIndex, playerMark);
@@ -418,7 +438,20 @@ function buildCaroTurnPlan(
       nextOutcome = 'opponent_win';
       nextWinnerUid = current.opponentUid;
       nextWinningLine = evaluation.winningLine;
-    } else if (evaluation.isFull || nextPlacedCount >= CARO_CELL_COUNT) {
+    } else if (
+      currentBoardSize < CARO_MAX_BOARD_SIZE &&
+      (isCaroEdgeCell(safeCellIndex, currentBoardSize) ||
+        evaluation.isFull ||
+        nextPlacedCount >= nextBoard.length)
+    ) {
+      // Automatically expand the board by 1 ring on all 4 sides when playing on an outer edge
+      const expanded = expandCaroBoardByRing(nextBoard);
+      if (expanded.expanded) {
+        nextBoard = expanded.board;
+        finalMoveIndex = remapCaroIndexAfterExpand(safeCellIndex, currentBoardSize, 1);
+        expandedToSize = expanded.newSize;
+      }
+    } else if (evaluation.isFull || nextPlacedCount >= nextBoard.length) {
       nextStatus = 'finished';
       nextOutcome = 'draw';
       nextWinnerUid = '';
@@ -426,13 +459,18 @@ function buildCaroTurnPlan(
     }
   }
 
-  const summary = questionSummary.trim().slice(0, 180);
+  const baseSummary = questionSummary.trim();
+  const summary = (
+    expandedToSize
+      ? `${baseSummary} (Tự mở rộng bàn ${expandedToSize}×${expandedToSize})`
+      : baseSummary
+  ).slice(0, 220);
 
   const patch: CaroTurnPatch = {
     turnUid: nextTurnUid,
     moveCount: baseMoveCount + 1,
     lastMoveByUid: playerUid,
-    lastMoveIndex: safeCellIndex,
+    lastMoveIndex: finalMoveIndex,
     lastAnsweredCorrect: Boolean(answeredCorrect),
     lastQuestionSummary: summary,
     updatedAt: serverTimestamp(),
@@ -476,6 +514,7 @@ export async function submitCaroTurn(params: {
   cellIndex: number;
   answeredCorrect: boolean;
   questionSummary: string;
+  expectedBoardSize?: number;
 }): Promise<{
   status: 'active' | 'finished';
   outcome: CaroMatchOutcome;
@@ -507,7 +546,8 @@ export async function submitCaroTurn(params: {
         activeUid,
         safeCellIndex,
         params.answeredCorrect,
-        params.questionSummary
+        params.questionSummary,
+        params.expectedBoardSize
       );
       tx.update(docRef, plan.patch);
       return plan.result;
@@ -523,7 +563,8 @@ export async function submitCaroTurn(params: {
       activeUid,
       safeCellIndex,
       params.answeredCorrect,
-      params.questionSummary
+      params.questionSummary,
+      params.expectedBoardSize
     );
     await updateDoc(docRef, plan.patch);
     return plan.result;
@@ -634,6 +675,58 @@ export async function submitCaroTurn(params: {
       );
     }
   }
+}
+
+/**
+ * Manually expand an active Caro board by +1 empty ring on all 4 sides (N x N -> (N+2) x (N+2), max 24x24).
+ */
+export async function expandCaroBoard(params: {
+  matchId: string;
+  playerName: string;
+}): Promise<{ newSize: number }> {
+  const cleanId = sanitizeId(params.matchId);
+  const path = `caro_matches/${cleanId}`;
+  const docRef = doc(db, 'caro_matches', cleanId);
+  const actorName = sanitizeName(params.playerName);
+
+  return runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
+    const fresh = await getCaroDocPreferServer(docRef);
+    if (!fresh) {
+      throw new Error('Không tìm thấy ván Cờ Ca Rô.');
+    }
+    if (fresh.status !== 'active') {
+      throw new Error('Ván Cờ Ca Rô này đã kết thúc.');
+    }
+    const safeBoard = isValidCaroBoardString(fresh.board)
+      ? fresh.board
+      : CARO_EMPTY_BOARD;
+    const oldSize = getCaroBoardSize(safeBoard);
+    if (oldSize >= CARO_MAX_BOARD_SIZE) {
+      throw new Error(`Bàn cờ đã đạt kích thước tối đa ${CARO_MAX_BOARD_SIZE}×${CARO_MAX_BOARD_SIZE}.`);
+    }
+
+    const expanded = expandCaroBoardByRing(safeBoard);
+    if (!expanded.expanded) {
+      return { newSize: oldSize };
+    }
+
+    const remappedLastIndex =
+      typeof fresh.lastMoveIndex === 'number' && fresh.lastMoveIndex >= 0
+        ? remapCaroIndexAfterExpand(fresh.lastMoveIndex, oldSize, 1)
+        : -1;
+
+    await updateDoc(docRef, {
+      board: expanded.board,
+      lastMoveIndex: remappedLastIndex,
+      lastQuestionSummary: `${actorName} đã mở rộng bàn cờ lên ${expanded.newSize}×${expanded.newSize}.`.slice(
+        0,
+        220
+      ),
+      updatedAt: serverTimestamp(),
+    });
+
+    return { newSize: expanded.newSize };
+  });
 }
 
 export async function surrenderCaroMatch(params: {

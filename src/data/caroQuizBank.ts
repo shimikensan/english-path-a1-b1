@@ -3,9 +3,88 @@ import { LESSONS_A2 } from './lessonsA2';
 import type { CaroQuizFilter, CaroQuizQuestion, LessonDoc, VocabularyItem } from '../types';
 
 export const CARO_BOARD_SIZE = 10;
+export const CARO_MIN_BOARD_SIZE = 10;
+export const CARO_MAX_BOARD_SIZE = 24;
+export const CARO_EXPAND_STEP = 2;
 export const CARO_CELL_COUNT = CARO_BOARD_SIZE * CARO_BOARD_SIZE;
 export const CARO_WIN_LENGTH = 5;
 export const CARO_EMPTY_BOARD = '0'.repeat(CARO_CELL_COUNT);
+
+export const CARO_VALID_BOARD_SIZES = [10, 12, 14, 16, 18, 20, 22, 24] as const;
+
+export function getCaroBoardSize(boardStr: string | undefined | null): number {
+  if (typeof boardStr !== 'string') return CARO_BOARD_SIZE;
+  const n = Math.round(Math.sqrt(boardStr.length));
+  if (
+    n * n === boardStr.length &&
+    n >= CARO_MIN_BOARD_SIZE &&
+    n <= CARO_MAX_BOARD_SIZE &&
+    (n - CARO_MIN_BOARD_SIZE) % CARO_EXPAND_STEP === 0
+  ) {
+    return n;
+  }
+  return CARO_BOARD_SIZE;
+}
+
+export function isValidCaroBoardString(boardStr: unknown): boardStr is string {
+  if (typeof boardStr !== 'string') return false;
+  const n = Math.round(Math.sqrt(boardStr.length));
+  if (
+    n * n !== boardStr.length ||
+    n < CARO_MIN_BOARD_SIZE ||
+    n > CARO_MAX_BOARD_SIZE ||
+    (n - CARO_MIN_BOARD_SIZE) % CARO_EXPAND_STEP !== 0
+  ) {
+    return false;
+  }
+  return /^[012]+$/.test(boardStr);
+}
+
+export function isCaroEdgeCell(cellIndex: number, boardSize: number): boolean {
+  if (cellIndex < 0 || cellIndex >= boardSize * boardSize) return false;
+  const row = Math.floor(cellIndex / boardSize);
+  const col = cellIndex % boardSize;
+  return row === 0 || row === boardSize - 1 || col === 0 || col === boardSize - 1;
+}
+
+export function remapCaroIndexAfterExpand(
+  cellIndex: number,
+  oldSize: number,
+  ringPad = 1
+): number {
+  if (cellIndex < 0 || cellIndex >= oldSize * oldSize) return -1;
+  const newSize = oldSize + ringPad * 2;
+  const row = Math.floor(cellIndex / oldSize);
+  const col = cellIndex % oldSize;
+  return (row + ringPad) * newSize + (col + ringPad);
+}
+
+/**
+ * Expand an N x N board by adding 1 empty ring on all 4 sides -> (N + 2) x (N + 2),
+ * preserving every existing mark at (r + 1, c + 1).
+ */
+export function expandCaroBoardByRing(boardStr: string): {
+  board: string;
+  newSize: number;
+  expanded: boolean;
+} {
+  const oldSize = getCaroBoardSize(boardStr);
+  if (oldSize >= CARO_MAX_BOARD_SIZE || boardStr.length !== oldSize * oldSize) {
+    return { board: boardStr, newSize: oldSize, expanded: false };
+  }
+  const newSize = oldSize + CARO_EXPAND_STEP;
+  const emptyRow = '0'.repeat(newSize);
+  const rows: string[] = [emptyRow];
+  for (let r = 0; r < oldSize; r++) {
+    rows.push(`0${boardStr.slice(r * oldSize, (r + 1) * oldSize)}0`);
+  }
+  rows.push(emptyRow);
+  return {
+    board: rows.join(''),
+    newSize,
+    expanded: true,
+  };
+}
 
 function shuffleArray<T>(items: readonly T[]): T[] {
   const arr = [...items];
@@ -223,16 +302,17 @@ const DIRECTIONS: readonly [number, number][] = [
 ];
 
 /**
- * Evaluate a 100-character serialized 10x10 Caro board for 5-in-a-row win or full-board draw.
+ * Evaluate a serialized N x N Caro board (10x10 up to 24x24) for 5-in-a-row win or full-board draw.
  */
 export function evaluateCaroBoard(boardStr: string): CaroBoardEvaluation {
-  if (boardStr.length !== CARO_CELL_COUNT) {
+  if (!isValidCaroBoardString(boardStr)) {
     return { winnerMark: null, winningLine: [], isFull: false };
   }
+  const boardSize = getCaroBoardSize(boardStr);
 
-  for (let row = 0; row < CARO_BOARD_SIZE; row++) {
-    for (let col = 0; col < CARO_BOARD_SIZE; col++) {
-      const idx = row * CARO_BOARD_SIZE + col;
+  for (let row = 0; row < boardSize; row++) {
+    for (let col = 0; col < boardSize; col++) {
+      const idx = row * boardSize + col;
       const mark = boardStr[idx];
       if (mark !== '1' && mark !== '2') continue;
 
@@ -242,11 +322,11 @@ export function evaluateCaroBoard(boardStr: string): CaroBoardEvaluation {
         for (let step = 1; step < CARO_WIN_LENGTH; step++) {
           const nr = row + dr * step;
           const nc = col + dc * step;
-          if (nr < 0 || nr >= CARO_BOARD_SIZE || nc < 0 || nc >= CARO_BOARD_SIZE) {
+          if (nr < 0 || nr >= boardSize || nc < 0 || nc >= boardSize) {
             matched = false;
             break;
           }
-          const nextIdx = nr * CARO_BOARD_SIZE + nc;
+          const nextIdx = nr * boardSize + nc;
           if (boardStr[nextIdx] !== mark) {
             matched = false;
             break;
@@ -276,6 +356,6 @@ export function setCaroBoardCell(
   cellIndex: number,
   mark: '1' | '2'
 ): string {
-  if (cellIndex < 0 || cellIndex >= CARO_CELL_COUNT) return boardStr;
+  if (cellIndex < 0 || cellIndex >= boardStr.length) return boardStr;
   return `${boardStr.slice(0, cellIndex)}${mark}${boardStr.slice(cellIndex + 1)}`;
 }
