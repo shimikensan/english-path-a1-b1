@@ -16,7 +16,13 @@ import {
   evaluateCaroBoard,
   setCaroBoardCell,
 } from '../data/caroQuizBank';
-import { db, handleFirestoreError, OperationType } from '../firebase';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  isFirestoreQuotaError,
+  OperationType,
+} from '../firebase';
 import type {
   CaroDuelTarget,
   CaroMatchDoc,
@@ -52,6 +58,79 @@ function buildMatchId(challengerUid: string): string {
   const shortUid = sanitizeId(challengerUid).slice(0, 12) || 'pilot';
   const rand = Math.random().toString(36).slice(2, 8);
   return `caro_${shortUid}_${Date.now()}_${rand}`.slice(0, 80);
+}
+
+function isPermissionLikeError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code || '';
+  if (code === 'permission-denied' || code === 'unauthenticated') return true;
+  const msg = (err instanceof Error ? err.message : String(err ?? '')).toLowerCase();
+  return msg.includes('permission-denied') || msg.includes('missing or insufficient permissions');
+}
+
+function isRecoverableCaroTxError(err: unknown): boolean {
+  const code = (err as { code?: string } | null)?.code || '';
+  return (
+    code === 'aborted' ||
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'failed-precondition'
+  );
+}
+
+async function refreshCaroAuthToken(): Promise<boolean> {
+  const user = auth.currentUser;
+  if (!user) return false;
+  try {
+    await user.reload();
+  } catch {
+    // Ignore network errors during reload
+  }
+  try {
+    await user.getIdToken(true);
+    const tokenRes = await user.getIdTokenResult();
+    return tokenRes.claims?.email_verified === true;
+  } catch {
+    return user.emailVerified;
+  }
+}
+
+async function runCaroMutationWithRetry<T>(
+  operationType: OperationType,
+  path: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  try {
+    return await fn();
+  } catch (error) {
+    if (isFirestoreQuotaError(error)) {
+      throw error;
+    }
+    const permErr = isPermissionLikeError(error);
+    const txErr = isRecoverableCaroTxError(error);
+    if (permErr || txErr) {
+      const tokenVerified = await refreshCaroAuthToken();
+      try {
+        return await fn();
+      } catch (retryErr) {
+        if (isPermissionLikeError(retryErr)) {
+          if (!tokenVerified) {
+            throw new Error(
+              'Phiên đăng nhập chưa cập nhật xác minh email. Vui lòng đăng xuất rồi đăng nhập lại.'
+            );
+          }
+          handleFirestoreError(retryErr, operationType, path);
+        }
+        if (retryErr instanceof Error && !retryErr.message.toLowerCase().includes('permission')) {
+          throw retryErr;
+        }
+        handleFirestoreError(retryErr, operationType, path);
+      }
+    }
+    if (error instanceof Error && !error.message.toLowerCase().includes('permission')) {
+      throw error;
+    }
+    handleFirestoreError(error, operationType, path);
+  }
 }
 
 export async function createCaroChallenge(params: {
@@ -103,56 +182,49 @@ export async function createCaroChallenge(params: {
     createdAtMs,
   };
 
-  try {
+  await runCaroMutationWithRetry(OperationType.CREATE, path, async () => {
     await setDoc(doc(db, 'caro_matches', matchId), {
       ...docData,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-    return docData;
-  } catch (error) {
-    handleFirestoreError(error, OperationType.CREATE, path);
-  }
+  });
+
+  return docData;
 }
 
 export async function acceptCaroChallenge(match: CaroMatchDoc): Promise<void> {
   const cleanId = sanitizeId(match.matchId);
   const path = `caro_matches/${cleanId}`;
-  try {
+  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
     await updateDoc(doc(db, 'caro_matches', cleanId), {
       status: 'active',
       turnUid: match.challengerUid,
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 export async function declineCaroChallenge(matchId: string): Promise<void> {
   const cleanId = sanitizeId(matchId);
   const path = `caro_matches/${cleanId}`;
-  try {
+  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
     await updateDoc(doc(db, 'caro_matches', cleanId), {
       status: 'declined',
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 export async function cancelCaroChallenge(matchId: string): Promise<void> {
   const cleanId = sanitizeId(matchId);
   const path = `caro_matches/${cleanId}`;
-  try {
+  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
     await updateDoc(doc(db, 'caro_matches', cleanId), {
       status: 'cancelled',
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 /**
@@ -174,9 +246,10 @@ export async function submitCaroTurn(params: {
   const cleanId = sanitizeId(params.matchId);
   const path = `caro_matches/${cleanId}`;
   const docRef = doc(db, 'caro_matches', cleanId);
+  const safeCellIndex = Math.floor(Number(params.cellIndex));
 
-  try {
-    return await runTransaction(db, async (tx) => {
+  return runCaroMutationWithRetry(OperationType.UPDATE, path, () =>
+    runTransaction(db, async (tx) => {
       const snap = await tx.get(docRef);
       if (!snap.exists()) {
         throw new Error('Không tìm thấy ván Cờ Ca Rô.');
@@ -191,26 +264,48 @@ export async function submitCaroTurn(params: {
       }
 
       const isChallenger = params.playerUid === current.challengerUid;
+      const isOpponent = params.playerUid === current.opponentUid;
+      if (!isChallenger && !isOpponent) {
+        throw new Error('Bạn không thuộc ván Cờ Ca Rô này.');
+      }
+
       const nextTurnUid = isChallenger ? current.opponentUid : current.challengerUid;
       const playerMark: '1' | '2' = isChallenger ? '1' : '2';
 
+      const safeBoard =
+        typeof current.board === 'string' && /^[012]{100}$/.test(current.board)
+          ? current.board
+          : CARO_EMPTY_BOARD;
+
       if (
-        params.cellIndex < 0 ||
-        params.cellIndex >= CARO_CELL_COUNT ||
-        current.board[params.cellIndex] !== '0'
+        !Number.isInteger(safeCellIndex) ||
+        safeCellIndex < 0 ||
+        safeCellIndex >= CARO_CELL_COUNT ||
+        safeBoard[safeCellIndex] !== '0'
       ) {
         throw new Error('Ô cờ này đã được đánh hoặc không hợp lệ.');
       }
 
-      let nextBoard = current.board;
-      let nextPlacedCount = current.placedCount ?? 0;
+      const baseMoveCount = Math.max(0, Math.floor(Number(current.moveCount ?? 0) || 0));
+      const basePlacedCount = Math.max(0, Math.floor(Number(current.placedCount ?? 0) || 0));
+      const baseChallengerWrong = Math.max(
+        0,
+        Math.floor(Number(current.challengerWrongCount ?? 0) || 0)
+      );
+      const baseOpponentWrong = Math.max(
+        0,
+        Math.floor(Number(current.opponentWrongCount ?? 0) || 0)
+      );
+
+      let nextBoard = safeBoard;
+      let nextPlacedCount = basePlacedCount;
       let nextStatus: 'active' | 'finished' = 'active';
       let nextOutcome: CaroMatchOutcome = '';
       let nextWinnerUid = '';
       let nextWinningLine: number[] = [];
 
       if (params.answeredCorrect) {
-        nextBoard = setCaroBoardCell(current.board, params.cellIndex, playerMark);
+        nextBoard = setCaroBoardCell(safeBoard, safeCellIndex, playerMark);
         nextPlacedCount += 1;
 
         const evaluation = evaluateCaroBoard(nextBoard);
@@ -241,16 +336,16 @@ export async function submitCaroTurn(params: {
         outcome: nextOutcome,
         winnerUid: nextWinnerUid,
         winningLine: nextWinningLine,
-        moveCount: (current.moveCount ?? 0) + 1,
+        moveCount: baseMoveCount + 1,
         placedCount: nextPlacedCount,
         lastMoveByUid: params.playerUid,
-        lastMoveIndex: params.cellIndex,
-        lastAnsweredCorrect: params.answeredCorrect,
+        lastMoveIndex: safeCellIndex,
+        lastAnsweredCorrect: Boolean(params.answeredCorrect),
         lastQuestionSummary: summary,
         challengerWrongCount:
-          (current.challengerWrongCount ?? 0) + (!params.answeredCorrect && isChallenger ? 1 : 0),
+          baseChallengerWrong + (!params.answeredCorrect && isChallenger ? 1 : 0),
         opponentWrongCount:
-          (current.opponentWrongCount ?? 0) + (!params.answeredCorrect && !isChallenger ? 1 : 0),
+          baseOpponentWrong + (!params.answeredCorrect && !isChallenger ? 1 : 0),
         updatedAt: serverTimestamp(),
       });
 
@@ -259,13 +354,8 @@ export async function submitCaroTurn(params: {
         outcome: nextOutcome,
         winnerUid: nextWinnerUid,
       };
-    });
-  } catch (error) {
-    if (error instanceof Error && !error.message.toLowerCase().includes('permission')) {
-      throw error;
-    }
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+    })
+  );
 }
 
 export async function surrenderCaroMatch(params: {
@@ -279,7 +369,7 @@ export async function surrenderCaroMatch(params: {
   const outcome: CaroMatchOutcome = isChallenger ? 'opponent_win' : 'challenger_win';
   const winnerUid = isChallenger ? params.match.opponentUid : params.match.challengerUid;
 
-  try {
+  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
     await updateDoc(doc(db, 'caro_matches', cleanId), {
       status: 'finished',
       outcome,
@@ -288,9 +378,7 @@ export async function surrenderCaroMatch(params: {
       lastQuestionSummary: `${sanitizeName(params.playerName)} đã xin đầu hàng.`,
       updatedAt: serverTimestamp(),
     });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.UPDATE, path);
-  }
+  });
 }
 
 export async function markCaroMatchSettled(

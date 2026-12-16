@@ -144,6 +144,25 @@ function quizFilterLabelVi(filter: CaroQuizFilter): string {
   return 'A1 + A2';
 }
 
+function formatCaroErrorVi(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message.trim() : String(err ?? '').trim();
+  if (!raw) return fallback;
+  const lower = raw.toLowerCase();
+  if (raw.startsWith('{')) {
+    if (lower.includes('permission-denied') || lower.includes('missing or insufficient permissions')) {
+      return 'Không đủ quyền cập nhật ván Cờ Ca Rô. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.';
+    }
+    if (lower.includes('resource-exhausted') || lower.includes('quota')) {
+      return 'Firestore tạm chạm hạn mức hôm nay. Vui lòng thử lại sau.';
+    }
+    if (lower.includes('unavailable') || lower.includes('offline')) {
+      return 'Kết nối mạng tạm gián đoạn. Vui lòng kiểm tra kết nối và thử lại.';
+    }
+    return fallback;
+  }
+  return raw;
+}
+
 const CARO_WIN_CONFETTI_COLORS = [
   '#FF6B00',
   '#0EA5E9',
@@ -637,7 +656,7 @@ export function CaroDuelManager() {
     } catch (err) {
       addToast(
         'error',
-        err instanceof Error ? err.message : 'Không thể gửi kèo Cờ Ca Rô lúc này.'
+        formatCaroErrorVi(err, 'Không thể gửi kèo Cờ Ca Rô lúc này.')
       );
     } finally {
       setSubmittingComposer(false);
@@ -666,7 +685,7 @@ export function CaroDuelManager() {
     } catch (err) {
       addToast(
         'error',
-        err instanceof Error ? err.message : 'Không thể nhận kèo Cờ Ca Rô lúc này.'
+        formatCaroErrorVi(err, 'Không thể nhận kèo Cờ Ca Rô lúc này.')
       );
     } finally {
       setBusyMatchId(null);
@@ -683,7 +702,7 @@ export function CaroDuelManager() {
     } catch (err) {
       addToast(
         'error',
-        err instanceof Error ? err.message : 'Không thể từ chối kèo lúc này.'
+        formatCaroErrorVi(err, 'Không thể từ chối kèo lúc này.')
       );
     } finally {
       setBusyMatchId(null);
@@ -699,7 +718,7 @@ export function CaroDuelManager() {
     } catch (err) {
       addToast(
         'error',
-        err instanceof Error ? err.message : 'Không thể hủy kèo lúc này.'
+        formatCaroErrorVi(err, 'Không thể hủy kèo lúc này.')
       );
     } finally {
       setBusyMatchId(null);
@@ -784,7 +803,7 @@ export function CaroDuelManager() {
       } catch (err) {
         addToast(
           'error',
-          err instanceof Error ? err.message : 'Không thể gửi nước đi Cờ Ca Rô lúc này.'
+          formatCaroErrorVi(err, 'Không thể gửi nước đi Cờ Ca Rô lúc này.')
         );
         setQuizGate(null);
       }
@@ -829,7 +848,7 @@ export function CaroDuelManager() {
     } catch (err) {
       addToast(
         'error',
-        err instanceof Error ? err.message : 'Không thể đầu hàng lúc này.'
+        formatCaroErrorVi(err, 'Không thể đầu hàng lúc này.')
       );
     } finally {
       setBusyMatchId(null);

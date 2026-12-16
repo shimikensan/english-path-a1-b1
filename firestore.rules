@@ -627,18 +627,13 @@ service cloud.firestore {
     }
 
     function isValidPilotMarketListing(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'listingId', 'sellerUid', 'sellerName', 'itemId', 'slot',
           'itemNameVi', 'rarity', 'originalPriceGems', 'askingPriceGems',
           'status', 'buyerUid', 'buyerName', 'sellerClaimed',
           'createdAtMs', 'soldAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'listingId', 'sellerUid', 'sellerName', 'itemId', 'slot',
-          'itemNameVi', 'rarity', 'originalPriceGems', 'askingPriceGems',
-          'status', 'buyerUid', 'buyerName', 'sellerClaimed',
-          'createdAtMs', 'soldAtMs', 'createdAt', 'updatedAt'
-        ])
+        && data.keys().size() == 17
         && isValidId(data.listingId)
         && isValidId(data.sellerUid)
         && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 100
@@ -659,20 +654,14 @@ service cloud.firestore {
     }
 
     function isValidPilotProposal(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'proposalId', 'proposerUid', 'proposerName', 'proposerGender',
           'recipientUid', 'recipientName', 'recipientGender',
           'groomUid', 'groomName', 'brideUid', 'brideName',
           'participantUids', 'feeGems', 'message', 'status', 'marriageId',
           'createdAtMs', 'respondedAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'proposalId', 'proposerUid', 'proposerName', 'proposerGender',
-          'recipientUid', 'recipientName', 'recipientGender',
-          'groomUid', 'groomName', 'brideUid', 'brideName',
-          'participantUids', 'feeGems', 'message', 'status', 'marriageId',
-          'createdAtMs', 'respondedAtMs', 'createdAt', 'updatedAt'
-        ])
+        && data.keys().size() == 20
         && isValidId(data.proposalId)
         && isValidId(data.proposerUid)
         && data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 100
@@ -895,18 +884,13 @@ service cloud.firestore {
     }
 
     function isValidRpsChallenge(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'challengeId', 'participants', 'challengerUid', 'challengerName',
           'opponentUid', 'opponentName', 'source', 'betGems', 'challengerMove',
           'opponentMove', 'status', 'outcome', 'winnerUid',
           'challengerSettled', 'opponentSettled', 'createdAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'challengeId', 'participants', 'challengerUid', 'challengerName',
-          'opponentUid', 'opponentName', 'source', 'betGems', 'challengerMove',
-          'opponentMove', 'status', 'outcome', 'winnerUid',
-          'challengerSettled', 'opponentSettled', 'createdAtMs', 'createdAt', 'updatedAt'
-        ])
+        && data.keys().size() == 18
         && isValidId(data.challengeId) && data.challengeId.size() <= 80
         && data.participants is list && data.participants.size() == 2
         && data.participants[0] is string && data.participants[1] is string
@@ -937,13 +921,16 @@ service cloud.firestore {
         || (
           line.size() == 5
           && line[0] is int && line[0] >= 0 && line[0] <= 99
+          && line[1] is int && line[1] >= 0 && line[1] <= 99
+          && line[2] is int && line[2] >= 0 && line[2] <= 99
+          && line[3] is int && line[3] >= 0 && line[3] <= 99
           && line[4] is int && line[4] >= 0 && line[4] <= 99
         )
       );
     }
 
     function isValidCaroMatch(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'matchId', 'participants', 'challengerUid', 'challengerName',
           'opponentUid', 'opponentName', 'source', 'betGems', 'quizFilter',
           'board', 'turnUid', 'status', 'outcome', 'winnerUid', 'winningLine',
@@ -995,16 +982,12 @@ service cloud.firestore {
     }
 
     function isValidDirectConversation(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'conversationId', 'participantUids', 'participantNames', 'participantAvatars',
           'participantLevels', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
           'lastReadAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'conversationId', 'participantUids', 'participantNames', 'participantAvatars',
-          'participantLevels', 'lastMessageText', 'lastMessageSenderUid', 'lastMessageAtMs',
-          'lastReadAtMs', 'createdAt', 'updatedAt'
-        ])
+        && data.keys().size() == 11
         && isValidId(data.conversationId)
         && data.participantUids is list
         && data.participantUids.size() == 2
@@ -1050,14 +1033,11 @@ service cloud.firestore {
     }
 
     function isValidDirectMessage(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'messageId', 'conversationId', 'participantUids', 'senderUid',
           'senderName', 'text', 'createdAtMs', 'createdAt'
         ])
-        && data.keys().hasOnly([
-          'messageId', 'conversationId', 'participantUids', 'senderUid',
-          'senderName', 'text', 'createdAtMs', 'createdAt'
-        ])
+        && data.keys().size() == 8
         && isValidId(data.messageId)
         && isValidId(data.conversationId)
         && data.participantUids is list
@@ -2499,15 +2479,36 @@ service cloud.firestore {
             existing().status == 'active'
             && existing().turnUid == request.auth.uid
             && incoming().turnUid != request.auth.uid
+            && incoming().turnUid in existing().participants
             && incoming().moveCount == existing().moveCount + 1
             && incoming().lastMoveByUid == request.auth.uid
             && (
-              (incoming().lastAnsweredCorrect == true && incoming().placedCount == existing().placedCount + 1 && incoming().board != existing().board && incoming().lastMoveIndex >= 0)
-              || (incoming().lastAnsweredCorrect == false && incoming().placedCount == existing().placedCount && incoming().board == existing().board)
+              (
+                incoming().lastAnsweredCorrect == true
+                && incoming().placedCount == existing().placedCount + 1
+                && incoming().board != existing().board
+                && incoming().lastMoveIndex >= 0
+                && incoming().challengerWrongCount == existing().challengerWrongCount
+                && incoming().opponentWrongCount == existing().opponentWrongCount
+              )
+              || (
+                incoming().lastAnsweredCorrect == false
+                && incoming().placedCount == existing().placedCount
+                && incoming().board == existing().board
+                && (
+                  (
+                    request.auth.uid == existing().challengerUid
+                    && incoming().challengerWrongCount == existing().challengerWrongCount + 1
+                    && incoming().opponentWrongCount == existing().opponentWrongCount
+                  )
+                  || (
+                    request.auth.uid == existing().opponentUid
+                    && incoming().opponentWrongCount == existing().opponentWrongCount + 1
+                    && incoming().challengerWrongCount == existing().challengerWrongCount
+                  )
+                )
+              )
             )
-            && incoming().challengerWrongCount >= existing().challengerWrongCount
-            && incoming().opponentWrongCount >= existing().opponentWrongCount
-            && (incoming().challengerWrongCount + incoming().opponentWrongCount) == existing().challengerWrongCount + existing().opponentWrongCount + (incoming().lastAnsweredCorrect ? 0 : 1)
             && (
               (incoming().status == 'active' && incoming().outcome == '' && incoming().winnerUid == '' && incoming().winningLine.size() == 0)
               || (
