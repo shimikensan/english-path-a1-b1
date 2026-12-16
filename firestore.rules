@@ -953,20 +953,20 @@ service cloud.firestore {
         && data.source is string && data.source in ['leaderboard', 'club_3d', 'games']
         && data.betGems is int && data.betGems >= 20 && data.betGems <= 2000 && data.betGems % 20 == 0
         && data.quizFilter is string && data.quizFilter in ['mixed', 'A1', 'A2']
-        && data.board is string && data.board.size() == 100 && data.board.matches('^[012]{100}$')
+        && data.board is string && data.board.size() == 100 && data.board.matches('^[012]+$')
         && isValidId(data.turnUid) && data.turnUid in data.participants
         && data.status is string && data.status in ['pending', 'active', 'finished', 'declined', 'cancelled']
         && data.outcome is string && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
         && data.winnerUid is string && (data.winnerUid == '' || data.winnerUid in data.participants)
         && isValidCaroWinningLine(data.winningLine)
-        && data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 200
+        && data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 1000
         && data.placedCount is int && data.placedCount >= 0 && data.placedCount <= 100
         && data.lastMoveByUid is string && (data.lastMoveByUid == '' || data.lastMoveByUid in data.participants)
         && data.lastMoveIndex is int && data.lastMoveIndex >= -1 && data.lastMoveIndex <= 99
         && data.lastAnsweredCorrect is bool
         && data.lastQuestionSummary is string && data.lastQuestionSummary.size() <= 240
-        && data.challengerWrongCount is int && data.challengerWrongCount >= 0 && data.challengerWrongCount <= 200
-        && data.opponentWrongCount is int && data.opponentWrongCount >= 0 && data.opponentWrongCount <= 200
+        && data.challengerWrongCount is int && data.challengerWrongCount >= 0 && data.challengerWrongCount <= 1000
+        && data.opponentWrongCount is int && data.opponentWrongCount >= 0 && data.opponentWrongCount <= 1000
         && data.challengerSettled is bool
         && data.opponentSettled is bool
         && data.createdAtMs is int && data.createdAtMs >= 0
@@ -2430,7 +2430,7 @@ service cloud.firestore {
         && incoming().opponentWrongCount == 0
         && incoming().challengerSettled == false
         && incoming().opponentSettled == false
-        && incoming().board.matches('^0{100}$')
+        && incoming().board.matches('^0+$')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
@@ -2451,9 +2451,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          isAdmin()
           // Action 1: Opponent accepts pending match -> status becomes active, challenger moves first
-          || (
+          (
             existing().status == 'pending'
             && existing().opponentUid == request.auth.uid
             && incoming().status == 'active'
@@ -2482,6 +2481,8 @@ service cloud.firestore {
             && incoming().turnUid in existing().participants
             && incoming().moveCount == existing().moveCount + 1
             && incoming().lastMoveByUid == request.auth.uid
+            && incoming().challengerSettled == existing().challengerSettled
+            && incoming().opponentSettled == existing().opponentSettled
             && (
               (
                 incoming().lastAnsweredCorrect == true
@@ -2550,6 +2551,7 @@ service cloud.firestore {
               || (existing().opponentUid == request.auth.uid && existing().opponentSettled == false && incoming().opponentSettled == true && incoming().diff(existing()).affectedKeys().hasOnly(['opponentSettled', 'updatedAt']))
             )
           )
+          || isAdmin()
         );
       allow delete: if isValidId(matchId) && isAdmin();
     }

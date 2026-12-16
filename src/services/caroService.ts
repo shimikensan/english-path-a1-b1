@@ -96,9 +96,14 @@ async function getCaroDocPreferServer(docRef: DocumentReference): Promise<CaroMa
   }
 }
 
-async function refreshCaroAuthToken(): Promise<boolean> {
+interface CaroAuthContextDiag {
+  emailVerified: boolean;
+  provider: string;
+}
+
+async function refreshCaroAuthContext(): Promise<CaroAuthContextDiag> {
   const user = auth.currentUser;
-  if (!user) return false;
+  if (!user) return { emailVerified: false, provider: 'none' };
   try {
     await user.reload();
   } catch {
@@ -107,10 +112,22 @@ async function refreshCaroAuthToken(): Promise<boolean> {
   try {
     await user.getIdToken(true);
     const tokenRes = await user.getIdTokenResult();
-    return tokenRes.claims?.email_verified === true;
+    const fbClaim = tokenRes.claims?.firebase as { sign_in_provider?: string } | undefined;
+    return {
+      emailVerified: tokenRes.claims?.email_verified === true,
+      provider: fbClaim?.sign_in_provider || user.providerData?.[0]?.providerId || 'unknown',
+    };
   } catch {
-    return user.emailVerified;
+    return {
+      emailVerified: user.emailVerified,
+      provider: user.providerData?.[0]?.providerId || 'unknown',
+    };
   }
+}
+
+async function refreshCaroAuthToken(): Promise<boolean> {
+  const ctx = await refreshCaroAuthContext();
+  return ctx.emailVerified;
 }
 
 async function runCaroMutationWithRetry<T>(
@@ -520,81 +537,91 @@ export async function submitCaroTurn(params: {
       handleFirestoreError(primaryErr, OperationType.UPDATE, path);
     }
 
-    const tokenVerified = await refreshCaroAuthToken();
+    const authDiag = await refreshCaroAuthContext();
+
+    // Tier 2: Direct server-backed updateDoc fallback (rules enforce turnUid & moveCount + 1 atomically)
     try {
-      return await runTx();
-    } catch (retryTxErr) {
-      if (isFirestoreQuotaError(retryTxErr)) {
-        throw retryTxErr;
+      return await runDirectUpdateFallback();
+    } catch (fallbackErr) {
+      if (isFirestoreQuotaError(fallbackErr)) {
+        throw fallbackErr;
+      }
+      if (
+        fallbackErr instanceof Error &&
+        !isPermissionLikeError(fallbackErr) &&
+        !fallbackErr.message.trim().startsWith('{')
+      ) {
+        throw fallbackErr;
       }
 
-      if (!isPermissionLikeError(retryTxErr) && !isRecoverableCaroTxError(retryTxErr)) {
-        if (retryTxErr instanceof Error && !retryTxErr.message.trim().startsWith('{')) {
-          throw retryTxErr;
-        }
-        handleFirestoreError(retryTxErr, OperationType.UPDATE, path);
-      }
-
-      // Tier 2: Direct server-backed updateDoc fallback
-      try {
-        return await runDirectUpdateFallback();
-      } catch (fallbackErr) {
-        if (isFirestoreQuotaError(fallbackErr)) {
-          throw fallbackErr;
-        }
-        if (
-          fallbackErr instanceof Error &&
-          !isPermissionLikeError(fallbackErr) &&
-          !fallbackErr.message.trim().startsWith('{')
-        ) {
-          throw fallbackErr;
-        }
-
-        if (!tokenVerified) {
-          throw new Error(
-            'Phiên đăng nhập chưa cập nhật xác minh email. Vui lòng đăng xuất rồi đăng nhập lại.'
-          );
-        }
-
-        const latest = await getCaroDocPreferServer(docRef);
-        if (latest) {
-          if (latest.status !== 'active') {
-            throw new Error('Ván Cờ Ca Rô này vừa kết thúc.');
-          }
-          if (latest.turnUid !== activeUid) {
-            throw new Error('Lượt đi vừa chuyển sang đối thủ.');
-          }
-          if (latest.board?.[safeCellIndex] !== '0') {
-            throw new Error('Ô cờ này vừa được đánh rồi.');
-          }
-        }
-
-        const errCode =
-          (fallbackErr as { code?: string } | null)?.code ||
-          (retryTxErr as { code?: string } | null)?.code ||
-          'permission-denied';
-        const diagTurnMatch = latest ? latest.turnUid === activeUid : 'na';
-        const diagMove = latest ? latest.moveCount : -1;
-        const diagPlaced = latest ? latest.placedCount : -1;
-        const diagParticipant = latest ? latest.participants.includes(activeUid) : 'na';
-
-        console.error('Caro submitCaroTurn failed after tx + fallback:', {
-          matchId: cleanId,
-          activeUid,
-          tokenVerified,
-          diagTurnMatch,
-          diagMove,
-          diagPlaced,
-          diagParticipant,
-          primaryErr,
-          retryTxErr,
-          fallbackErr,
-        });
-
+      if (!authDiag.emailVerified) {
         throw new Error(
-          `Không thể lưu nước đi Cờ Ca Rô lúc này (${errCode}, ev=${tokenVerified}, t=${diagTurnMatch}, p=${diagParticipant}, m=${diagMove}). Vui lòng tải lại trang hoặc đăng nhập lại.`
+          'Phiên đăng nhập chưa cập nhật xác minh email. Vui lòng đăng xuất rồi đăng nhập lại.'
         );
       }
+
+      let diagRevoked = 'unknown';
+      try {
+        const revSnap = await getDocFromServer(doc(db, 'revoked_users', activeUid));
+        diagRevoked = String(revSnap.exists());
+      } catch (revErr) {
+        diagRevoked = `err:${(revErr as { code?: string } | null)?.code || 'unknown'}`;
+      }
+      if (diagRevoked === 'true') {
+        throw new Error('Tài khoản này đã bị thu hồi quyền truy cập bởi quản trị viên.');
+      }
+
+      let latest: CaroMatchDoc | null = null;
+      let diagServerFetch = 'ok';
+      try {
+        const serverSnap = await getDocFromServer(docRef);
+        latest = serverSnap.exists() ? (serverSnap.data() as CaroMatchDoc) : null;
+        if (!latest) diagServerFetch = 'missing';
+      } catch (srvErr) {
+        diagServerFetch = `err:${(srvErr as { code?: string } | null)?.code || 'unknown'}`;
+        latest = await getCaroDocPreferServer(docRef);
+      }
+
+      if (latest) {
+        if (latest.status !== 'active') {
+          throw new Error('Ván Cờ Ca Rô này vừa kết thúc.');
+        }
+        if (latest.turnUid !== activeUid) {
+          throw new Error('Lượt đi vừa chuyển sang đối thủ.');
+        }
+        if (latest.board?.[safeCellIndex] !== '0') {
+          throw new Error('Ô cờ này vừa được đánh rồi.');
+        }
+      }
+
+      const errCode =
+        (fallbackErr as { code?: string } | null)?.code ||
+        (primaryErr as { code?: string } | null)?.code ||
+        'permission-denied';
+      const diagTurnMatch = latest ? latest.turnUid === activeUid : 'na';
+      const diagMove = latest ? latest.moveCount : -1;
+      const diagKeys = latest ? Object.keys(latest).length : -1;
+      const diagBoardLen = typeof latest?.board === 'string' ? latest.board.length : -1;
+      const diagParticipant = latest ? latest.participants.includes(activeUid) : 'na';
+
+      console.error('Caro submitCaroTurn failed after tx + fallback:', {
+        matchId: cleanId,
+        activeUid,
+        authDiag,
+        diagRevoked,
+        diagServerFetch,
+        diagTurnMatch,
+        diagMove,
+        diagKeys,
+        diagBoardLen,
+        diagParticipant,
+        primaryErr,
+        fallbackErr,
+      });
+
+      throw new Error(
+        `Không thể lưu nước đi Cờ Ca Rô lúc này (${errCode}, ev=${authDiag.emailVerified}, prov=${authDiag.provider}, rev=${diagRevoked}, srv=${diagServerFetch}, t=${diagTurnMatch}, p=${diagParticipant}, m=${diagMove}, k=${diagKeys}, b=${diagBoardLen}). Vui lòng tải lại trang hoặc đăng nhập lại.`
+      );
     }
   }
 }
