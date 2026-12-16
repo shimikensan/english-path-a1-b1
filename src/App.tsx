@@ -64,6 +64,7 @@ import { StoriesPage } from './pages/StoriesPage';
 import { SunflowerFarmPage } from './pages/SunflowerFarmPage';
 import { MountainClimbPage } from './pages/MountainClimbPage';
 import { EdenGardenPage } from './pages/EdenGardenPage';
+import { DiceQuizGamePage } from './pages/DiceQuizGamePage';
 import { ToeicHubPage } from './pages/ToeicHubPage';
 import { IeltsHubPage } from './pages/IeltsHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
@@ -100,6 +101,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   reading: 'Bài viết cuộc sống · Thẻ lật song ngữ',
   stories: 'Học tiếng Anh qua truyện',
   games: 'Game học từ vựng',
+  'dice-quiz': 'Lắc Xúc Xắc 6 Mặt 3D (A1–C1)',
   'sunflower-farm': 'Nông trại vui vẻ 3D',
   'mountain-climb': 'Leo Núi Tiếng Anh 3D (2 Người)',
   'eden-garden': 'Vườn địa đàng 3D (Cặp đôi)',
@@ -135,6 +137,7 @@ const ROUTE_NAV_ORDER: readonly AppRoute[] = [
   'reading',
   'stories',
   'games',
+  'dice-quiz',
   'sunflower-farm',
   'mountain-climb',
   'eden-garden',
@@ -248,6 +251,7 @@ function AppShell() {
         nextRoute === 'reading' ||
         nextRoute === 'stories' ||
         nextRoute === 'games' ||
+        nextRoute === 'dice-quiz' ||
         nextRoute === 'sunflower-farm' ||
         nextRoute === 'mountain-climb' ||
         nextRoute === 'eden-garden' ||
@@ -293,6 +297,7 @@ function AppShell() {
       'reading',
       'stories',
       'games',
+      'dice-quiz',
       'sunflower-farm',
       'mountain-climb',
       'eden-garden',
@@ -602,11 +607,15 @@ function AppShell() {
             {route === 'stories' && <StoriesPage />}
             {route === 'games' && (
               <VocabGamesPage
+                onOpenDiceQuiz={() => handleNavigate('dice-quiz')}
                 onOpenSunflowerFarm={() => handleNavigate('sunflower-farm')}
                 onOpenMountainClimb={() => handleNavigate('mountain-climb')}
                 onOpenEdenGarden={() => handleNavigate('eden-garden')}
                 onOpenLeaderboard={() => handleNavigate('leaderboard')}
               />
+            )}
+            {route === 'dice-quiz' && (
+              <DiceQuizGamePage onNavigate={handleNavigate} />
             )}
             {route === 'sunflower-farm' && (
               <SunflowerFarmPage onNavigate={handleNavigate} />

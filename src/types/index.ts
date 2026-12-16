@@ -988,6 +988,7 @@ export type AppRoute =
   | 'sunflower-farm'
   | 'mountain-climb'
   | 'eden-garden'
+  | 'dice-quiz'
   | 'vocabulary'
   | 'ipa-chart'
   | 'patterns'

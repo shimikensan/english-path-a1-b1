@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
+  Dices,
   Flower2,
   Gamepad2,
   Grid3X3,
@@ -66,6 +67,7 @@ function readScores(storageKey: string): GameHighScores {
 }
 
 interface VocabGamesPageProps {
+  onOpenDiceQuiz?: () => void;
   onOpenSunflowerFarm?: () => void;
   onOpenMountainClimb?: () => void;
   onOpenEdenGarden?: () => void;
@@ -73,6 +75,7 @@ interface VocabGamesPageProps {
 }
 
 export function VocabGamesPage({
+  onOpenDiceQuiz,
   onOpenSunflowerFarm,
   onOpenMountainClimb,
   onOpenEdenGarden,
@@ -273,6 +276,38 @@ export function VocabGamesPage({
           </button>
         </div>
       </div>
+
+      {/* Featured 3D 6-Sided Dice Quiz Game Banner */}
+      {onOpenDiceQuiz && (
+        <div className="rounded-2xl border border-[#FF6B00]/40 bg-gradient-to-r from-[#FF6B00]/14 via-slate-900 to-amber-500/12 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-[#FF6B00]/20 border border-[#FF6B00]/45 text-[#FF8524] flex items-center justify-center shrink-0">
+              <Dices className="w-6 h-6" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                Game 3D Three.js & GSAP · Cược Ngọc A1–C1
+              </div>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">
+                Lắc Xúc Xắc 6 Mặt 3D (×3 Ngọc cược + Thưởng A1–C1)
+              </h3>
+              <p className="text-xs text-slate-300 max-w-2xl leading-relaxed">
+                Cược 100–2.000 Ngọc, chọn cấp độ A1–C1 và đoán mặt trên 1–6. Bấm lắc sẽ trả lời câu trắc nghiệm đúng cấp độ (tối đa 3 lượt thử) — đúng sẽ lắc xúc xắc 3D và đoán trúng mặt nhận{' '}
+                <strong className="text-emerald-300">×3 số Ngọc cược</strong> cộng thêm{' '}
+                <strong className="text-amber-300">+100 đến +500 Ngọc</strong>!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenDiceQuiz}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#e85f00] hover:to-amber-400 text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Chơi Lắc Xúc Xắc 3D</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Featured 3D Sunflower Farm Game Banner */}
       {onOpenSunflowerFarm && (

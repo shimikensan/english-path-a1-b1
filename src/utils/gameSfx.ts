@@ -117,4 +117,66 @@ export function playGemCascade(): void {
   });
 }
 
+export function playDiceClack(intensity = 1, delaySec = 0): void {
+  if (sfxMuted) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
 
+  try {
+    const clamped = Math.max(0.2, Math.min(1.2, intensity));
+    const start = ctx.currentTime + Math.max(0, delaySec);
+
+    // Short wood-ivory transient click
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.type = 'triangle';
+    const baseFreq = 260 + Math.random() * 140;
+    osc.frequency.setValueAtTime(baseFreq * 1.7, start);
+    osc.frequency.exponentialRampToValueAtTime(baseFreq * 0.65, start + 0.045);
+
+    oscGain.gain.setValueAtTime(0.0001, start);
+    oscGain.gain.exponentialRampToValueAtTime(0.11 * clamped, start + 0.004);
+    oscGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.052);
+
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.start(start);
+    osc.stop(start + 0.06);
+
+    // Crisp filtered noise tap for felt/wood impact
+    const sampleRate = ctx.sampleRate;
+    const len = Math.max(1, Math.floor(sampleRate * 0.035));
+    const buffer = ctx.createBuffer(1, len, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < len; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.28));
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1450 + Math.random() * 450, start);
+    filter.Q.setValueAtTime(2.2, start);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.14 * clamped, start);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, start + 0.034);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(start);
+    noise.stop(start + 0.04);
+  } catch {
+    // Ignore Web Audio errors on restricted devices
+  }
+}
+
+export function playDiceShakeRattle(): void {
+  // Rapid cup/hand rattle before launching the die
+  const taps = [0, 0.075, 0.145, 0.22, 0.305];
+  taps.forEach((delay, idx) => {
+    playDiceClack(0.45 + idx * 0.08, delay);
+  });
+}

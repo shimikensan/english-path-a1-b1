@@ -151,6 +151,14 @@ import {
 } from '../services/mountainClimbService';
 import { subscribeMyEdenGardens } from '../services/edenGardenService';
 import { getMountainPeakConfig } from '../data/mountainClimb';
+import {
+  DICE_BET_OPTIONS,
+  DICE_LEVEL_BONUS_GEMS,
+  DICE_LOSS_EXP,
+  DICE_WIN_EXP,
+  DICE_WIN_MULTIPLIER,
+  type DiceFaceValue,
+} from '../data/diceQuizBank';
 import type {
   AiFeatureKey,
   AiFeatureSettingsDoc,
@@ -339,6 +347,14 @@ interface AppContextValue {
     deltaGems: number;
     outcome: 'win' | 'loss' | 'draw';
     opponentName: string;
+  }) => Promise<void>;
+  settleDiceGameGems: (params: {
+    outcome: 'win' | 'loss';
+    betGems: number;
+    levelId: LearnerCEFRLevel;
+    rolledFace: DiceFaceValue;
+    predictedFace: DiceFaceValue;
+    reason?: 'wrong_face' | 'quiz_failed';
   }) => Promise<void>;
   myProposals: PilotProposalDoc[];
   activeMarriages: PilotMarriageDoc[];
@@ -3015,6 +3031,71 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
   );
 
+  const settleDiceGameGems = useCallback(
+    async ({
+      outcome,
+      betGems,
+      levelId,
+      rolledFace,
+      predictedFace,
+      reason,
+    }: {
+      outcome: 'win' | 'loss';
+      betGems: number;
+      levelId: LearnerCEFRLevel;
+      rolledFace: DiceFaceValue;
+      predictedFace: DiceFaceValue;
+      reason?: 'wrong_face' | 'quiz_failed';
+    }) => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return;
+      const validBet = DICE_BET_OPTIONS.includes(betGems as (typeof DICE_BET_OPTIONS)[number])
+        ? betGems
+        : 100;
+
+      const current = hangarStateRef.current;
+      const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
+
+      if (outcome === 'win') {
+        const levelBonus = DICE_LEVEL_BONUS_GEMS[levelId] ?? 100;
+        const winAmount = Math.min(6500, validBet * DICE_WIN_MULTIPLIER + levelBonus);
+        const next: PilotHangarState = {
+          ...current,
+          bonusGems: Math.min(100000000, current.bonusGems + winAmount),
+          bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + DICE_WIN_EXP),
+        };
+        hangarStateRef.current = next;
+        await persistHangar(uid, next);
+        triggerGemFlight({
+          amount: winAmount,
+          lessonCompleted: winAmount >= 400,
+          label: `Thắng Xúc Xắc 3D (${levelId}) · +${winAmount.toLocaleString('vi-VN')} Ngọc & +${DICE_WIN_EXP} Exp`,
+        });
+        addToast(
+          'success',
+          `Đoán trúng mặt ${rolledFace} & đúng câu ${levelId}! Nhận +${winAmount.toLocaleString('vi-VN')} Ngọc & +${DICE_WIN_EXP} Exp.`
+        );
+        return;
+      }
+
+      const actualLoss = Math.min(liveAvailableGems, validBet);
+      const next: PilotHangarState = {
+        ...current,
+        spentGems: Math.min(100000000, current.spentGems + actualLoss),
+        bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + DICE_LOSS_EXP),
+      };
+      hangarStateRef.current = next;
+      await persistHangar(uid, next);
+      addToast(
+        'info',
+        reason === 'quiz_failed'
+          ? `Sai 3 lần câu hỏi ${levelId} — mất ${actualLoss.toLocaleString('vi-VN')} Ngọc cược (nhận +${DICE_LOSS_EXP} Exp).`
+          : `Mặt trên là ${rolledFace} (đoán ${predictedFace}) — mất ${actualLoss.toLocaleString('vi-VN')} Ngọc cược (nhận +${DICE_LOSS_EXP} Exp).`
+      );
+    },
+    [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
+  );
+
   const saveQuizAttempt = useCallback(
     async (params: {
       lesson: LessonDoc;
@@ -4183,6 +4264,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         buyLuckyWheelSpinWithGems,
         settleRpsDuelGems,
         settleCaroDuelGems,
+        settleDiceGameGems,
         myProposals,
         activeMarriages,
         myActiveEngagement,

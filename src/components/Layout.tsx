@@ -13,6 +13,7 @@ import {
   ChevronDown,
   ClipboardCheck,
   Compass,
+  Dices,
   Dumbbell,
   Feather,
   Flame,
@@ -198,6 +199,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Gamepad2,
     items: [
       { id: 'games', label: 'Game từ vựng', icon: Gamepad2, keywords: 'tro choi khu vui choi' },
+      { id: 'dice-quiz', label: 'Lắc Xúc Xắc 3D', icon: Dices, keywords: 'xuc xac 3d dice cuoc ngoc a1 a2 b1 b2 c1' },
       { id: 'sunflower-farm', label: 'Nông trại vui vẻ', icon: Sprout, keywords: 'nong trai trong hoa thu hoach' },
       { id: 'mountain-climb', label: 'Leo Núi 3D (2P)', icon: Mountain, keywords: 'leo nui 3d 2 nguoi' },
       { id: 'eden-garden', label: 'Vườn địa đàng', icon: Flower2, keywords: 'vuon dia dang 3d hai hoa' },
