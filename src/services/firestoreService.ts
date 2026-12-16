@@ -52,6 +52,7 @@ import {
   db,
   handleFirestoreError,
   isFirestoreQuotaError,
+  isTransientConnectionError,
   OperationType,
 } from '../firebase';
 import {
@@ -1114,6 +1115,13 @@ export async function fetchPublicLeaderboardOnce(
     return { entries: items, fromCache: false };
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
+      throw error;
+    }
+    if (isTransientConnectionError(error)) {
+      const stale = readStaleLocalCache<LeaderboardEntryDoc[]>(CACHE_KEY_LEADERBOARD);
+      if (stale) {
+        return { entries: sortLeaderboardEntries(stale), fromCache: true };
+      }
       throw error;
     }
     handleFirestoreError(error, OperationType.LIST, path);

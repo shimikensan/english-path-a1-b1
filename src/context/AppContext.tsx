@@ -589,16 +589,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setQuotaExceeded(false);
         setLeaderboardError(null);
       } catch (err) {
+        const cached = getCachedLeaderboardSnapshot();
+        if (cached.length > 0) {
+          setLeaderboard(cached);
+        }
         if (isFirestoreQuotaError(err)) {
           notifyQuotaExceeded();
-          const cached = getCachedLeaderboardSnapshot();
-          if (cached.length > 0) {
-            setLeaderboard(cached);
-          }
           setLeaderboardError(
             'Cloud Firestore đã chạm giới hạn lượt đọc miễn phí trong ngày (Spark Free Tier). Hạn mức sẽ tự động đặt lại vào ngày mai.'
           );
-        } else {
+        } else if (cached.length === 0) {
           setLeaderboardError('Chưa thể tải bảng xếp hạng lúc này. Vui lòng thử lại sau ít giây.');
         }
       } finally {
@@ -739,7 +739,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       }
       currentUnsub?.();
     };
-  }, [quotaExceeded, isOnline, firebaseUser?.uid, notifyQuotaExceeded]);
+  }, [quotaExceeded, isOnline, notifyQuotaExceeded]);
 
   const needsEmailVerification = Boolean(firebaseUser && !firebaseUser.emailVerified);
 

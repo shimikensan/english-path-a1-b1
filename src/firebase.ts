@@ -5,6 +5,7 @@ import {
   getDocFromServer,
   getFirestore,
   initializeFirestore,
+  memoryLocalCache,
   persistentLocalCache,
   persistentMultipleTabManager,
   type Firestore,
@@ -25,12 +26,25 @@ function createFirestoreInstance(): Firestore {
         localCache: persistentLocalCache({
           tabManager: persistentMultipleTabManager(),
         }),
-        experimentalAutoDetectLongPolling: true,
+        // Force HTTP long-polling from the first connection so restricted proxies/iframes
+        // do not fail an initial WebChannel streaming handshake with [code=unavailable].
+        experimentalForceLongPolling: true,
       },
       firebaseConfig.firestoreDatabaseId
     );
   } catch {
-    return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    try {
+      return initializeFirestore(
+        app,
+        {
+          localCache: memoryLocalCache(),
+          experimentalForceLongPolling: true,
+        },
+        firebaseConfig.firestoreDatabaseId
+      );
+    } catch {
+      return getFirestore(app, firebaseConfig.firestoreDatabaseId);
+    }
   }
 }
 
@@ -111,7 +125,7 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-function isTransientConnectionError(error: unknown): boolean {
+export function isTransientConnectionError(error: unknown): boolean {
   const code = (error as { code?: string } | null)?.code;
   if (code === 'unavailable' || code === 'deadline-exceeded') return true;
   const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? '').toLowerCase();
@@ -126,21 +140,8 @@ export async function testConnection(): Promise<boolean> {
     await getDocFromServer(doc(db, 'test', 'connection'));
     return true;
   } catch (error) {
-    if (isFirestoreQuotaError(error)) {
+    if (isFirestoreQuotaError(error) || isTransientConnectionError(error)) {
       return false;
-    }
-    if (isTransientConnectionError(error)) {
-      // One gentle retry after long-polling transport negotiates
-      await new Promise((resolve) => setTimeout(resolve, 1200));
-      try {
-        await getDocFromServer(doc(db, 'test', 'connection'));
-        return true;
-      } catch (retryErr) {
-        if (isFirestoreQuotaError(retryErr) || isTransientConnectionError(retryErr)) {
-          return false;
-        }
-        return true;
-      }
     }
     // Permission denied on test/connection still confirms online connectivity to Firestore
     return true;
