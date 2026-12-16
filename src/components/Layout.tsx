@@ -199,6 +199,7 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Gamepad2,
     items: [
       { id: 'games', label: 'Game từ vựng', icon: Gamepad2, keywords: 'tro choi khu vui choi' },
+      { id: 'aviation-adventure', label: 'Phiêu lưu Hàng không 3D', icon: Plane, keywords: 'aviation 3d flight map san bay luyen go word rain speed typing boss pilot' },
       { id: 'dice-quiz', label: 'Lắc Xúc Xắc 3D', icon: Dices, keywords: 'xuc xac 3d dice cuoc ngoc a1 a2 b1 b2 c1' },
       { id: 'sunflower-farm', label: 'Nông trại vui vẻ', icon: Sprout, keywords: 'nong trai trong hoa thu hoach' },
       { id: 'mountain-climb', label: 'Leo Núi 3D (2P)', icon: Mountain, keywords: 'leo nui 3d 2 nguoi' },

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import confetti, { type ConfettiOptions } from '../utils/safeConfetti';
 import {
   ArrowRight,
@@ -7,12 +8,16 @@ import {
   BookOpen,
   CheckCircle2,
   Clock,
+  Compass,
+  Gamepad2,
   Gem,
+  Map as MapIcon,
   Maximize2,
   MessageSquare,
   Plane,
   PlayCircle,
   Radar,
+  Settings2,
   TrendingUp,
   Zap,
 } from 'lucide-react';
@@ -39,10 +44,16 @@ import {
 import { PilotHallOfFame } from '../components/PilotHallOfFame';
 import { QuickFlashcardWidget } from '../components/QuickFlashcardWidget';
 import { StudyStreakWidget } from '../components/StudyStreakWidget';
+import { AviationHero3D } from '../components/aviation/AviationHero3D';
 import { WordOfTheDayCard } from '../components/WordOfTheDayCard';
 import { useApp } from '../context/AppContext';
 import { useTheme } from '../context/ThemeContext';
 import { AUTH_HERO_IMAGE, PILOT_RANKS } from '../data';
+import {
+  AVIATION_AIRPORTS,
+  readAviationLocalStats,
+  writeAviationLocalStats,
+} from '../data/aviationAdventureData';
 import type { LuckyWheelSegment } from '../data/luckyWheel';
 import type { AppRoute, LessonDoc } from '../types';
 import { formatAccessDurationVi, formatShortDateVi, getLocalDateString } from '../utils/helpers';
@@ -63,8 +74,39 @@ export function DashboardPage({
   const [pilotAvatarFailed, setPilotAvatarFailed] = useState(false);
   const [selectedCardLevel, setSelectedCardLevel] = useState<string | null>(null);
   const [luckyWheelOpen, setLuckyWheelOpen] = useState(false);
+  const [aviationLocalStats, setAviationLocalStats] = useState(() =>
+    readAviationLocalStats(profile?.uid)
+  );
+  const heroSectionRef = useRef<HTMLElement | null>(null);
   const confettiTimersRef = useRef<number[]>([]);
   const isDark = theme === 'dark';
+
+  useEffect(() => {
+    setAviationLocalStats(readAviationLocalStats(profile?.uid));
+  }, [profile?.uid]);
+
+  useEffect(() => {
+    if (aviationLocalStats.reduced3DMode) return;
+    const ctx = gsap.context(() => {
+      gsap.from('.dash-hero-anim', {
+        y: 16,
+        opacity: 0,
+        duration: 0.6,
+        stagger: 0.07,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      });
+    }, heroSectionRef);
+    return () => ctx.revert();
+  }, [aviationLocalStats.reduced3DMode]);
+
+  const handleToggleHero3D = useCallback(() => {
+    setAviationLocalStats((prev) => {
+      const next = { ...prev, reduced3DMode: !prev.reduced3DMode };
+      writeAviationLocalStats(profile?.uid, next);
+      return next;
+    });
+  }, [profile?.uid]);
 
   useEffect(() => {
     return () => {
@@ -254,11 +296,16 @@ export function DashboardPage({
 
   return (
     <div className="space-y-5 sm:space-y-8">
-      {/* Pilot Cockpit Hero Greeting & Flight Progress */}
-      <section className="relative overflow-hidden bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] cockpit-grid border border-slate-700/80 rounded-2xl p-4 sm:p-6 lg:p-7 text-white">
-        <div className="relative z-10 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-5 xl:gap-8">
-          <div className="flex items-start gap-3.5 sm:gap-4 min-w-0 flex-1">
-            <div className="flex w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-[#FF6B00]/50 shrink-0 bg-gradient-to-br from-[#132B4D] to-[#07111F] items-center justify-center shadow-[0_0_18px_rgba(255,107,0,0.2)]">
+      {/* 3D Aviation Hero & Pilot Cockpit Flight Deck */}
+      <section
+        ref={heroSectionRef}
+        className="relative overflow-hidden bg-[#071429] border border-slate-700/80 rounded-2xl p-4 sm:p-6 lg:p-7 text-white min-h-[300px]"
+      >
+        <AviationHero3D reducedMode={aviationLocalStats.reduced3DMode} />
+
+        <div className="relative z-10 flex flex-col xl:flex-row xl:items-start xl:justify-between gap-5 xl:gap-8">
+          <div className="flex items-start gap-3.5 sm:gap-4 min-w-0 flex-1 max-w-2xl">
+            <div className="dash-hero-anim flex w-12 h-12 sm:w-14 sm:h-14 rounded-xl overflow-hidden border border-[#FF6B00]/60 shrink-0 bg-gradient-to-br from-[#132B4D] to-[#07111F] items-center justify-center shadow-[0_0_18px_rgba(255,107,0,0.28)]">
               {!pilotAvatarFailed ? (
                 <img
                   src={AUTH_HERO_IMAGE}
@@ -271,93 +318,177 @@ export function DashboardPage({
                 <Plane className="w-6 h-6 sm:w-7 sm:h-7 text-[#FF8524]" />
               )}
             </div>
-            <div className="space-y-1.5 min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-semibold text-[#FF8524]">
+            <div className="space-y-2 min-w-0 flex-1">
+              <div className="dash-hero-anim flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] sm:text-xs font-extrabold uppercase tracking-wider text-amber-300">
                 <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                  <Plane className="w-3.5 h-3.5 shrink-0" />
-                  <span>
-                    {currentRank.rankVi} ({currentRank.callsign})
-                  </span>
+                  <Plane className="w-3.5 h-3.5 shrink-0 text-[#FF8524]" />
+                  <span>ENGLISH PATH A1–C1</span>
                 </span>
                 <span className="text-slate-500" aria-hidden="true">
                   ·
                 </span>
-                <span className="whitespace-nowrap">CEFR {profile?.currentLevel || 'A1'}</span>
+                <span className="whitespace-nowrap text-sky-300">
+                  {currentRank.rankVi} ({currentRank.callsign})
+                </span>
                 <span className="text-slate-500 hidden sm:inline" aria-hidden="true">
                   ·
                 </span>
-                <span className="hidden sm:inline whitespace-nowrap">
-                  Mục tiêu {profile?.dailyGoalMinutes ?? 20} phút/ngày
+                <span className="hidden sm:inline whitespace-nowrap text-slate-300 normal-case">
+                  CEFR {profile?.currentLevel || 'A1'} · {profile?.dailyGoalMinutes ?? 20} phút/ngày
                 </span>
               </div>
-              <h2 className="text-xl sm:text-2xl lg:text-[28px] font-extrabold text-white tracking-tight leading-snug">
-                Xin chào phi công {profile?.fullName || 'bạn'}!
+
+              <h2 className="dash-hero-anim text-xl sm:text-2xl lg:text-[30px] font-black text-white tracking-tight leading-tight">
+                FLY HIGHER. LEARN FASTER.{' '}
+                <span className="text-amber-400">MASTER ENGLISH.</span>
               </h2>
-              <p className="text-xs sm:text-sm lg:text-[15px] text-slate-300 leading-relaxed max-w-2xl">
+
+              <p className="dash-hero-anim text-xs sm:text-sm text-sky-100/95 leading-relaxed">
+                Cùng Cậu bé Pilot chinh phục bầu trời tiếng Anh từ A1 đến C1.{' '}
+                <span className="text-slate-300">
+                  &ldquo;Welcome back, Pilot {profile?.fullName || ''}! Your next destination is{' '}
+                  <strong className="text-amber-300">
+                    {profile?.currentLevel || 'A1'} Airport
+                  </strong>
+                  .&rdquo;
+                </span>
+              </p>
+
+              <p className="dash-hero-anim text-[11px] sm:text-xs text-slate-300/95">
                 {studiedToday
-                  ? `Hành trình bay hôm nay đã được ghi nhận! Bạn đang giữ chuỗi ${profile?.streakDays ?? 1} ngày học liên tiếp cùng Cậu bé Pilot.`
-                  : `Đường băng đã sẵn sàng. Chỉ cần học 5 từ vựng hoặc hoàn thành 1 bài kiểm tra hôm nay để giữ vững chuỗi ${profile?.streakDays ?? 1} ngày học liên tiếp.`}
+                  ? `Hành trình bay hôm nay đã được ghi nhận · Chuỗi ${profile?.streakDays ?? 1} ngày học liên tiếp.`
+                  : `Đường băng đã sẵn sàng · Học 5 từ hoặc hoàn thành 1 bài kiểm tra để giữ chuỗi ${profile?.streakDays ?? 1} ngày.`}
+                {aviationLocalStats.bestWpm > 0 && (
+                  <span className="text-emerald-300 font-semibold ml-1.5 tabular-nums">
+                    · Kỷ lục gõ: {aviationLocalStats.bestWpm} WPM ({aviationLocalStats.avgAccuracy}%)
+                  </span>
+                )}
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:grid xl:grid-cols-2 items-stretch gap-2 sm:gap-2.5 xl:shrink-0">
-            {stats.activeLesson && (
+          <div className="dash-hero-anim flex flex-col items-stretch xl:items-end gap-2.5 xl:shrink-0">
+            <div className="flex justify-end">
               <button
                 type="button"
-                onClick={() => onOpenLesson(stats.activeLesson!.lessonId)}
-                className="col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] text-white text-sm font-bold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap shadow-[0_0_20px_rgba(255,107,0,0.3)] cursor-pointer"
+                onClick={handleToggleHero3D}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-slate-600/80 bg-slate-950/85 hover:bg-slate-900 text-[11px] font-bold text-slate-200 transition-colors cursor-pointer"
+                title="Bật hoặc tắt cảnh 3D để tiết kiệm hiệu năng"
               >
-                <PlayCircle className="w-4 h-4 shrink-0" />
-                Tiếp tục học ngay
+                <Settings2 className="w-3.5 h-3.5 text-amber-400" />
+                <span>{aviationLocalStats.reduced3DMode ? 'Bật 3D' : 'Tiết kiệm 2D'}</span>
               </button>
-            )}
-            {stats.activeLesson && (
+            </div>
+
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:grid xl:grid-cols-2 items-stretch gap-2">
               <button
                 type="button"
-                onClick={() => onEnterFocusMode(stats.activeLesson!.lessonId)}
-                title="Ẩn thanh điều hướng phụ và học bài hiện tại toàn màn hình"
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-[#FF6B00]/55 bg-[#FF6B00]/15 text-xs sm:text-sm font-bold text-[#FF9A3C] hover:bg-[#FF6B00]/25 transition-colors whitespace-nowrap cursor-pointer"
+                onClick={() => onNavigate('aviation-adventure')}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] text-white text-xs sm:text-sm font-extrabold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap shadow-[0_0_20px_rgba(255,107,0,0.32)] cursor-pointer"
               >
-                <Maximize2 className="w-4 h-4 shrink-0" />
-                <span className="sm:hidden">Tập trung</span>
-                <span className="hidden sm:inline">Chế độ Tập trung</span>
+                <MapIcon className="w-4 h-4 shrink-0" />
+                <span>BẮT ĐẦU HÀNH TRÌNH</span>
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => onNavigate('pilot-hangar')}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-sky-400/55 bg-sky-500/15 text-xs sm:text-sm font-bold text-sky-200 hover:bg-sky-500/25 transition-colors whitespace-nowrap cursor-pointer tabular-nums"
-            >
-              <Gem className="w-4 h-4 text-sky-300 shrink-0" />
-              <span className="truncate">
-                <span className="sm:hidden">{gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc</span>
-                <span className="hidden sm:inline">Phi công 3D · {gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc</span>
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('roadmap')}
-              className={`${stats.activeLesson ? 'col-span-2 sm:col-span-1' : ''} inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-600/80 bg-slate-800/50 text-xs sm:text-sm font-semibold text-slate-100 hover:bg-slate-800 hover:border-slate-500 transition-colors whitespace-nowrap cursor-pointer`}
-            >
-              Xem đường bay A1–C1
-            </button>
+
+              {stats.activeLesson && (
+                <button
+                  type="button"
+                  onClick={() => onOpenLesson(stats.activeLesson!.lessonId)}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <PlayCircle className="w-4 h-4 shrink-0" />
+                  <span>TIẾP TỤC HỌC</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('aviation-adventure')}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-amber-400/60 bg-slate-950/85 hover:bg-slate-900 text-xs sm:text-sm font-bold text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Gamepad2 className="w-4 h-4 shrink-0" />
+                <span>LUYỆN GÕ TIẾNG ANH</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => onNavigate('roadmap')}
+                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-500/80 bg-slate-950/80 hover:bg-slate-900 text-xs sm:text-sm font-bold text-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <Compass className="w-4 h-4 shrink-0 text-sky-300" />
+                <span>KHÁM PHÁ LỘ TRÌNH</span>
+              </button>
+
+              {stats.activeLesson && (
+                <button
+                  type="button"
+                  onClick={() => onEnterFocusMode(stats.activeLesson!.lessonId)}
+                  title="Ẩn thanh điều hướng phụ và học bài hiện tại toàn màn hình"
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#FF6B00]/50 bg-slate-950/80 text-xs font-bold text-[#FF9A3C] hover:bg-slate-900 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>Chế độ Tập trung</span>
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onNavigate('pilot-hangar')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sky-400/50 bg-slate-950/80 text-xs font-bold text-sky-200 hover:bg-slate-900 transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+              >
+                <Gem className="w-3.5 h-3.5 text-sky-300 shrink-0" />
+                <span className="truncate">
+                  Phi công 3D · {gemBreakdown.availableGems.toLocaleString('vi-VN')} Ngọc
+                </span>
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Runway Flight Plan Bar */}
-        <div className="relative z-10 mt-5 sm:mt-6 pt-4 sm:pt-5 border-t border-slate-700/70 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] sm:text-xs text-slate-300 tabular-nums">
-            <span>Hành trình chinh phục A1 → A2 → B1 → B2 → C1 → Chuyên ngành</span>
-            <span className="font-semibold text-[#FF8524]">
+        {/* Mini 5-Airport Flight Map Strip (A1 -> A2 -> B1 -> B2 -> C1) */}
+        <div className="relative z-10 mt-5 pt-4 border-t border-slate-700/75 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-200 tabular-nums">
+            <span className="font-bold flex items-center gap-1.5">
+              <Radar className="w-3.5 h-3.5 text-sky-400" />
+              <span>Bản đồ Hành trình 5 Sân bay A1 → C1</span>
+            </span>
+            <span className="font-bold text-[#FF8524]">
               {stats.completedCount}/{stats.totalLessons} chặng bài ({overallFlightPct}%)
             </span>
           </div>
-          <div className="h-2 rounded-full bg-slate-800/90 overflow-hidden">
-            <div
-              className="h-full bg-gradient-to-r from-[#FF6B00] to-[#FF9A3C] rounded-full transition-all"
-              style={{ width: `${Math.max(4, overallFlightPct)}%` }}
-            />
+
+          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+            {AVIATION_AIRPORTS.map((airport) => {
+              const row = stats.levelChartData.find((c) => c.level === airport.levelId);
+              const pct = row?.percent ?? 0;
+              const isCurrent = (profile?.currentLevel || 'A1') === airport.levelId;
+              return (
+                <button
+                  key={airport.levelId}
+                  type="button"
+                  onClick={() => onNavigate('aviation-adventure')}
+                  className={`rounded-xl border px-2 py-2 text-left transition-colors cursor-pointer ${
+                    isCurrent
+                      ? 'border-[#FF6B00] bg-slate-950/90'
+                      : 'border-slate-700/80 bg-slate-950/75 hover:border-slate-500'
+                  }`}
+                >
+                  <div className="flex items-center justify-between text-[11px] font-black tabular-nums">
+                    <span style={{ color: airport.accentHex }}>{airport.levelId}</span>
+                    <span className="text-slate-300">{pct}%</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate hidden sm:block mt-0.5">
+                    {airport.cityTag}
+                  </div>
+                  <div className="h-1 rounded-full bg-slate-800 overflow-hidden mt-1.5">
+                    <div
+                      className="h-full rounded-full"
+                      style={{ width: `${Math.max(6, pct)}%`, backgroundColor: airport.accentHex }}
+                    />
+                  </div>
+                </button>
+              );
+            })}
           </div>
         </div>
       </section>

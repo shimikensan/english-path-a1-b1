@@ -65,6 +65,7 @@ import { SunflowerFarmPage } from './pages/SunflowerFarmPage';
 import { MountainClimbPage } from './pages/MountainClimbPage';
 import { EdenGardenPage } from './pages/EdenGardenPage';
 import { DiceQuizGamePage } from './pages/DiceQuizGamePage';
+import { AviationAdventurePage } from './pages/AviationAdventurePage';
 import { ToeicHubPage } from './pages/ToeicHubPage';
 import { IeltsHubPage } from './pages/IeltsHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
@@ -101,6 +102,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   reading: 'Bài viết cuộc sống · Thẻ lật song ngữ',
   stories: 'Học tiếng Anh qua truyện',
   games: 'Game học từ vựng',
+  'aviation-adventure': 'English Path A1–C1 · Phiêu lưu Hàng không 3D',
   'dice-quiz': 'Lắc Xúc Xắc 6 Mặt 3D (A1–C1)',
   'sunflower-farm': 'Nông trại vui vẻ 3D',
   'mountain-climb': 'Leo Núi Tiếng Anh 3D (2 Người)',
@@ -137,6 +139,7 @@ const ROUTE_NAV_ORDER: readonly AppRoute[] = [
   'reading',
   'stories',
   'games',
+  'aviation-adventure',
   'dice-quiz',
   'sunflower-farm',
   'mountain-climb',
@@ -251,6 +254,7 @@ function AppShell() {
         nextRoute === 'reading' ||
         nextRoute === 'stories' ||
         nextRoute === 'games' ||
+        nextRoute === 'aviation-adventure' ||
         nextRoute === 'dice-quiz' ||
         nextRoute === 'sunflower-farm' ||
         nextRoute === 'mountain-climb' ||
@@ -297,6 +301,7 @@ function AppShell() {
       'reading',
       'stories',
       'games',
+      'aviation-adventure',
       'dice-quiz',
       'sunflower-farm',
       'mountain-climb',
@@ -607,11 +612,18 @@ function AppShell() {
             {route === 'stories' && <StoriesPage />}
             {route === 'games' && (
               <VocabGamesPage
+                onOpenAviationAdventure={() => handleNavigate('aviation-adventure')}
                 onOpenDiceQuiz={() => handleNavigate('dice-quiz')}
                 onOpenSunflowerFarm={() => handleNavigate('sunflower-farm')}
                 onOpenMountainClimb={() => handleNavigate('mountain-climb')}
                 onOpenEdenGarden={() => handleNavigate('eden-garden')}
                 onOpenLeaderboard={() => handleNavigate('leaderboard')}
+              />
+            )}
+            {route === 'aviation-adventure' && (
+              <AviationAdventurePage
+                onNavigate={handleNavigate}
+                onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')}
               />
             )}
             {route === 'dice-quiz' && (

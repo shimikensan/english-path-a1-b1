@@ -9,6 +9,7 @@ import {
   Grid3x3,
   Mountain,
   Pickaxe,
+  Plane,
   Sprout,
   Target,
   Trophy,
@@ -67,6 +68,7 @@ function readScores(storageKey: string): GameHighScores {
 }
 
 interface VocabGamesPageProps {
+  onOpenAviationAdventure?: () => void;
   onOpenDiceQuiz?: () => void;
   onOpenSunflowerFarm?: () => void;
   onOpenMountainClimb?: () => void;
@@ -75,6 +77,7 @@ interface VocabGamesPageProps {
 }
 
 export function VocabGamesPage({
+  onOpenAviationAdventure,
   onOpenDiceQuiz,
   onOpenSunflowerFarm,
   onOpenMountainClimb,
@@ -276,6 +279,36 @@ export function VocabGamesPage({
           </button>
         </div>
       </div>
+
+      {/* Featured 3D Aviation Adventure Typing & Flight Map Banner */}
+      {onOpenAviationAdventure && (
+        <div className="rounded-2xl border border-sky-400/45 bg-gradient-to-r from-[#071429] via-[#0F2A4D] to-[#FF6B00]/20 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3.5 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-sky-400/15 border border-sky-400/45 text-sky-300 flex items-center justify-center shrink-0">
+              <Plane className="w-6 h-6" />
+            </div>
+            <div className="space-y-1 min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                ENGLISH PATH A1–C1 · 3D AVIATION ADVENTURE
+              </div>
+              <h3 className="text-base sm:text-lg font-extrabold text-white">
+                Phiêu Lưu Hàng Không 3D — Bản đồ 5 Sân bay &amp; 5 Game Luyện Gõ
+              </h3>
+              <p className="text-xs text-slate-200 max-w-2xl leading-relaxed">
+                Khám phá Bản đồ 5 Sân bay A1–C1 bằng Three.js &amp; GSAP và chinh phục 5 chế độ: <strong>Word Rain</strong>, <strong>Speed Typing (WPM/CPM thực tế)</strong>, <strong>Flight Mission</strong>, <strong>Listening ATC</strong> và <strong>Boss Final Flight</strong> để mở khóa danh hiệu <strong className="text-amber-300">ENGLISH MASTER PILOT</strong>!
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAviationAdventure}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-[#FF6B00] hover:from-sky-400 hover:to-[#ff7f1f] text-white text-xs font-extrabold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <span>Vào Thế giới 3D</span>
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       {/* Featured 3D 6-Sided Dice Quiz Game Banner */}
       {onOpenDiceQuiz && (

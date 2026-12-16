@@ -989,6 +989,7 @@ export type AppRoute =
   | 'mountain-climb'
   | 'eden-garden'
   | 'dice-quiz'
+  | 'aviation-adventure'
   | 'vocabulary'
   | 'ipa-chart'
   | 'patterns'
