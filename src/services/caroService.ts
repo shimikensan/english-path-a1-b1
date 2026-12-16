@@ -321,24 +321,26 @@ export async function cancelCaroChallenge(matchId: string): Promise<void> {
   );
 }
 
+interface CaroTurnPatch {
+  board?: string;
+  turnUid: string;
+  status?: 'active' | 'finished';
+  outcome?: CaroMatchOutcome;
+  winnerUid?: string;
+  winningLine?: number[];
+  moveCount: number;
+  placedCount?: number;
+  lastMoveByUid: string;
+  lastMoveIndex: number;
+  lastAnsweredCorrect: boolean;
+  lastQuestionSummary: string;
+  challengerWrongCount?: number;
+  opponentWrongCount?: number;
+  updatedAt: ReturnType<typeof serverTimestamp>;
+}
+
 interface CaroTurnPlan {
-  patch: {
-    board: string;
-    turnUid: string;
-    status: 'active' | 'finished';
-    outcome: CaroMatchOutcome;
-    winnerUid: string;
-    winningLine: number[];
-    moveCount: number;
-    placedCount: number;
-    lastMoveByUid: string;
-    lastMoveIndex: number;
-    lastAnsweredCorrect: boolean;
-    lastQuestionSummary: string;
-    challengerWrongCount: number;
-    opponentWrongCount: number;
-    updatedAt: ReturnType<typeof serverTimestamp>;
-  };
+  patch: CaroTurnPatch;
   result: {
     status: 'active' | 'finished';
     outcome: CaroMatchOutcome;
@@ -426,26 +428,33 @@ function buildCaroTurnPlan(
 
   const summary = questionSummary.trim().slice(0, 180);
 
+  const patch: CaroTurnPatch = {
+    turnUid: nextTurnUid,
+    moveCount: baseMoveCount + 1,
+    lastMoveByUid: playerUid,
+    lastMoveIndex: safeCellIndex,
+    lastAnsweredCorrect: Boolean(answeredCorrect),
+    lastQuestionSummary: summary,
+    updatedAt: serverTimestamp(),
+  };
+
+  if (answeredCorrect) {
+    patch.board = nextBoard;
+    patch.placedCount = nextPlacedCount;
+    if (nextStatus === 'finished') {
+      patch.status = nextStatus;
+      patch.outcome = nextOutcome;
+      patch.winnerUid = nextWinnerUid;
+      patch.winningLine = nextWinningLine;
+    }
+  } else if (isChallenger) {
+    patch.challengerWrongCount = baseChallengerWrong + 1;
+  } else {
+    patch.opponentWrongCount = baseOpponentWrong + 1;
+  }
+
   return {
-    patch: {
-      board: nextBoard,
-      turnUid: nextTurnUid,
-      status: nextStatus,
-      outcome: nextOutcome,
-      winnerUid: nextWinnerUid,
-      winningLine: nextWinningLine,
-      moveCount: baseMoveCount + 1,
-      placedCount: nextPlacedCount,
-      lastMoveByUid: playerUid,
-      lastMoveIndex: safeCellIndex,
-      lastAnsweredCorrect: Boolean(answeredCorrect),
-      lastQuestionSummary: summary,
-      challengerWrongCount:
-        baseChallengerWrong + (!answeredCorrect && isChallenger ? 1 : 0),
-      opponentWrongCount:
-        baseOpponentWrong + (!answeredCorrect && !isChallenger ? 1 : 0),
-      updatedAt: serverTimestamp(),
-    },
+    patch,
     result: {
       status: nextStatus,
       outcome: nextOutcome,
@@ -607,6 +616,7 @@ export async function submitCaroTurn(params: {
       console.error('Caro submitCaroTurn failed after tx + fallback:', {
         matchId: cleanId,
         activeUid,
+        errCode,
         authDiag,
         diagRevoked,
         diagServerFetch,
@@ -620,7 +630,7 @@ export async function submitCaroTurn(params: {
       });
 
       throw new Error(
-        `Không thể lưu nước đi Cờ Ca Rô lúc này (${errCode}, ev=${authDiag.emailVerified}, prov=${authDiag.provider}, rev=${diagRevoked}, srv=${diagServerFetch}, t=${diagTurnMatch}, p=${diagParticipant}, m=${diagMove}, k=${diagKeys}, b=${diagBoardLen}). Vui lòng tải lại trang hoặc đăng nhập lại.`
+        'Không thể lưu nước đi Cờ Ca Rô lúc này. Vui lòng tải lại trang hoặc đăng nhập lại rồi thử lại.'
       );
     }
   }
