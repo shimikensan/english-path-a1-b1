@@ -1,6 +1,8 @@
 import {
   collection,
   doc,
+  getDoc,
+  getDocFromServer,
   onSnapshot,
   query,
   runTransaction,
@@ -8,6 +10,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  type DocumentReference,
   type Unsubscribe,
 } from 'firebase/firestore';
 import {
@@ -73,8 +76,24 @@ function isRecoverableCaroTxError(err: unknown): boolean {
     code === 'aborted' ||
     code === 'unavailable' ||
     code === 'deadline-exceeded' ||
-    code === 'failed-precondition'
+    code === 'failed-precondition' ||
+    code === 'internal' ||
+    code === 'unknown'
   );
+}
+
+async function getCaroDocPreferServer(docRef: DocumentReference): Promise<CaroMatchDoc | null> {
+  try {
+    const serverSnap = await getDocFromServer(docRef);
+    return serverSnap.exists() ? (serverSnap.data() as CaroMatchDoc) : null;
+  } catch {
+    try {
+      const snap = await getDoc(docRef);
+      return snap.exists() ? (snap.data() as CaroMatchDoc) : null;
+    } catch {
+      return null;
+    }
+  }
 }
 
 async function refreshCaroAuthToken(): Promise<boolean> {
@@ -97,7 +116,8 @@ async function refreshCaroAuthToken(): Promise<boolean> {
 async function runCaroMutationWithRetry<T>(
   operationType: OperationType,
   path: string,
-  fn: () => Promise<T>
+  fn: () => Promise<T>,
+  onPermissionRejected?: (err: unknown) => Promise<T | null>
 ): Promise<T> {
   try {
     return await fn();
@@ -113,6 +133,12 @@ async function runCaroMutationWithRetry<T>(
         return await fn();
       } catch (retryErr) {
         if (isPermissionLikeError(retryErr)) {
+          if (onPermissionRejected) {
+            const recovered = await onPermissionRejected(retryErr);
+            if (recovered !== null) {
+              return recovered;
+            }
+          }
           if (!tokenVerified) {
             throw new Error(
               'Phiên đăng nhập chưa cập nhật xác minh email. Vui lòng đăng xuất rồi đăng nhập lại.'
@@ -196,41 +222,227 @@ export async function createCaroChallenge(params: {
 export async function acceptCaroChallenge(match: CaroMatchDoc): Promise<void> {
   const cleanId = sanitizeId(match.matchId);
   const path = `caro_matches/${cleanId}`;
-  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
-    await updateDoc(doc(db, 'caro_matches', cleanId), {
-      status: 'active',
-      turnUid: match.challengerUid,
-      updatedAt: serverTimestamp(),
-    });
-  });
+  const docRef = doc(db, 'caro_matches', cleanId);
+
+  await runCaroMutationWithRetry(
+    OperationType.UPDATE,
+    path,
+    async () => {
+      await updateDoc(docRef, {
+        status: 'active',
+        turnUid: match.challengerUid,
+        updatedAt: serverTimestamp(),
+      });
+    },
+    async () => {
+      const latest = await getCaroDocPreferServer(docRef);
+      if (latest?.status === 'active') {
+        return undefined;
+      }
+      if (latest?.status === 'cancelled') {
+        throw new Error('Người thách đấu vừa hủy kèo Cờ Ca Rô này.');
+      }
+      if (latest?.status === 'declined' || latest?.status === 'finished') {
+        throw new Error('Kèo Cờ Ca Rô này không còn ở trạng thái chờ.');
+      }
+      return null;
+    }
+  );
 }
 
 export async function declineCaroChallenge(matchId: string): Promise<void> {
   const cleanId = sanitizeId(matchId);
   const path = `caro_matches/${cleanId}`;
-  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
-    await updateDoc(doc(db, 'caro_matches', cleanId), {
-      status: 'declined',
-      updatedAt: serverTimestamp(),
-    });
-  });
+  const docRef = doc(db, 'caro_matches', cleanId);
+
+  await runCaroMutationWithRetry(
+    OperationType.UPDATE,
+    path,
+    async () => {
+      await updateDoc(docRef, {
+        status: 'declined',
+        updatedAt: serverTimestamp(),
+      });
+    },
+    async () => {
+      const latest = await getCaroDocPreferServer(docRef);
+      if (latest && latest.status !== 'pending') {
+        return undefined;
+      }
+      return null;
+    }
+  );
 }
 
 export async function cancelCaroChallenge(matchId: string): Promise<void> {
   const cleanId = sanitizeId(matchId);
   const path = `caro_matches/${cleanId}`;
-  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
-    await updateDoc(doc(db, 'caro_matches', cleanId), {
-      status: 'cancelled',
+  const docRef = doc(db, 'caro_matches', cleanId);
+
+  await runCaroMutationWithRetry(
+    OperationType.UPDATE,
+    path,
+    async () => {
+      await updateDoc(docRef, {
+        status: 'cancelled',
+        updatedAt: serverTimestamp(),
+      });
+    },
+    async () => {
+      const latest = await getCaroDocPreferServer(docRef);
+      if (latest?.status === 'cancelled') {
+        return undefined;
+      }
+      if (latest?.status === 'active') {
+        throw new Error('Đối thủ vừa nhận kèo rồi — hãy vào bàn đấu nhé!');
+      }
+      if (latest && latest.status !== 'pending') {
+        return undefined;
+      }
+      return null;
+    }
+  );
+}
+
+interface CaroTurnPlan {
+  patch: {
+    board: string;
+    turnUid: string;
+    status: 'active' | 'finished';
+    outcome: CaroMatchOutcome;
+    winnerUid: string;
+    winningLine: number[];
+    moveCount: number;
+    placedCount: number;
+    lastMoveByUid: string;
+    lastMoveIndex: number;
+    lastAnsweredCorrect: boolean;
+    lastQuestionSummary: string;
+    challengerWrongCount: number;
+    opponentWrongCount: number;
+    updatedAt: ReturnType<typeof serverTimestamp>;
+  };
+  result: {
+    status: 'active' | 'finished';
+    outcome: CaroMatchOutcome;
+    winnerUid: string;
+  };
+}
+
+function buildCaroTurnPlan(
+  current: CaroMatchDoc,
+  playerUid: string,
+  safeCellIndex: number,
+  answeredCorrect: boolean,
+  questionSummary: string
+): CaroTurnPlan {
+  if (current.status !== 'active') {
+    throw new Error('Ván Cờ Ca Rô này đã kết thúc.');
+  }
+  if (current.turnUid !== playerUid) {
+    throw new Error('Chưa đến lượt của bạn hoặc lượt đi vừa cập nhật.');
+  }
+
+  const isChallenger = playerUid === current.challengerUid;
+  const isOpponent = playerUid === current.opponentUid;
+  if (!isChallenger && !isOpponent) {
+    throw new Error('Bạn không thuộc ván Cờ Ca Rô này.');
+  }
+
+  const nextTurnUid = isChallenger ? current.opponentUid : current.challengerUid;
+  const playerMark: '1' | '2' = isChallenger ? '1' : '2';
+
+  const safeBoard =
+    typeof current.board === 'string' && /^[012]{100}$/.test(current.board)
+      ? current.board
+      : CARO_EMPTY_BOARD;
+
+  if (
+    !Number.isInteger(safeCellIndex) ||
+    safeCellIndex < 0 ||
+    safeCellIndex >= CARO_CELL_COUNT ||
+    safeBoard[safeCellIndex] !== '0'
+  ) {
+    throw new Error('Ô cờ này đã được đánh hoặc không hợp lệ.');
+  }
+
+  const baseMoveCount = Math.max(0, Math.floor(Number(current.moveCount ?? 0) || 0));
+  const basePlacedCount = Math.max(0, Math.floor(Number(current.placedCount ?? 0) || 0));
+  const baseChallengerWrong = Math.max(
+    0,
+    Math.floor(Number(current.challengerWrongCount ?? 0) || 0)
+  );
+  const baseOpponentWrong = Math.max(
+    0,
+    Math.floor(Number(current.opponentWrongCount ?? 0) || 0)
+  );
+
+  let nextBoard = safeBoard;
+  let nextPlacedCount = basePlacedCount;
+  let nextStatus: 'active' | 'finished' = 'active';
+  let nextOutcome: CaroMatchOutcome = '';
+  let nextWinnerUid = '';
+  let nextWinningLine: number[] = [];
+
+  if (answeredCorrect) {
+    nextBoard = setCaroBoardCell(safeBoard, safeCellIndex, playerMark);
+    nextPlacedCount += 1;
+
+    const evaluation = evaluateCaroBoard(nextBoard);
+    if (evaluation.winnerMark === '1') {
+      nextStatus = 'finished';
+      nextOutcome = 'challenger_win';
+      nextWinnerUid = current.challengerUid;
+      nextWinningLine = evaluation.winningLine;
+    } else if (evaluation.winnerMark === '2') {
+      nextStatus = 'finished';
+      nextOutcome = 'opponent_win';
+      nextWinnerUid = current.opponentUid;
+      nextWinningLine = evaluation.winningLine;
+    } else if (evaluation.isFull || nextPlacedCount >= CARO_CELL_COUNT) {
+      nextStatus = 'finished';
+      nextOutcome = 'draw';
+      nextWinnerUid = '';
+      nextWinningLine = [];
+    }
+  }
+
+  const summary = questionSummary.trim().slice(0, 180);
+
+  return {
+    patch: {
+      board: nextBoard,
+      turnUid: nextTurnUid,
+      status: nextStatus,
+      outcome: nextOutcome,
+      winnerUid: nextWinnerUid,
+      winningLine: nextWinningLine,
+      moveCount: baseMoveCount + 1,
+      placedCount: nextPlacedCount,
+      lastMoveByUid: playerUid,
+      lastMoveIndex: safeCellIndex,
+      lastAnsweredCorrect: Boolean(answeredCorrect),
+      lastQuestionSummary: summary,
+      challengerWrongCount:
+        baseChallengerWrong + (!answeredCorrect && isChallenger ? 1 : 0),
+      opponentWrongCount:
+        baseOpponentWrong + (!answeredCorrect && !isChallenger ? 1 : 0),
       updatedAt: serverTimestamp(),
-    });
-  });
+    },
+    result: {
+      status: nextStatus,
+      outcome: nextOutcome,
+      winnerUid: nextWinnerUid,
+    },
+  };
 }
 
 /**
  * Submit a player's A1/A2 quiz outcome for a target cell:
- * - If answeredCorrect === true: places X ('1') or O ('2') at cellIndex, checks 5-in-a-row win or 100-cell draw, passes turn.
- * - If answeredCorrect === false: keeps board unchanged, increments player's wrong count, passes turn to opponent.
+ * - Tier 1: Atomic Firestore transaction (`runTransaction`).
+ * - Tier 2: Fresh server snapshot (`getDocFromServer`) + direct `updateDoc` fallback
+ *   when `runTransaction` hits mobile/WebView permission or precondition quirks
+ *   (still atomically protected by Firestore Rules `turnUid` + `moveCount + 1`).
  */
 export async function submitCaroTurn(params: {
   matchId: string;
@@ -248,114 +460,143 @@ export async function submitCaroTurn(params: {
   const docRef = doc(db, 'caro_matches', cleanId);
   const safeCellIndex = Math.floor(Number(params.cellIndex));
 
-  return runCaroMutationWithRetry(OperationType.UPDATE, path, () =>
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại rồi tiếp tục ván Cờ Ca Rô.');
+  }
+  const activeUid = currentUser.uid;
+  if (params.playerUid && params.playerUid !== activeUid) {
+    throw new Error('Tài khoản đang đăng nhập không khớp với người chơi trong ván cờ.');
+  }
+
+  const runTx = () =>
     runTransaction(db, async (tx) => {
       const snap = await tx.get(docRef);
       if (!snap.exists()) {
         throw new Error('Không tìm thấy ván Cờ Ca Rô.');
       }
-
       const current = snap.data() as CaroMatchDoc;
-      if (current.status !== 'active') {
-        throw new Error('Ván Cờ Ca Rô này đã kết thúc.');
-      }
-      if (current.turnUid !== params.playerUid) {
-        throw new Error('Chưa đến lượt của bạn.');
-      }
-
-      const isChallenger = params.playerUid === current.challengerUid;
-      const isOpponent = params.playerUid === current.opponentUid;
-      if (!isChallenger && !isOpponent) {
-        throw new Error('Bạn không thuộc ván Cờ Ca Rô này.');
-      }
-
-      const nextTurnUid = isChallenger ? current.opponentUid : current.challengerUid;
-      const playerMark: '1' | '2' = isChallenger ? '1' : '2';
-
-      const safeBoard =
-        typeof current.board === 'string' && /^[012]{100}$/.test(current.board)
-          ? current.board
-          : CARO_EMPTY_BOARD;
-
-      if (
-        !Number.isInteger(safeCellIndex) ||
-        safeCellIndex < 0 ||
-        safeCellIndex >= CARO_CELL_COUNT ||
-        safeBoard[safeCellIndex] !== '0'
-      ) {
-        throw new Error('Ô cờ này đã được đánh hoặc không hợp lệ.');
-      }
-
-      const baseMoveCount = Math.max(0, Math.floor(Number(current.moveCount ?? 0) || 0));
-      const basePlacedCount = Math.max(0, Math.floor(Number(current.placedCount ?? 0) || 0));
-      const baseChallengerWrong = Math.max(
-        0,
-        Math.floor(Number(current.challengerWrongCount ?? 0) || 0)
+      const plan = buildCaroTurnPlan(
+        current,
+        activeUid,
+        safeCellIndex,
+        params.answeredCorrect,
+        params.questionSummary
       );
-      const baseOpponentWrong = Math.max(
-        0,
-        Math.floor(Number(current.opponentWrongCount ?? 0) || 0)
-      );
+      tx.update(docRef, plan.patch);
+      return plan.result;
+    });
 
-      let nextBoard = safeBoard;
-      let nextPlacedCount = basePlacedCount;
-      let nextStatus: 'active' | 'finished' = 'active';
-      let nextOutcome: CaroMatchOutcome = '';
-      let nextWinnerUid = '';
-      let nextWinningLine: number[] = [];
+  const runDirectUpdateFallback = async () => {
+    const fresh = await getCaroDocPreferServer(docRef);
+    if (!fresh) {
+      throw new Error('Không tìm thấy ván Cờ Ca Rô.');
+    }
+    const plan = buildCaroTurnPlan(
+      fresh,
+      activeUid,
+      safeCellIndex,
+      params.answeredCorrect,
+      params.questionSummary
+    );
+    await updateDoc(docRef, plan.patch);
+    return plan.result;
+  };
 
-      if (params.answeredCorrect) {
-        nextBoard = setCaroBoardCell(safeBoard, safeCellIndex, playerMark);
-        nextPlacedCount += 1;
+  try {
+    return await runTx();
+  } catch (primaryErr) {
+    if (isFirestoreQuotaError(primaryErr)) {
+      throw primaryErr;
+    }
 
-        const evaluation = evaluateCaroBoard(nextBoard);
-        if (evaluation.winnerMark === '1') {
-          nextStatus = 'finished';
-          nextOutcome = 'challenger_win';
-          nextWinnerUid = current.challengerUid;
-          nextWinningLine = evaluation.winningLine;
-        } else if (evaluation.winnerMark === '2') {
-          nextStatus = 'finished';
-          nextOutcome = 'opponent_win';
-          nextWinnerUid = current.opponentUid;
-          nextWinningLine = evaluation.winningLine;
-        } else if (evaluation.isFull || nextPlacedCount >= CARO_CELL_COUNT) {
-          nextStatus = 'finished';
-          nextOutcome = 'draw';
-          nextWinnerUid = '';
-          nextWinningLine = [];
+    const permOrTxErr =
+      isPermissionLikeError(primaryErr) || isRecoverableCaroTxError(primaryErr);
+
+    if (!permOrTxErr) {
+      if (primaryErr instanceof Error && !primaryErr.message.trim().startsWith('{')) {
+        throw primaryErr;
+      }
+      handleFirestoreError(primaryErr, OperationType.UPDATE, path);
+    }
+
+    const tokenVerified = await refreshCaroAuthToken();
+    try {
+      return await runTx();
+    } catch (retryTxErr) {
+      if (isFirestoreQuotaError(retryTxErr)) {
+        throw retryTxErr;
+      }
+
+      if (!isPermissionLikeError(retryTxErr) && !isRecoverableCaroTxError(retryTxErr)) {
+        if (retryTxErr instanceof Error && !retryTxErr.message.trim().startsWith('{')) {
+          throw retryTxErr;
         }
+        handleFirestoreError(retryTxErr, OperationType.UPDATE, path);
       }
 
-      const summary = params.questionSummary.trim().slice(0, 240);
+      // Tier 2: Direct server-backed updateDoc fallback
+      try {
+        return await runDirectUpdateFallback();
+      } catch (fallbackErr) {
+        if (isFirestoreQuotaError(fallbackErr)) {
+          throw fallbackErr;
+        }
+        if (
+          fallbackErr instanceof Error &&
+          !isPermissionLikeError(fallbackErr) &&
+          !fallbackErr.message.trim().startsWith('{')
+        ) {
+          throw fallbackErr;
+        }
 
-      tx.update(docRef, {
-        board: nextBoard,
-        turnUid: nextTurnUid,
-        status: nextStatus,
-        outcome: nextOutcome,
-        winnerUid: nextWinnerUid,
-        winningLine: nextWinningLine,
-        moveCount: baseMoveCount + 1,
-        placedCount: nextPlacedCount,
-        lastMoveByUid: params.playerUid,
-        lastMoveIndex: safeCellIndex,
-        lastAnsweredCorrect: Boolean(params.answeredCorrect),
-        lastQuestionSummary: summary,
-        challengerWrongCount:
-          baseChallengerWrong + (!params.answeredCorrect && isChallenger ? 1 : 0),
-        opponentWrongCount:
-          baseOpponentWrong + (!params.answeredCorrect && !isChallenger ? 1 : 0),
-        updatedAt: serverTimestamp(),
-      });
+        if (!tokenVerified) {
+          throw new Error(
+            'Phiên đăng nhập chưa cập nhật xác minh email. Vui lòng đăng xuất rồi đăng nhập lại.'
+          );
+        }
 
-      return {
-        status: nextStatus,
-        outcome: nextOutcome,
-        winnerUid: nextWinnerUid,
-      };
-    })
-  );
+        const latest = await getCaroDocPreferServer(docRef);
+        if (latest) {
+          if (latest.status !== 'active') {
+            throw new Error('Ván Cờ Ca Rô này vừa kết thúc.');
+          }
+          if (latest.turnUid !== activeUid) {
+            throw new Error('Lượt đi vừa chuyển sang đối thủ.');
+          }
+          if (latest.board?.[safeCellIndex] !== '0') {
+            throw new Error('Ô cờ này vừa được đánh rồi.');
+          }
+        }
+
+        const errCode =
+          (fallbackErr as { code?: string } | null)?.code ||
+          (retryTxErr as { code?: string } | null)?.code ||
+          'permission-denied';
+        const diagTurnMatch = latest ? latest.turnUid === activeUid : 'na';
+        const diagMove = latest ? latest.moveCount : -1;
+        const diagPlaced = latest ? latest.placedCount : -1;
+        const diagParticipant = latest ? latest.participants.includes(activeUid) : 'na';
+
+        console.error('Caro submitCaroTurn failed after tx + fallback:', {
+          matchId: cleanId,
+          activeUid,
+          tokenVerified,
+          diagTurnMatch,
+          diagMove,
+          diagPlaced,
+          diagParticipant,
+          primaryErr,
+          retryTxErr,
+          fallbackErr,
+        });
+
+        throw new Error(
+          `Không thể lưu nước đi Cờ Ca Rô lúc này (${errCode}, ev=${tokenVerified}, t=${diagTurnMatch}, p=${diagParticipant}, m=${diagMove}). Vui lòng tải lại trang hoặc đăng nhập lại.`
+        );
+      }
+    }
+  }
 }
 
 export async function surrenderCaroMatch(params: {
@@ -365,20 +606,33 @@ export async function surrenderCaroMatch(params: {
 }): Promise<void> {
   const cleanId = sanitizeId(params.match.matchId);
   const path = `caro_matches/${cleanId}`;
-  const isChallenger = params.playerUid === params.match.challengerUid;
+  const docRef = doc(db, 'caro_matches', cleanId);
+  const activeUid = auth.currentUser?.uid || params.playerUid;
+  const isChallenger = activeUid === params.match.challengerUid;
   const outcome: CaroMatchOutcome = isChallenger ? 'opponent_win' : 'challenger_win';
   const winnerUid = isChallenger ? params.match.opponentUid : params.match.challengerUid;
 
-  await runCaroMutationWithRetry(OperationType.UPDATE, path, async () => {
-    await updateDoc(doc(db, 'caro_matches', cleanId), {
-      status: 'finished',
-      outcome,
-      winnerUid,
-      lastMoveByUid: params.playerUid,
-      lastQuestionSummary: `${sanitizeName(params.playerName)} đã xin đầu hàng.`,
-      updatedAt: serverTimestamp(),
-    });
-  });
+  await runCaroMutationWithRetry(
+    OperationType.UPDATE,
+    path,
+    async () => {
+      await updateDoc(docRef, {
+        status: 'finished',
+        outcome,
+        winnerUid,
+        lastMoveByUid: activeUid,
+        lastQuestionSummary: `${sanitizeName(params.playerName)} đã xin đầu hàng.`,
+        updatedAt: serverTimestamp(),
+      });
+    },
+    async () => {
+      const latest = await getCaroDocPreferServer(docRef);
+      if (latest?.status === 'finished') {
+        return undefined;
+      }
+      return null;
+    }
+  );
 }
 
 export async function markCaroMatchSettled(

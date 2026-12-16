@@ -473,7 +473,6 @@ export function CaroDuelManager() {
     if (!uid || matches.length === 0) return;
 
     const settledLocal = readSettledCaroIds(uid);
-    let newlySettled = false;
 
     for (const m of matches) {
       if (m.status !== 'finished') continue;
@@ -490,8 +489,6 @@ export function CaroDuelManager() {
       }
 
       settlingIdsRef.current.add(m.matchId);
-      settledLocal.add(m.matchId);
-      newlySettled = true;
 
       const opponentName = isChallenger ? m.opponentName : m.challengerName;
       const role = isChallenger ? 'challenger' : 'opponent';
@@ -515,15 +512,16 @@ export function CaroDuelManager() {
             outcome: settleOutcome,
             opponentName,
           });
+          const latestSettled = readSettledCaroIds(uid);
+          latestSettled.add(m.matchId);
+          writeSettledCaroIds(uid, latestSettled);
           await markCaroMatchSettled(m.matchId, role);
+        } catch {
+          // Will retry safely on next snapshot if settlement did not complete
         } finally {
           settlingIdsRef.current.delete(m.matchId);
         }
       })();
-    }
-
-    if (newlySettled) {
-      writeSettledCaroIds(uid, settledLocal);
     }
   }, [uid, matches, settleCaroDuelGems]);
 
@@ -599,6 +597,25 @@ export function CaroDuelManager() {
   useEffect(() => {
     setConfirmSurrenderId(null);
   }, [boardMatch?.matchId, modal.kind]);
+
+  // Close stale quiz gate if match finishes or turn changes externally
+  useEffect(() => {
+    if (!quizGate) return;
+    if (
+      !boardMatch ||
+      boardMatch.matchId !== quizGate.matchId ||
+      boardMatch.status !== 'active' ||
+      boardMatch.turnUid !== uid
+    ) {
+      if (!quizGate.submitting) {
+        if (quizAutoSubmitTimerRef.current !== null) {
+          window.clearTimeout(quizAutoSubmitTimerRef.current);
+          quizAutoSubmitTimerRef.current = null;
+        }
+        setQuizGate(null);
+      }
+    }
+  }, [boardMatch, quizGate, uid]);
 
   // --- Bet Controls ---
   const applyBetGems = (nextRaw: number) => {
@@ -790,8 +807,6 @@ export function CaroDuelManager() {
 
       setQuizGate((prev) => (prev ? { ...prev, submitting: true } : null));
       try {
-        usedQuestionIdsRef.current.add(gate.question.id);
-        pinnedTurnQuestionRef.current = null;
         await submitCaroTurn({
           matchId: gate.matchId,
           playerUid: uid,
@@ -799,6 +814,8 @@ export function CaroDuelManager() {
           answeredCorrect: isCorrect,
           questionSummary: summary,
         });
+        usedQuestionIdsRef.current.add(gate.question.id);
+        pinnedTurnQuestionRef.current = null;
         setQuizGate(null);
       } catch (err) {
         addToast(
@@ -1558,6 +1575,10 @@ export function CaroDuelManager() {
               <button
                 type="button"
                 onClick={() => {
+                  if (quizAutoSubmitTimerRef.current !== null) {
+                    window.clearTimeout(quizAutoSubmitTimerRef.current);
+                    quizAutoSubmitTimerRef.current = null;
+                  }
                   setQuizGate(null);
                   setModal({ kind: 'none' });
                 }}
