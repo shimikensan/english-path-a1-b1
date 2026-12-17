@@ -9,7 +9,7 @@ service cloud.firestore {
 
     // --- Reusable Hardened Primitives ---
     function isValidId(id) {
-      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+      return id is string && id.matches('^[a-zA-Z0-9_-]{1,128}$');
     }
 
     function incoming() {
@@ -40,9 +40,7 @@ service cloud.firestore {
 
     function isBootstrappedAdmin() {
       return isVerifiedUser()
-        && 'email' in request.auth.token
-        && request.auth.token.email is string
-        && request.auth.token.email.lower() == 'buocngoat2020@gmail.com';
+        && request.auth.token.get('email', '').lower() == 'buocngoat2020@gmail.com';
     }
 
     function isAdmin() {
@@ -55,6 +53,18 @@ service cloud.firestore {
       return isSignedIn()
         && !isBootstrappedAdmin()
         && exists(/databases/$(database)/documents/revoked_users/$(request.auth.uid));
+    }
+
+    function isActive() {
+      return isVerifiedUser() && !isRevokedUser();
+    }
+
+    function isStr(v, lo, hi) {
+      return v is string && v.size() >= lo && v.size() <= hi;
+    }
+
+    function isNum(v, lo, hi) {
+      return v is number && v >= lo && v <= hi;
     }
 
     function isValidAvatarUrl(val) {
@@ -74,89 +84,74 @@ service cloud.firestore {
 
     // --- Entity Validation Blueprints (Anti-Update-Gap) ---
     function isValidUserProfile(data) {
-      return data.keys().hasAll([
-          'uid', 'fullName', 'email', 'currentLevel', 'streakDays',
-          'lastStudyDate', 'dailyGoalMinutes', 'reminderEnabled', 'createdAt', 'lastLogin'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'fullName', 'email', 'currentLevel', 'streakDays',
           'lastStudyDate', 'dailyGoalMinutes', 'reminderEnabled', 'createdAt', 'lastLogin',
           'totalAccessSeconds', 'avatarUrl'
         ])
         && isValidId(data.uid)
-        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
-        && data.currentLevel is string && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
-        && data.streakDays is number && data.streakDays >= 0 && data.streakDays <= 10000
+        && isStr(data.fullName, 1, 100)
+        && isStr(data.email, 3, 200)
+        && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && isNum(data.streakDays, 0, 10000)
         && data.lastStudyDate is string && data.lastStudyDate.size() <= 20
-        && data.dailyGoalMinutes is number && data.dailyGoalMinutes >= 5 && data.dailyGoalMinutes <= 240
+        && isNum(data.dailyGoalMinutes, 5, 240)
         && data.reminderEnabled is bool
         && data.createdAt is timestamp
         && data.lastLogin is timestamp
-        && (!('totalAccessSeconds' in data) || (data.totalAccessSeconds is number && data.totalAccessSeconds >= 0 && data.totalAccessSeconds <= 315360000))
+        && (!('totalAccessSeconds' in data) || (isNum(data.totalAccessSeconds, 0, 315360000)))
         && (!('avatarUrl' in data) || isValidAvatarUrl(data.avatarUrl));
     }
 
     function isValidAdminRecord(data) {
-      return data.keys().hasAll(['uid', 'email', 'grantedBy', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
+      return data.keys().hasOnly(['uid', 'email', 'grantedBy', 'createdAt'])
         && isValidId(data.uid)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
-        && data.grantedBy is string && data.grantedBy.size() >= 1 && data.grantedBy.size() <= 128
+        && isStr(data.email, 3, 200)
+        && isStr(data.grantedBy, 1, 128)
         && data.createdAt is timestamp;
     }
 
     function isValidAdminSecurityVault(data) {
-      return data.keys().hasAll([
-          'configId', 'algorithm', 'iterations', 'saltHex', 'hashHex',
-          'updatedBy', 'updatedByEmail', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'configId', 'algorithm', 'iterations', 'saltHex', 'hashHex',
           'updatedBy', 'updatedByEmail', 'createdAt', 'updatedAt'
         ])
         && data.configId == 'vault'
         && data.algorithm == 'PBKDF2-SHA256'
-        && data.iterations is number && data.iterations >= 100000 && data.iterations <= 500000
-        && data.saltHex is string && data.saltHex.size() >= 16 && data.saltHex.size() <= 128 && data.saltHex.matches('^[0-9a-f]+$')
-        && data.hashHex is string && data.hashHex.size() >= 32 && data.hashHex.size() <= 128 && data.hashHex.matches('^[0-9a-f]+$')
+        && isNum(data.iterations, 100000, 500000)
+        && isStr(data.saltHex, 16, 128) && data.saltHex.matches('^[0-9a-f]+$')
+        && isStr(data.hashHex, 32, 128) && data.hashHex.matches('^[0-9a-f]+$')
         && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
-        && data.updatedByEmail is string && data.updatedByEmail.size() >= 3 && data.updatedByEmail.size() <= 200
+        && isStr(data.updatedByEmail, 3, 200)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidLevel(data) {
-      return data.keys().hasAll(['levelId', 'name', 'subtitle', 'description', 'order', 'isPublished', 'updatedAt'])
-        && data.keys().hasOnly(['levelId', 'name', 'subtitle', 'description', 'order', 'isPublished', 'updatedAt'])
+      return data.keys().hasOnly(['levelId', 'name', 'subtitle', 'description', 'order', 'isPublished', 'updatedAt'])
         && isValidId(data.levelId) && data.levelId.size() <= 32
-        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isStr(data.name, 1, 100)
         && data.subtitle is string && data.subtitle.size() <= 150
-        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
-        && data.order is number && data.order >= 1 && data.order <= 100
+        && isStr(data.description, 1, 600)
+        && isNum(data.order, 1, 100)
         && data.isPublished is bool
         && data.updatedAt is timestamp;
     }
 
     function isValidLesson(data) {
-      return data.keys().hasAll([
-          'lessonId', 'levelId', 'topic', 'topicOrder', 'title', 'description',
-          'order', 'estimatedMinutes', 'isPublished', 'vocabulary', 'sentencePatterns',
-          'grammar', 'quiz', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'lessonId', 'levelId', 'topic', 'topicOrder', 'title', 'description',
           'order', 'estimatedMinutes', 'isPublished', 'vocabulary', 'sentencePatterns',
           'grammar', 'quiz', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.lessonId) && data.lessonId.size() <= 80
         && isValidId(data.levelId) && data.levelId.size() <= 32
-        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 120
-        && data.topicOrder is number && data.topicOrder >= 1 && data.topicOrder <= 100
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
-        && data.description is string && data.description.size() >= 1 && data.description.size() <= 600
-        && data.order is number && data.order >= 1 && data.order <= 500
-        && data.estimatedMinutes is number && data.estimatedMinutes >= 5 && data.estimatedMinutes <= 180
+        && isStr(data.topic, 1, 120)
+        && isNum(data.topicOrder, 1, 100)
+        && isStr(data.title, 1, 160)
+        && isStr(data.description, 1, 600)
+        && isNum(data.order, 1, 500)
+        && isNum(data.estimatedMinutes, 5, 180)
         && data.isPublished is bool
         && data.vocabulary is list && data.vocabulary.size() <= 40
         && (data.vocabulary.size() == 0 || data.vocabulary[0] is map)
@@ -170,11 +165,7 @@ service cloud.firestore {
     }
 
     function isValidUserProgress(data) {
-      return data.keys().hasAll([
-          'uid', 'lessonId', 'levelId', 'vocabularyLearned', 'lessonCompleted',
-          'quizBestScore', 'quizAttempts', 'createdAt', 'lastStudyAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'lessonId', 'levelId', 'vocabularyLearned', 'lessonCompleted',
           'quizBestScore', 'quizAttempts', 'createdAt', 'lastStudyAt'
         ])
@@ -184,42 +175,33 @@ service cloud.firestore {
         && data.vocabularyLearned is list && data.vocabularyLearned.size() <= 40
         && (data.vocabularyLearned.size() == 0 || data.vocabularyLearned[0] is string)
         && data.lessonCompleted is bool
-        && data.quizBestScore is number && data.quizBestScore >= 0 && data.quizBestScore <= 100
-        && data.quizAttempts is number && data.quizAttempts >= 0 && data.quizAttempts <= 1000
+        && isNum(data.quizBestScore, 0, 100)
+        && isNum(data.quizAttempts, 0, 1000)
         && data.createdAt is timestamp
         && data.lastStudyAt is timestamp;
     }
 
     function isValidQuizResult(data) {
-      return data.keys().hasAll([
-          'uid', 'lessonId', 'lessonTitle', 'levelId', 'score', 'totalQuestions',
-          'correctAnswers', 'wrongAnswers', 'rating', 'durationSeconds', 'completedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'lessonId', 'lessonTitle', 'levelId', 'score', 'totalQuestions',
           'correctAnswers', 'wrongAnswers', 'rating', 'durationSeconds', 'completedAt'
         ])
         && isValidId(data.uid)
         && isValidId(data.lessonId) && data.lessonId.size() <= 80
-        && data.lessonTitle is string && data.lessonTitle.size() >= 1 && data.lessonTitle.size() <= 160
+        && isStr(data.lessonTitle, 1, 160)
         && isValidId(data.levelId) && data.levelId.size() <= 32
-        && data.score is number && data.score >= 0 && data.score <= 100
-        && data.totalQuestions is number && data.totalQuestions >= 1 && data.totalQuestions <= 100
-        && data.correctAnswers is number && data.correctAnswers >= 0 && data.correctAnswers <= 100
-        && data.wrongAnswers is number && data.wrongAnswers >= 0 && data.wrongAnswers <= 100
+        && isNum(data.score, 0, 100)
+        && isNum(data.totalQuestions, 1, 100)
+        && isNum(data.correctAnswers, 0, 100)
+        && isNum(data.wrongAnswers, 0, 100)
         && data.correctAnswers + data.wrongAnswers == data.totalQuestions
-        && data.rating is string && data.rating in ['Excellent', 'Very Good', 'Good', 'Need More Practice', 'Keep Learning']
-        && data.durationSeconds is number && data.durationSeconds >= 0 && data.durationSeconds <= 7200
+        && data.rating in ['Excellent', 'Very Good', 'Good', 'Need More Practice', 'Keep Learning']
+        && isNum(data.durationSeconds, 0, 7200)
         && data.completedAt is timestamp;
     }
 
     function isValidUserVocabulary(data) {
-      return data.keys().hasAll([
-          'uid', 'vocabularyId', 'lessonId', 'levelId', 'word', 'ipa',
-          'partOfSpeech', 'meaningVi', 'exampleEn', 'exampleVi',
-          'isFavorite', 'isLearned', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'vocabularyId', 'lessonId', 'levelId', 'word', 'ipa',
           'partOfSpeech', 'meaningVi', 'exampleEn', 'exampleVi',
           'isFavorite', 'isLearned', 'updatedAt'
@@ -228,10 +210,10 @@ service cloud.firestore {
         && isValidId(data.vocabularyId) && data.vocabularyId.size() <= 80
         && isValidId(data.lessonId) && data.lessonId.size() <= 80
         && isValidId(data.levelId) && data.levelId.size() <= 32
-        && data.word is string && data.word.size() >= 1 && data.word.size() <= 100
+        && isStr(data.word, 1, 100)
         && data.ipa is string && data.ipa.size() <= 100
-        && data.partOfSpeech is string && data.partOfSpeech.size() >= 1 && data.partOfSpeech.size() <= 40
-        && data.meaningVi is string && data.meaningVi.size() >= 1 && data.meaningVi.size() <= 250
+        && isStr(data.partOfSpeech, 1, 40)
+        && isStr(data.meaningVi, 1, 250)
         && data.exampleEn is string && data.exampleEn.size() <= 350
         && data.exampleVi is string && data.exampleVi.size() <= 350
         && data.isFavorite is bool
@@ -276,8 +258,8 @@ service cloud.firestore {
           'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline', 'monthlyExpHistory',
           'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
         ])
-        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && isStr(data.uid, 1, 128)
+        && isStr(data.displayName, 1, 100)
         && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
         && data.completedLessons >= 0 && data.completedLessons <= 500
         && data.totalLessons >= 1 && data.totalLessons <= 500
@@ -319,77 +301,64 @@ service cloud.firestore {
     }
 
     function isValidUserFeedback(data) {
-      return data.keys().hasAll([
-          'uid', 'userName', 'userEmail', 'userLevel', 'category', 'contextPage',
-          'title', 'content', 'rating', 'status', 'adminNote', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'userName', 'userEmail', 'userLevel', 'category', 'contextPage',
           'title', 'content', 'rating', 'status', 'adminNote', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.uid)
-        && data.userName is string && data.userName.size() >= 1 && data.userName.size() <= 100
-        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 200
-        && data.userLevel is string && data.userLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
-        && data.category is string && data.category in ['bug', 'content', 'feature', 'ui_ux', 'other']
+        && isStr(data.userName, 1, 100)
+        && isStr(data.userEmail, 3, 200)
+        && data.userLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && data.category in ['bug', 'content', 'feature', 'ui_ux', 'other']
         && data.contextPage is string && data.contextPage.size() <= 80
-        && data.title is string && data.title.size() >= 3 && data.title.size() <= 120
-        && data.content is string && data.content.size() >= 5 && data.content.size() <= 2000
-        && data.rating is number && data.rating >= 1 && data.rating <= 5
-        && data.status is string && data.status in ['new', 'reviewing', 'resolved', 'closed']
+        && isStr(data.title, 3, 120)
+        && isStr(data.content, 5, 2000)
+        && isNum(data.rating, 1, 5)
+        && data.status in ['new', 'reviewing', 'resolved', 'closed']
         && data.adminNote is string && data.adminNote.size() <= 1000
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidReadingPassage(data) {
-      return data.keys().hasAll([
-          'passageId', 'titleEn', 'titleVi', 'levelId', 'category',
-          'contentEn', 'contentVi', 'keyPhrases', 'estimatedMinutes',
-          'order', 'isPublished', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'passageId', 'titleEn', 'titleVi', 'levelId', 'category',
           'contentEn', 'contentVi', 'keyPhrases', 'estimatedMinutes',
           'order', 'isPublished', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.passageId) && data.passageId.size() <= 80
-        && data.titleEn is string && data.titleEn.size() >= 1 && data.titleEn.size() <= 160
-        && data.titleVi is string && data.titleVi.size() >= 1 && data.titleVi.size() <= 160
-        && data.levelId is string && data.levelId in ['A1', 'A2', 'B1', 'B2', 'C1']
-        && data.category is string && data.category.size() >= 1 && data.category.size() <= 60
-        && data.contentEn is string && data.contentEn.size() >= 10 && data.contentEn.size() <= 3000
-        && data.contentVi is string && data.contentVi.size() >= 10 && data.contentVi.size() <= 3500
+        && isStr(data.titleEn, 1, 160)
+        && isStr(data.titleVi, 1, 160)
+        && data.levelId in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && isStr(data.category, 1, 60)
+        && isStr(data.contentEn, 10, 3000)
+        && isStr(data.contentVi, 10, 3500)
         && data.keyPhrases is list && data.keyPhrases.size() <= 12
         && (data.keyPhrases.size() == 0 || data.keyPhrases[0] is map)
-        && data.estimatedMinutes is number && data.estimatedMinutes >= 1 && data.estimatedMinutes <= 30
-        && data.order is number && data.order >= 1 && data.order <= 500
+        && isNum(data.estimatedMinutes, 1, 30)
+        && isNum(data.order, 1, 500)
         && data.isPublished is bool
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidRevokedUser(data) {
-      return data.keys().hasAll([
-          'uid', 'email', 'fullName', 'reason', 'revokedBy', 'revokedByEmail', 'revokedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'email', 'fullName', 'reason', 'revokedBy', 'revokedByEmail', 'revokedAt'
         ])
         && isValidId(data.uid)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
-        && data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100
+        && isStr(data.email, 3, 200)
+        && isStr(data.fullName, 1, 100)
         && data.reason is string && data.reason.size() <= 300
         && isValidId(data.revokedBy) && data.revokedBy == request.auth.uid
-        && data.revokedByEmail is string && data.revokedByEmail.size() >= 3 && data.revokedByEmail.size() <= 200
+        && isStr(data.revokedByEmail, 3, 200)
         && data.revokedAt is timestamp;
     }
 
     function isValidClubPilotEquipped(gear) {
       return gear is map
-        && gear.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
         && gear.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
-        && (!('gender' in gear) || (gear.gender is string && gear.gender in ['male', 'female']))
+        && (!('gender' in gear) || (gear.gender in ['male', 'female']))
         && isValidId(gear.helmet)
         && isValidId(gear.goggles)
         && isValidId(gear.suit)
@@ -399,38 +368,30 @@ service cloud.firestore {
     }
 
     function isValidClubMember(data) {
-      return data.keys().hasAll([
-          'uid', 'displayName', 'currentLevel', 'avatarGender', 'statusText',
-          'posX', 'posZ', 'rotationY', 'isOnline', 'joinedAt', 'lastActiveAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'displayName', 'currentLevel', 'avatarGender', 'pilotEquipped',
           'statusText', 'posX', 'posZ', 'rotationY', 'isOnline', 'joinedAt', 'lastActiveAt'
         ])
         && isValidId(data.uid)
-        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
-        && data.currentLevel is string && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
-        && data.avatarGender is string && data.avatarGender in ['male', 'female']
+        && isStr(data.displayName, 1, 100)
+        && data.currentLevel in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && data.avatarGender in ['male', 'female']
         && (!('pilotEquipped' in data) || isValidClubPilotEquipped(data.pilotEquipped))
         && data.statusText is string && data.statusText.size() <= 120
-        && data.posX is number && data.posX >= -20 && data.posX <= 20
-        && data.posZ is number && data.posZ >= -20 && data.posZ <= 20
-        && data.rotationY is number && data.rotationY >= -10 && data.rotationY <= 10
+        && isNum(data.posX, -20, 20)
+        && isNum(data.posZ, -20, 20)
+        && isNum(data.rotationY, -10, 10)
         && data.isOnline is bool
         && data.joinedAt is timestamp
         && data.lastActiveAt is timestamp;
     }
 
     function isValidClubMessage(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'pairId', 'participants', 'senderUid', 'senderName',
           'senderAvatar', 'receiverUid', 'text', 'createdAt'
         ])
-        && data.keys().hasOnly([
-          'pairId', 'participants', 'senderUid', 'senderName',
-          'senderAvatar', 'receiverUid', 'text', 'createdAt'
-        ])
-        && data.pairId is string && data.pairId.size() >= 3 && data.pairId.size() <= 260 && data.pairId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isStr(data.pairId, 3, 260) && data.pairId.matches('^[a-zA-Z0-9_\\-]+$')
         && data.participants is list && data.participants.size() == 2
         && data.participants[0] is string && data.participants[1] is string
         && isValidId(data.senderUid)
@@ -438,26 +399,21 @@ service cloud.firestore {
         && data.senderUid != data.receiverUid
         && data.senderUid in data.participants
         && data.receiverUid in data.participants
-        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
-        && data.senderAvatar is string && data.senderAvatar in ['male', 'female']
-        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && isStr(data.senderName, 1, 100)
+        && data.senderAvatar in ['male', 'female']
+        && isStr(data.text, 1, 1000)
         && data.createdAt is timestamp;
     }
 
     function isValidClubMusicConfig(data) {
-      return data.keys().hasAll([
-          'configId', 'mode', 'title', 'artist', 'audioUrl', 'fileName',
-          'storedFileName', 'mimeType', 'fileSizeBytes', 'defaultVolume',
-          'enabled', 'updatedBy', 'updatedByName', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'configId', 'mode', 'title', 'artist', 'audioUrl', 'fileName',
           'storedFileName', 'mimeType', 'fileSizeBytes', 'defaultVolume',
           'enabled', 'updatedBy', 'updatedByName', 'updatedAt'
         ])
         && data.configId is string && data.configId == 'music'
-        && data.mode is string && data.mode in ['builtin_see_you_again', 'uploaded']
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.mode in ['builtin_see_you_again', 'uploaded']
+        && isStr(data.title, 1, 120)
         && data.artist is string && data.artist.size() <= 100
         && data.audioUrl is string && data.audioUrl.size() <= 300
         && (
@@ -473,29 +429,26 @@ service cloud.firestore {
         && data.fileName is string && data.fileName.size() <= 160
         && data.storedFileName is string && data.storedFileName.size() <= 120
         && data.mimeType is string && data.mimeType.size() <= 60
-        && data.fileSizeBytes is number && data.fileSizeBytes >= 0 && data.fileSizeBytes <= 20971520
-        && data.defaultVolume is number && data.defaultVolume >= 0 && data.defaultVolume <= 1
+        && isNum(data.fileSizeBytes, 0, 20971520)
+        && isNum(data.defaultVolume, 0, 1)
         && data.enabled is bool
         && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
-        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100
+        && isStr(data.updatedByName, 1, 100)
         && data.updatedAt is timestamp;
     }
 
     function isValidClubMusicChunk(data) {
-      return data.keys().hasAll([
-          'trackId', 'chunkIndex', 'totalChunks', 'mimeType', 'dataBase64', 'updatedBy', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'trackId', 'chunkIndex', 'totalChunks', 'mimeType', 'dataBase64', 'updatedBy', 'updatedAt'
         ])
         && data.trackId is string && data.trackId.matches('^club_bgm_[0-9]+_[a-f0-9]{12}$')
         && data.chunkIndex is int && data.chunkIndex >= 0 && data.chunkIndex < 40
         && data.totalChunks is int && data.totalChunks >= 1 && data.totalChunks <= 40
         && data.chunkIndex < data.totalChunks
-        && data.mimeType is string && data.mimeType in [
+        && data.mimeType in [
           'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4', 'audio/webm', 'audio/aac', 'audio/flac'
         ]
-        && data.dataBase64 is string && data.dataBase64.size() >= 1 && data.dataBase64.size() <= 680000
+        && isStr(data.dataBase64, 1, 680000)
         && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
         && data.updatedAt is timestamp;
     }
@@ -505,13 +458,10 @@ service cloud.firestore {
         && lw.keys().hasOnly([
           'lastDailySpinDate', 'extraSpins', 'totalSpins', 'totalGemsWon', 'lastRewardLabel', 'recentHistory'
         ])
-        && lw.keys().hasAll([
-          'lastDailySpinDate', 'extraSpins', 'totalSpins', 'totalGemsWon', 'lastRewardLabel', 'recentHistory'
-        ])
         && lw.lastDailySpinDate is string && lw.lastDailySpinDate.size() <= 10
-        && lw.extraSpins is number && lw.extraSpins >= 0 && lw.extraSpins <= 50
-        && lw.totalSpins is number && lw.totalSpins >= 0 && lw.totalSpins <= 100000
-        && lw.totalGemsWon is number && lw.totalGemsWon >= 0 && lw.totalGemsWon <= 10000000
+        && isNum(lw.extraSpins, 0, 50)
+        && isNum(lw.totalSpins, 0, 100000)
+        && isNum(lw.totalGemsWon, 0, 10000000)
         && lw.lastRewardLabel is string && lw.lastRewardLabel.size() <= 80
         && lw.recentHistory is list
         && lw.recentHistory.size() <= 8;
@@ -522,13 +472,10 @@ service cloud.firestore {
         && dc.keys().hasOnly([
           'lastCheckInDate', 'streakDays', 'totalCheckIns', 'totalGemsEarned', 'recentDates'
         ])
-        && dc.keys().hasAll([
-          'lastCheckInDate', 'streakDays', 'totalCheckIns', 'totalGemsEarned', 'recentDates'
-        ])
         && dc.lastCheckInDate is string && dc.lastCheckInDate.size() <= 10
-        && dc.streakDays is number && dc.streakDays >= 0 && dc.streakDays <= 10000
-        && dc.totalCheckIns is number && dc.totalCheckIns >= 0 && dc.totalCheckIns <= 100000
-        && dc.totalGemsEarned is number && dc.totalGemsEarned >= 0 && dc.totalGemsEarned <= 100000000
+        && isNum(dc.streakDays, 0, 10000)
+        && isNum(dc.totalCheckIns, 0, 100000)
+        && isNum(dc.totalGemsEarned, 0, 100000000)
         && dc.recentDates is list
         && dc.recentDates.size() <= 7;
     }
@@ -537,18 +484,15 @@ service cloud.firestore {
       return data.keys().hasOnly([
           'uid', 'pilotGender', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'bonusExp', 'luckyWheel', 'dailyCheckIn', 'updatedAt'
         ])
-        && data.keys().hasAll([
-          'uid', 'ownedItemIds', 'equipped', 'spentGems', 'bonusGems', 'updatedAt'
-        ])
         && isValidId(data.uid)
-        && (!('pilotGender' in data) || (data.pilotGender is string && data.pilotGender in ['male', 'female']))
+        && (!('pilotGender' in data) || (data.pilotGender in ['male', 'female']))
         && data.ownedItemIds is list
         && data.ownedItemIds.size() >= 1
         && data.ownedItemIds.size() <= 100
         && data.equipped is map
         && data.equipped.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft'])
         && data.equipped.keys().hasAll(['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
-        && (!('gender' in data.equipped) || (data.equipped.gender is string && data.equipped.gender in ['male', 'female']))
+        && (!('gender' in data.equipped) || (data.equipped.gender in ['male', 'female']))
         && isValidId(data.equipped.helmet)
         && isValidId(data.equipped.goggles)
         && isValidId(data.equipped.suit)
@@ -556,9 +500,9 @@ service cloud.firestore {
         && isValidId(data.equipped.backpack)
         && isValidId(data.equipped.companion)
         && (!('aircraft' in data.equipped) || isValidId(data.equipped.aircraft))
-        && data.spentGems is number && data.spentGems >= 0 && data.spentGems <= 100000000
-        && data.bonusGems is number && data.bonusGems >= 0 && data.bonusGems <= 100000000
-        && (!('bonusExp' in data) || (data.bonusExp is number && data.bonusExp >= 0 && data.bonusExp <= 100000000))
+        && isNum(data.spentGems, 0, 100000000)
+        && isNum(data.bonusGems, 0, 100000000)
+        && (!('bonusExp' in data) || (isNum(data.bonusExp, 0, 100000000)))
         && (!('luckyWheel' in data) || isValidLuckyWheelState(data.luckyWheel))
         && (!('dailyCheckIn' in data) || isValidDailyCheckInState(data.dailyCheckIn))
         && data.updatedAt is timestamp;
@@ -566,10 +510,6 @@ service cloud.firestore {
 
     function isValidFarmTheftEvent(ev) {
       return ev is map
-        && ev.keys().hasAll([
-          'eventId', 'thiefUid', 'thiefName', 'plotIndex',
-          'levelId', 'fullRewardGems', 'thiefGainedGems', 'stealth', 'stolenAtMs'
-        ])
         && ev.keys().hasOnly([
           'eventId', 'thiefUid', 'thiefName', 'plotIndex',
           'levelId', 'fullRewardGems', 'thiefGainedGems', 'stealth', 'stolenAtMs'
@@ -577,9 +517,9 @@ service cloud.firestore {
         && isValidId(ev.eventId)
         && ev.thiefUid is string
         && (ev.thiefUid == 'anonymous' || isValidId(ev.thiefUid))
-        && ev.thiefName is string && ev.thiefName.size() >= 1 && ev.thiefName.size() <= 100
+        && isStr(ev.thiefName, 1, 100)
         && ev.plotIndex is number && ev.plotIndex >= 0 && ev.plotIndex < 12
-        && ev.levelId is string && ev.levelId in ['A1', 'A2', 'B1', 'B2', 'C1']
+        && ev.levelId in ['A1', 'A2', 'B1', 'B2', 'C1']
         && ev.fullRewardGems is number
         && (
           (ev.levelId == 'A1' && ev.fullRewardGems in [50, 100])
@@ -588,7 +528,7 @@ service cloud.firestore {
           || (ev.levelId == 'B2' && ev.fullRewardGems in [200, 400])
           || (ev.levelId == 'C1' && ev.fullRewardGems in [250, 500])
         )
-        && ev.thiefGainedGems is number && ev.thiefGainedGems >= 25 && ev.thiefGainedGems <= 500
+        && isNum(ev.thiefGainedGems, 25, 500)
         && ev.stealth is bool
         && (
           (ev.stealth == false && ev.thiefUid != 'anonymous' && ev.thiefGainedGems == ev.fullRewardGems)
@@ -598,11 +538,7 @@ service cloud.firestore {
     }
 
     function isValidPilotFarm(data) {
-      return data.keys().hasAll([
-          'uid', 'plots', 'totalPlanted', 'totalHarvested',
-          'totalWitheredCleared', 'totalGemsSpent', 'totalGemsEarned', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'uid', 'plots', 'totalPlanted', 'totalHarvested',
           'totalWitheredCleared', 'totalGemsSpent', 'totalGemsEarned', 'recentThefts', 'updatedAt'
         ])
@@ -618,11 +554,11 @@ service cloud.firestore {
             && (data.recentThefts.size() == 0 || isValidFarmTheftEvent(data.recentThefts[0]))
           )
         )
-        && data.totalPlanted is number && data.totalPlanted >= 0 && data.totalPlanted <= 1000000
-        && data.totalHarvested is number && data.totalHarvested >= 0 && data.totalHarvested <= 1000000
-        && data.totalWitheredCleared is number && data.totalWitheredCleared >= 0 && data.totalWitheredCleared <= 1000000
-        && data.totalGemsSpent is number && data.totalGemsSpent >= 0 && data.totalGemsSpent <= 100000000
-        && data.totalGemsEarned is number && data.totalGemsEarned >= 0 && data.totalGemsEarned <= 100000000
+        && isNum(data.totalPlanted, 0, 1000000)
+        && isNum(data.totalHarvested, 0, 1000000)
+        && isNum(data.totalWitheredCleared, 0, 1000000)
+        && isNum(data.totalGemsSpent, 0, 100000000)
+        && isNum(data.totalGemsEarned, 0, 100000000)
         && data.updatedAt is timestamp;
     }
 
@@ -636,14 +572,14 @@ service cloud.firestore {
         && data.keys().size() == 17
         && isValidId(data.listingId)
         && isValidId(data.sellerUid)
-        && data.sellerName is string && data.sellerName.size() >= 1 && data.sellerName.size() <= 100
+        && isStr(data.sellerName, 1, 100)
         && isValidId(data.itemId)
-        && data.slot is string && data.slot in ['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft']
-        && data.itemNameVi is string && data.itemNameVi.size() >= 1 && data.itemNameVi.size() <= 120
-        && data.rarity is string && data.rarity in ['rare', 'epic', 'legendary']
-        && data.originalPriceGems is number && data.originalPriceGems >= 1 && data.originalPriceGems <= 100000
-        && data.askingPriceGems is number && data.askingPriceGems >= 1 && data.askingPriceGems <= 1000000
-        && data.status is string && data.status in ['active', 'sold', 'cancelled']
+        && data.slot in ['helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion', 'aircraft']
+        && isStr(data.itemNameVi, 1, 120)
+        && data.rarity in ['rare', 'epic', 'legendary']
+        && isNum(data.originalPriceGems, 1, 100000)
+        && isNum(data.askingPriceGems, 1, 1000000)
+        && data.status in ['active', 'sold', 'cancelled']
         && data.buyerUid is string && data.buyerUid.size() <= 128 && (data.buyerUid == '' || isValidId(data.buyerUid))
         && data.buyerName is string && data.buyerName.size() <= 100
         && data.sellerClaimed is bool
@@ -664,17 +600,17 @@ service cloud.firestore {
         && data.keys().size() == 20
         && isValidId(data.proposalId)
         && isValidId(data.proposerUid)
-        && data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 100
-        && data.proposerGender is string && data.proposerGender in ['male', 'female']
+        && isStr(data.proposerName, 1, 100)
+        && data.proposerGender in ['male', 'female']
         && isValidId(data.recipientUid)
         && data.recipientUid != data.proposerUid
-        && data.recipientName is string && data.recipientName.size() >= 1 && data.recipientName.size() <= 100
-        && data.recipientGender is string && data.recipientGender in ['male', 'female']
+        && isStr(data.recipientName, 1, 100)
+        && data.recipientGender in ['male', 'female']
         && data.proposerGender != data.recipientGender
         && isValidId(data.groomUid)
-        && data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 100
+        && isStr(data.groomName, 1, 100)
         && isValidId(data.brideUid)
-        && data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 100
+        && isStr(data.brideName, 1, 100)
         && data.groomUid != data.brideUid
         && ((data.proposerGender == 'male' && data.groomUid == data.proposerUid && data.brideUid == data.recipientUid)
             || (data.proposerGender == 'female' && data.brideUid == data.proposerUid && data.groomUid == data.recipientUid))
@@ -684,7 +620,7 @@ service cloud.firestore {
         && data.recipientUid in data.participantUids
         && data.feeGems is number && data.feeGems == 2000
         && data.message is string && data.message.size() <= 200
-        && data.status is string && data.status in ['pending', 'accepted', 'declined', 'cancelled', 'married']
+        && data.status in ['pending', 'accepted', 'declined', 'cancelled', 'married']
         && data.marriageId is string && (data.marriageId == '' || isValidId(data.marriageId))
         && data.createdAtMs is number && data.createdAtMs >= 0
         && data.respondedAtMs is number && data.respondedAtMs >= 0
@@ -693,12 +629,7 @@ service cloud.firestore {
     }
 
     function isValidPilotMarriage(data) {
-      return data.keys().hasAll([
-          'marriageId', 'proposalId', 'groomUid', 'groomName',
-          'brideUid', 'brideName', 'coupleUids', 'weddingCostGems',
-          'status', 'marriedAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'marriageId', 'proposalId', 'groomUid', 'groomName',
           'brideUid', 'brideName', 'coupleUids', 'weddingCostGems',
           'status', 'marriedAtMs', 'divorcedByUid', 'divorcedByName',
@@ -707,19 +638,19 @@ service cloud.firestore {
         && isValidId(data.marriageId)
         && isValidId(data.proposalId)
         && isValidId(data.groomUid)
-        && data.groomName is string && data.groomName.size() >= 1 && data.groomName.size() <= 100
+        && isStr(data.groomName, 1, 100)
         && isValidId(data.brideUid)
         && data.brideUid != data.groomUid
-        && data.brideName is string && data.brideName.size() >= 1 && data.brideName.size() <= 100
+        && isStr(data.brideName, 1, 100)
         && data.coupleUids is list
         && data.coupleUids.size() == 2
         && data.groomUid in data.coupleUids
         && data.brideUid in data.coupleUids
         && data.weddingCostGems is number && data.weddingCostGems == 20000
-        && data.status is string && data.status in ['married', 'divorced']
+        && data.status in ['married', 'divorced']
         && data.marriedAtMs is number && data.marriedAtMs >= 0
         && (!('divorcedByUid' in data) || (isValidId(data.divorcedByUid) && data.divorcedByUid in data.coupleUids))
-        && (!('divorcedByName' in data) || (data.divorcedByName is string && data.divorcedByName.size() >= 1 && data.divorcedByName.size() <= 100))
+        && (!('divorcedByName' in data) || (isStr(data.divorcedByName, 1, 100)))
         && (!('divorceCostGems' in data) || (data.divorceCostGems is number && data.divorceCostGems == 10000))
         && (!('divorcedAtMs' in data) || (data.divorcedAtMs is number && data.divorcedAtMs >= 0))
         && data.createdAt is timestamp
@@ -742,41 +673,35 @@ service cloud.firestore {
 
     function isValidToeicGroupBadge(badge) {
       return badge is map
-        && badge.keys().hasAll(['shape', 'icon', 'paletteId', 'pattern', 'frame', 'monogram', 'motto'])
         && badge.keys().hasOnly(['shape', 'icon', 'paletteId', 'pattern', 'frame', 'monogram', 'motto'])
-        && badge.shape is string && badge.shape in ['shield', 'hexagon', 'wings', 'crest', 'diamond', 'circle']
-        && badge.icon is string && badge.icon in ['plane', 'crown', 'trophy', 'bolt', 'book', 'compass', 'star', 'flame']
-        && badge.paletteId is string && badge.paletteId in [
+        && badge.shape in ['shield', 'hexagon', 'wings', 'crest', 'diamond', 'circle']
+        && badge.icon in ['plane', 'crown', 'trophy', 'bolt', 'book', 'compass', 'star', 'flame']
+        && badge.paletteId in [
           'pilot_orange', 'navy_gold', 'emerald_ace', 'royal_violet',
           'crimson_jet', 'arctic_cyan', 'obsidian_amber', 'rose_squad'
         ]
-        && badge.pattern is string && badge.pattern in ['solid', 'stripes', 'rays', 'grid']
-        && badge.frame is string && badge.frame in ['classic', 'double', 'laurel', 'wings_trim']
+        && badge.pattern in ['solid', 'stripes', 'rays', 'grid']
+        && badge.frame in ['classic', 'double', 'laurel', 'wings_trim']
         && badge.monogram is string && badge.monogram.size() <= 4
         && (badge.monogram.size() == 0 || badge.monogram.matches('^[A-Z0-9+]{1,4}$'))
         && badge.motto is string && badge.motto.size() <= 28;
     }
 
     function isValidToeicGroup(data) {
-      return data.keys().hasAll([
-          'groupId', 'name', 'description', 'inviteCode', 'targetScore',
-          'maxMembers', 'creatorUid', 'creatorName', 'memberUids', 'members',
-          'isPublic', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'groupId', 'name', 'description', 'inviteCode', 'targetScore',
           'maxMembers', 'creatorUid', 'creatorName', 'memberUids', 'members',
           'isPublic', 'badge', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.groupId)
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isStr(data.name, 2, 80)
         && data.description is string && data.description.size() <= 240
-        && data.inviteCode is string && data.inviteCode.size() >= 6 && data.inviteCode.size() <= 10
+        && isStr(data.inviteCode, 6, 10)
         && data.inviteCode.matches('^[A-Z0-9]+$')
-        && data.targetScore is number && data.targetScore >= 450 && data.targetScore <= 990
+        && isNum(data.targetScore, 450, 990)
         && data.maxMembers is int && data.maxMembers >= 2 && data.maxMembers <= 12
         && isValidId(data.creatorUid)
-        && data.creatorName is string && data.creatorName.size() >= 1 && data.creatorName.size() <= 100
+        && isStr(data.creatorName, 1, 100)
         && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 12
         && data.memberUids[0] is string
         && data.members is map && data.members.size() >= 1 && data.members.size() <= 12
@@ -788,13 +713,7 @@ service cloud.firestore {
     }
 
     function isValidToeicGroupVocab(data) {
-      return data.keys().hasAll([
-          'entryId', 'groupId', 'word', 'ipa', 'partOfSpeech', 'meaningVi',
-          'exampleEn', 'exampleVi', 'noteVi', 'topicLabel', 'sourceVocabId',
-          'sourceLessonId', 'sharedByUid', 'sharedByName', 'likedByUids',
-          'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'entryId', 'groupId', 'word', 'ipa', 'partOfSpeech', 'meaningVi',
           'exampleEn', 'exampleVi', 'noteVi', 'topicLabel', 'sourceVocabId',
           'sourceLessonId', 'sharedByUid', 'sharedByName', 'likedByUids',
@@ -802,10 +721,10 @@ service cloud.firestore {
         ])
         && isValidId(data.entryId)
         && isValidId(data.groupId)
-        && data.word is string && data.word.size() >= 1 && data.word.size() <= 80
+        && isStr(data.word, 1, 80)
         && data.ipa is string && data.ipa.size() <= 80
-        && data.partOfSpeech is string && data.partOfSpeech.size() >= 1 && data.partOfSpeech.size() <= 30
-        && data.meaningVi is string && data.meaningVi.size() >= 1 && data.meaningVi.size() <= 240
+        && isStr(data.partOfSpeech, 1, 30)
+        && isStr(data.meaningVi, 1, 240)
         && data.exampleEn is string && data.exampleEn.size() <= 320
         && data.exampleVi is string && data.exampleVi.size() <= 320
         && data.noteVi is string && data.noteVi.size() <= 280
@@ -813,7 +732,7 @@ service cloud.firestore {
         && data.sourceVocabId is string && data.sourceVocabId.size() <= 80
         && data.sourceLessonId is string && data.sourceLessonId.size() <= 80
         && isValidId(data.sharedByUid)
-        && data.sharedByName is string && data.sharedByName.size() >= 1 && data.sharedByName.size() <= 100
+        && isStr(data.sharedByName, 1, 100)
         && data.likedByUids is list && data.likedByUids.size() <= 12
         && (data.likedByUids.size() == 0 || data.likedByUids[0] is string)
         && data.createdAt is timestamp
@@ -821,12 +740,7 @@ service cloud.firestore {
     }
 
     function isValidToeicGroupChallenge(data) {
-      return data.keys().hasAll([
-          'challengeId', 'groupId', 'title', 'scopeLabel', 'hostUid', 'hostName',
-          'status', 'questionCount', 'timeLimitSeconds', 'questions',
-          'participantUids', 'participants', 'startedAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'challengeId', 'groupId', 'title', 'scopeLabel', 'hostUid', 'hostName',
           'status', 'questionCount', 'timeLimitSeconds', 'questions',
           'participantUids', 'participants', 'isQuickChallenge', 'invitedUids', 'declinedUids',
@@ -834,11 +748,11 @@ service cloud.firestore {
         ])
         && isValidId(data.challengeId)
         && isValidId(data.groupId)
-        && data.title is string && data.title.size() >= 2 && data.title.size() <= 100
-        && data.scopeLabel is string && data.scopeLabel.size() >= 1 && data.scopeLabel.size() <= 120
+        && isStr(data.title, 2, 100)
+        && isStr(data.scopeLabel, 1, 120)
         && isValidId(data.hostUid)
-        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && data.status is string && data.status in ['waiting', 'active', 'finished']
+        && isStr(data.hostName, 1, 100)
+        && data.status in ['waiting', 'active', 'finished']
         && data.questionCount is int && data.questionCount >= 3 && data.questionCount <= 15
         && data.timeLimitSeconds is int && data.timeLimitSeconds >= 30 && data.timeLimitSeconds <= 600
         && data.questions is list && data.questions.size() == data.questionCount
@@ -899,14 +813,14 @@ service cloud.firestore {
         && data.challengerUid != data.opponentUid
         && data.challengerUid in data.participants
         && data.opponentUid in data.participants
-        && data.challengerName is string && data.challengerName.size() >= 1 && data.challengerName.size() <= 100
-        && data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 100
-        && data.source is string && data.source in ['leaderboard', 'club_3d']
+        && isStr(data.challengerName, 1, 100)
+        && isStr(data.opponentName, 1, 100)
+        && data.source in ['leaderboard', 'club_3d']
         && data.betGems is int && data.betGems >= 20 && data.betGems <= 2000 && data.betGems % 20 == 0
-        && data.challengerMove is string && data.challengerMove in ['rock', 'paper', 'scissors']
-        && data.opponentMove is string && data.opponentMove in ['', 'rock', 'paper', 'scissors']
-        && data.status is string && data.status in ['pending', 'resolved', 'declined', 'cancelled']
-        && data.outcome is string && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
+        && data.challengerMove in ['rock', 'paper', 'scissors']
+        && data.opponentMove in ['', 'rock', 'paper', 'scissors']
+        && data.status in ['pending', 'resolved', 'declined', 'cancelled']
+        && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
         && data.winnerUid is string && data.winnerUid.size() <= 128
         && data.challengerSettled is bool
         && data.opponentSettled is bool
@@ -956,15 +870,15 @@ service cloud.firestore {
         && data.challengerUid != data.opponentUid
         && data.challengerUid in data.participants
         && data.opponentUid in data.participants
-        && data.challengerName is string && data.challengerName.size() >= 1 && data.challengerName.size() <= 100
-        && data.opponentName is string && data.opponentName.size() >= 1 && data.opponentName.size() <= 100
-        && data.source is string && data.source in ['leaderboard', 'club_3d', 'games']
+        && isStr(data.challengerName, 1, 100)
+        && isStr(data.opponentName, 1, 100)
+        && data.source in ['leaderboard', 'club_3d', 'games']
         && data.betGems is int && data.betGems >= 20 && data.betGems <= 2000 && data.betGems % 20 == 0
-        && data.quizFilter is string && data.quizFilter in ['mixed', 'A1', 'A2']
+        && data.quizFilter in ['mixed', 'A1', 'A2']
         && isValidCaroBoard(data.board)
         && isValidId(data.turnUid) && data.turnUid in data.participants
-        && data.status is string && data.status in ['pending', 'active', 'finished', 'declined', 'cancelled']
-        && data.outcome is string && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
+        && data.status in ['pending', 'active', 'finished', 'declined', 'cancelled']
+        && data.outcome in ['', 'challenger_win', 'opponent_win', 'draw']
         && data.winnerUid is string && (data.winnerUid == '' || data.winnerUid in data.participants)
         && isValidCaroWinningLine(data.winningLine)
         && data.moveCount is int && data.moveCount >= 0 && data.moveCount <= 2000
@@ -1187,39 +1101,37 @@ service cloud.firestore {
         && data.participantUids[0] != data.participantUids[1]
         && isValidId(data.senderUid)
         && data.senderUid in data.participantUids
-        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100
-        && data.text is string && data.text.size() >= 1 && data.text.size() <= 600
+        && isStr(data.senderName, 1, 100)
+        && isStr(data.text, 1, 600)
         && data.createdAtMs is int && data.createdAtMs >= 0
         && data.createdAt is timestamp;
     }
 
     function isValidMountainPilotSnapshot(eq) {
       return eq is map
-        && eq.keys().hasAll(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
         && eq.keys().hasOnly(['gender', 'helmet', 'goggles', 'suit', 'scarf', 'backpack', 'companion'])
-        && eq.gender is string && eq.gender in ['male', 'female']
-        && eq.helmet is string && eq.helmet.size() >= 1 && eq.helmet.size() <= 128
-        && eq.goggles is string && eq.goggles.size() >= 1 && eq.goggles.size() <= 128
-        && eq.suit is string && eq.suit.size() >= 1 && eq.suit.size() <= 128
-        && eq.scarf is string && eq.scarf.size() >= 1 && eq.scarf.size() <= 128
-        && eq.backpack is string && eq.backpack.size() >= 1 && eq.backpack.size() <= 128
-        && eq.companion is string && eq.companion.size() >= 1 && eq.companion.size() <= 128;
+        && eq.gender in ['male', 'female']
+        && isStr(eq.helmet, 1, 128)
+        && isStr(eq.goggles, 1, 128)
+        && isStr(eq.suit, 1, 128)
+        && isStr(eq.scarf, 1, 128)
+        && isStr(eq.backpack, 1, 128)
+        && isStr(eq.companion, 1, 128);
     }
 
     function isValidMountainQuestionItem(q) {
       return q is map
-        && q.keys().hasAll(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
         && q.keys().hasOnly(['id', 'prompt', 'options', 'correctIndex', 'explanationVi', 'levelId'])
-        && q.id is string && q.id.size() >= 1 && q.id.size() <= 128
-        && q.prompt is string && q.prompt.size() >= 1 && q.prompt.size() <= 600
+        && isStr(q.id, 1, 128)
+        && isStr(q.prompt, 1, 600)
         && q.options is list && q.options.size() == 4
         && q.options[0] is string && q.options[0].size() >= 1 && q.options[0].size() <= 240
         && q.options[1] is string && q.options[1].size() >= 1 && q.options[1].size() <= 240
         && q.options[2] is string && q.options[2].size() >= 1 && q.options[2].size() <= 240
         && q.options[3] is string && q.options[3].size() >= 1 && q.options[3].size() <= 240
-        && q.correctIndex is number && q.correctIndex >= 0 && q.correctIndex <= 3
-        && q.explanationVi is string && q.explanationVi.size() >= 1 && q.explanationVi.size() <= 600
-        && q.levelId is string && q.levelId.size() >= 1 && q.levelId.size() <= 32;
+        && isNum(q.correctIndex, 0, 3)
+        && isStr(q.explanationVi, 1, 600)
+        && isStr(q.levelId, 1, 32);
     }
 
     function isValidMountainQuestionsSample(questions) {
@@ -1228,16 +1140,7 @@ service cloud.firestore {
     }
 
     function isValidMountainClimb(data) {
-      return data.keys().hasAll([
-          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
-          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
-          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
-          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
-          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
-          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
-          'createdAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
           'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
           'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
@@ -1256,8 +1159,8 @@ service cloud.firestore {
         && data.hostUid != data.partnerUid
         && data.hostUid in data.participantUids
         && data.partnerUid in data.participantUids
-        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
+        && isStr(data.hostName, 1, 100)
+        && isStr(data.partnerName, 1, 100)
         && isValidMountainPilotSnapshot(data.hostEquipped)
         && isValidMountainPilotSnapshot(data.partnerEquipped)
         && data.totalQuestions is number && data.totalQuestions in [15, 20, 30]
@@ -1268,14 +1171,14 @@ service cloud.firestore {
           || (data.totalQuestions == 20 && data.summitBonusGems == 1000)
           || (data.totalQuestions == 30 && data.summitBonusGems == 1500)
         )
-        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled', 'timed_out']
-        && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
+        && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled', 'timed_out']
+        && data.stageStatus in ['answering', 'failed']
         && data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
         && data.rewardedStepsCount is number && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
-        && data.hostAnswerIndex is number && data.hostAnswerIndex >= -1 && data.hostAnswerIndex <= 3
-        && data.partnerAnswerIndex is number && data.partnerAnswerIndex >= -1 && data.partnerAnswerIndex <= 3
-        && data.lastHostAnswerIndex is number && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
-        && data.lastPartnerAnswerIndex is number && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
+        && isNum(data.hostAnswerIndex, -1, 3)
+        && isNum(data.partnerAnswerIndex, -1, 3)
+        && isNum(data.lastHostAnswerIndex, -1, 3)
+        && isNum(data.lastPartnerAnswerIndex, -1, 3)
         && data.hostClaimedGems is number && data.hostClaimedGems >= 0
         && (
           (data.status == 'summited' && data.hostClaimedGems <= data.rewardedStepsCount * data.perQuestionGems + data.summitBonusGems)
@@ -1286,7 +1189,7 @@ service cloud.firestore {
           (data.status == 'summited' && data.partnerClaimedGems <= data.rewardedStepsCount * data.perQuestionGems + data.summitBonusGems)
           || (data.status != 'summited' && data.partnerClaimedGems <= data.rewardedStepsCount * data.perQuestionGems)
         )
-        && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && isNum(data.attemptNumber, 1, 500)
         && data.lastClearedStep is number && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
         && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
         && (!('startedAtMs' in data) || (data.startedAtMs is number && data.startedAtMs >= 0))
@@ -1301,7 +1204,7 @@ service cloud.firestore {
     }
 
     function isValidMountainClimbCreate(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
           'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
           'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
@@ -1310,24 +1213,15 @@ service cloud.firestore {
           'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
           'createdAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'sessionId', 'participantUids', 'hostUid', 'hostName', 'hostEquipped',
-          'partnerUid', 'partnerName', 'partnerEquipped', 'totalQuestions',
-          'perQuestionGems', 'summitBonusGems', 'status', 'stageStatus',
-          'currentStepIndex', 'rewardedStepsCount', 'hostAnswerIndex', 'partnerAnswerIndex',
-          'lastHostAnswerIndex', 'lastPartnerAnswerIndex', 'hostClaimedGems', 'partnerClaimedGems',
-          'attemptNumber', 'lastClearedStep', 'lastClearedAtMs', 'questions',
-          'createdAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 128
+        && isStr(data.sessionId, 1, 128)
         && data.participantUids is list && data.participantUids.size() == 2
-        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
-        && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
+        && isStr(data.hostUid, 1, 128)
+        && isStr(data.partnerUid, 1, 128)
         && data.hostUid != data.partnerUid
         && data.hostUid in data.participantUids
         && data.partnerUid in data.participantUids
-        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
-        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
+        && isStr(data.hostName, 1, 100)
+        && isStr(data.partnerName, 1, 100)
         && data.hostEquipped is map && data.hostEquipped.size() == 7
         && data.partnerEquipped is map && data.partnerEquipped.size() == 7
         && data.totalQuestions is number && data.totalQuestions in [15, 20, 30]
@@ -1372,17 +1266,17 @@ service cloud.firestore {
           'hostTimeoutSettled', 'partnerTimeoutSettled', 'questions',
           'createdAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.status is string && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled', 'timed_out']
-        && data.stageStatus is string && data.stageStatus in ['answering', 'failed']
+        && data.status in ['pending', 'active', 'summited', 'declined', 'cancelled', 'timed_out']
+        && data.stageStatus in ['answering', 'failed']
         && data.currentStepIndex is number && data.currentStepIndex >= 0 && data.currentStepIndex < data.totalQuestions
         && data.rewardedStepsCount is number && data.rewardedStepsCount >= 0 && data.rewardedStepsCount <= data.totalQuestions
-        && data.hostAnswerIndex is number && data.hostAnswerIndex >= -1 && data.hostAnswerIndex <= 3
-        && data.partnerAnswerIndex is number && data.partnerAnswerIndex >= -1 && data.partnerAnswerIndex <= 3
-        && data.lastHostAnswerIndex is number && data.lastHostAnswerIndex >= -1 && data.lastHostAnswerIndex <= 3
-        && data.lastPartnerAnswerIndex is number && data.lastPartnerAnswerIndex >= -1 && data.lastPartnerAnswerIndex <= 3
+        && isNum(data.hostAnswerIndex, -1, 3)
+        && isNum(data.partnerAnswerIndex, -1, 3)
+        && isNum(data.lastHostAnswerIndex, -1, 3)
+        && isNum(data.lastPartnerAnswerIndex, -1, 3)
         && data.hostClaimedGems is number && data.hostClaimedGems >= 0
         && data.partnerClaimedGems is number && data.partnerClaimedGems >= 0
-        && data.attemptNumber is number && data.attemptNumber >= 1 && data.attemptNumber <= 500
+        && isNum(data.attemptNumber, 1, 500)
         && data.lastClearedStep is number && data.lastClearedStep >= 0 && data.lastClearedStep <= data.totalQuestions
         && data.lastClearedAtMs is number && data.lastClearedAtMs >= 0
         && (!('startedAtMs' in data) || (data.startedAtMs is number && data.startedAtMs >= 0))
@@ -1437,21 +1331,16 @@ service cloud.firestore {
     }
 
     function isValidSystemAnnouncement(data) {
-      return data.keys().hasAll([
-          'announcementId', 'title', 'content', 'priority', 'displayMode',
-          'isActive', 'targetRoute', 'ctaLabel', 'createdByUid', 'createdByName',
-          'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'announcementId', 'title', 'content', 'priority', 'displayMode',
           'isActive', 'targetRoute', 'ctaLabel', 'createdByUid', 'createdByName',
           'createdAtMs', 'updatedAtMs', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.announcementId) && data.announcementId.size() <= 80
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 240
-        && data.content is string && data.content.size() >= 1 && data.content.size() <= 5000
-        && data.priority is string && data.priority in ['info', 'important', 'event']
-        && data.displayMode is string && data.displayMode in ['every_login', 'once']
+        && isStr(data.title, 1, 240)
+        && isStr(data.content, 1, 5000)
+        && data.priority in ['info', 'important', 'event']
+        && data.displayMode in ['every_login', 'once']
         && data.isActive is bool
         && data.targetRoute is string && data.targetRoute.size() <= 40
         && data.targetRoute in [
@@ -1461,7 +1350,7 @@ service cloud.firestore {
         ]
         && data.ctaLabel is string && data.ctaLabel.size() <= 60
         && isValidId(data.createdByUid)
-        && data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 100
+        && isStr(data.createdByName, 1, 100)
         && data.createdAtMs is number && data.createdAtMs > 0
         && data.updatedAtMs is number && data.updatedAtMs >= data.createdAtMs
         && data.createdAt is timestamp
@@ -1469,69 +1358,58 @@ service cloud.firestore {
     }
 
     function isValidPrivateClubCode(code) {
-      return code is string && code.size() >= 6 && code.size() <= 10 && code.matches('^[A-Z0-9]+$');
+      return isStr(code, 6, 10) && code.matches('^[A-Z0-9]+$');
     }
 
     function isValidPrivateClub(data) {
-      return data.keys().hasAll([
-          'clubId', 'name', 'description', 'inviteCode', 'leaderUid', 'leaderName',
-          'deputyUids', 'memberUids', 'maxMembers', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'clubId', 'name', 'description', 'inviteCode', 'leaderUid', 'leaderName',
           'deputyUids', 'memberUids', 'maxMembers', 'lastJoinProof', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.clubId) && data.clubId.size() <= 64
-        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && isStr(data.name, 2, 80)
         && data.description is string && data.description.size() <= 280
         && isValidPrivateClubCode(data.inviteCode)
         && isValidId(data.leaderUid)
-        && data.leaderName is string && data.leaderName.size() >= 1 && data.leaderName.size() <= 100
+        && isStr(data.leaderName, 1, 100)
         && data.deputyUids is list && data.deputyUids.size() <= 20
         && data.memberUids is list && data.memberUids.size() >= 1 && data.memberUids.size() <= 100
-        && data.maxMembers is number && data.maxMembers >= 2 && data.maxMembers <= 100
+        && isNum(data.maxMembers, 2, 100)
         && data.memberUids.size() <= data.maxMembers
         && data.leaderUid in data.memberUids
         && !(data.leaderUid in data.deputyUids)
         && data.memberUids.hasAll(data.deputyUids)
-        && (!('lastJoinProof' in data) || (data.lastJoinProof is string && data.lastJoinProof.size() >= 8 && data.lastJoinProof.size() <= 160 && data.lastJoinProof.matches('^[A-Z0-9]+_[a-zA-Z0-9_\\-]+$')))
+        && (!('lastJoinProof' in data) || (isStr(data.lastJoinProof, 8, 160) && data.lastJoinProof.matches('^[A-Z0-9]+_[a-zA-Z0-9_\\-]+$')))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidPrivateClubCodeDoc(data) {
-      return data.keys().hasAll([
-          'code', 'clubId', 'clubName', 'leaderUid', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'code', 'clubId', 'clubName', 'leaderUid', 'createdAt', 'updatedAt'
         ])
         && isValidPrivateClubCode(data.code)
         && isValidId(data.clubId) && data.clubId.size() <= 64
-        && data.clubName is string && data.clubName.size() >= 2 && data.clubName.size() <= 80
+        && isStr(data.clubName, 2, 80)
         && isValidId(data.leaderUid)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidPrivateClubAnnouncement(data) {
-      return data.keys().hasAll([
-          'announcementId', 'clubId', 'title', 'content', 'priority', 'pinned',
-          'authorUid', 'authorName', 'authorRole', 'createdAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'announcementId', 'clubId', 'title', 'content', 'priority', 'pinned',
           'authorUid', 'authorName', 'authorRole', 'createdAtMs', 'createdAt', 'updatedAt'
         ])
         && isValidId(data.announcementId) && data.announcementId.size() <= 64
         && isValidId(data.clubId) && data.clubId.size() <= 64
-        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
-        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2500
-        && data.priority is string && data.priority in ['normal', 'important']
+        && isStr(data.title, 1, 160)
+        && isStr(data.content, 1, 2500)
+        && data.priority in ['normal', 'important']
         && data.pinned is bool
         && isValidId(data.authorUid)
-        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 100
-        && data.authorRole is string && data.authorRole in ['leader', 'deputy']
+        && isStr(data.authorName, 1, 100)
+        && data.authorRole in ['leader', 'deputy']
         && data.createdAtMs is number && data.createdAtMs > 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -1560,17 +1438,62 @@ service cloud.firestore {
       return isPrivateClubLeader(clubId) || isPrivateClubDeputy(clubId);
     }
 
+    function isValidPrivateClubVocabDuel(data) {
+      return data.keys().hasOnly([
+          'duelId', 'clubId', 'clubName', 'challengerUid', 'challengerName',
+          'opponentUid', 'opponentName', 'participantUids', 'stakeGems',
+          'levelId', 'targetCorrect', 'durationSeconds', 'status', 'questions',
+          'challengerScore', 'challengerWrong', 'challengerStreak', 'challengerAnswered', 'challengerFinishedAtMs',
+          'opponentScore', 'opponentWrong', 'opponentStreak', 'opponentAnswered', 'opponentFinishedAtMs',
+          'countdownStartMs', 'raceStartMs', 'raceEndMs', 'winnerUid', 'finishReason',
+          'challengerSettled', 'opponentSettled', 'createdAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.duelId is string && data.duelId.size() <= 64
+        && data.clubId is string && data.clubId.size() <= 64
+        && isStr(data.clubName, 1, 100)
+        && data.challengerUid is string && data.opponentUid is string
+        && data.opponentUid != data.challengerUid
+        && data.challengerName is string && data.challengerName.size() <= 100
+        && data.opponentName is string && data.opponentName.size() <= 100
+        && data.participantUids is list && data.participantUids.size() == 2
+        && data.challengerUid in data.participantUids
+        && data.opponentUid in data.participantUids
+        && isNum(data.stakeGems, 50, 2000)
+        && data.levelId in ['A1', 'A2', 'B1', 'B2', 'C1', 'MIX']
+        && data.targetCorrect is int && data.targetCorrect >= 6 && data.targetCorrect <= 15
+        && data.durationSeconds is int && data.durationSeconds >= 45 && data.durationSeconds <= 180
+        && data.status in ['pending', 'active', 'finished', 'declined', 'cancelled']
+        && data.questions is list && data.questions.size() >= 10 && data.questions.size() <= 30
+        && data.challengerScore is int && data.challengerScore >= 0 && data.challengerScore <= data.targetCorrect
+        && data.challengerWrong is int && data.challengerWrong >= 0 && data.challengerWrong <= 200
+        && data.challengerStreak is int && data.challengerStreak >= 0 && data.challengerStreak <= 50
+        && data.challengerAnswered is int && data.challengerAnswered >= 0 && data.challengerAnswered <= 250
+        && data.challengerFinishedAtMs is number && data.challengerFinishedAtMs >= 0
+        && data.opponentScore is int && data.opponentScore >= 0 && data.opponentScore <= data.targetCorrect
+        && data.opponentWrong is int && data.opponentWrong >= 0 && data.opponentWrong <= 200
+        && data.opponentStreak is int && data.opponentStreak >= 0 && data.opponentStreak <= 50
+        && data.opponentAnswered is int && data.opponentAnswered >= 0 && data.opponentAnswered <= 250
+        && data.opponentFinishedAtMs is number && data.opponentFinishedAtMs >= 0
+        && data.countdownStartMs is number && data.countdownStartMs >= 0
+        && data.raceStartMs is number && data.raceStartMs >= 0
+        && data.raceEndMs is number && data.raceEndMs >= 0
+        && (data.winnerUid == '' || data.winnerUid == data.challengerUid || data.winnerUid == data.opponentUid)
+        && data.finishReason in ['', 'finished_first', 'time_up', 'forfeit', 'draw']
+        && data.challengerSettled is bool && data.opponentSettled is bool
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.createdAt is timestamp && data.updatedAt is timestamp;
+    }
+
     function isValidEdenPosition(pos) {
       return pos is map
-        && pos.keys().hasAll(['x', 'z', 'rotY'])
         && pos.keys().hasOnly(['x', 'z', 'rotY'])
-        && pos.x is number && pos.x >= -60 && pos.x <= 60
-        && pos.z is number && pos.z >= -60 && pos.z <= 60
-        && pos.rotY is number && pos.rotY >= -12 && pos.rotY <= 12;
+        && isNum(pos.x, -60, 60)
+        && isNum(pos.z, -60, 60)
+        && isNum(pos.rotY, -12, 12);
     }
 
     function isValidEdenGarden(data) {
-      return data.keys().hasAll([
+      return data.keys().hasOnly([
           'sessionId', 'participantUids', 'relationshipType', 'relationshipDocId',
           'hostUid', 'hostName', 'hostEquipped', 'partnerUid', 'partnerName', 'partnerEquipped',
           'status', 'durationMs', 'invitedAtMs', 'startedAtMs', 'endsAtMs', 'endedAtMs',
@@ -1578,31 +1501,23 @@ service cloud.firestore {
           'hostPickedCount', 'partnerPickedCount', 'hostClaimedGems', 'partnerClaimedGems',
           'createdAtMs', 'createdAt', 'updatedAt'
         ])
-        && data.keys().hasOnly([
-          'sessionId', 'participantUids', 'relationshipType', 'relationshipDocId',
-          'hostUid', 'hostName', 'hostEquipped', 'partnerUid', 'partnerName', 'partnerEquipped',
-          'status', 'durationMs', 'invitedAtMs', 'startedAtMs', 'endsAtMs', 'endedAtMs',
-          'hostPosition', 'partnerPosition', 'harvestedNodeIds',
-          'hostPickedCount', 'partnerPickedCount', 'hostClaimedGems', 'partnerClaimedGems',
-          'createdAtMs', 'createdAt', 'updatedAt'
-        ])
-        && data.sessionId is string && data.sessionId.size() >= 1 && data.sessionId.size() <= 80
+        && isStr(data.sessionId, 1, 80)
         && data.participantUids is list && data.participantUids.size() == 2
         && data.participantUids[0] is string && data.participantUids[0].size() >= 1 && data.participantUids[0].size() <= 128
         && data.participantUids[1] is string && data.participantUids[1].size() >= 1 && data.participantUids[1].size() <= 128
         && data.participantUids[0] != data.participantUids[1]
-        && data.relationshipType is string && data.relationshipType in ['married', 'engaged']
-        && data.relationshipDocId is string && data.relationshipDocId.size() >= 1 && data.relationshipDocId.size() <= 128
-        && data.hostUid is string && data.hostUid.size() >= 1 && data.hostUid.size() <= 128
+        && data.relationshipType in ['married', 'engaged']
+        && isStr(data.relationshipDocId, 1, 128)
+        && isStr(data.hostUid, 1, 128)
         && data.hostUid in data.participantUids
-        && data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 100
+        && isStr(data.hostName, 1, 100)
         && data.hostEquipped is map && data.hostEquipped.size() >= 6 && data.hostEquipped.size() <= 8
-        && data.partnerUid is string && data.partnerUid.size() >= 1 && data.partnerUid.size() <= 128
+        && isStr(data.partnerUid, 1, 128)
         && data.partnerUid in data.participantUids
         && data.partnerUid != data.hostUid
-        && data.partnerName is string && data.partnerName.size() >= 1 && data.partnerName.size() <= 100
+        && isStr(data.partnerName, 1, 100)
         && data.partnerEquipped is map && data.partnerEquipped.size() >= 6 && data.partnerEquipped.size() <= 8
-        && data.status is string && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
+        && data.status in ['pending', 'active', 'ended', 'declined', 'cancelled']
         && data.durationMs is number && data.durationMs == 1800000
         && data.invitedAtMs is number && data.invitedAtMs >= 0
         && data.startedAtMs is number && data.startedAtMs >= 0
@@ -1612,23 +1527,17 @@ service cloud.firestore {
         && isValidEdenPosition(data.partnerPosition)
         && data.harvestedNodeIds is list && data.harvestedNodeIds.size() <= 96
         && (data.harvestedNodeIds.size() == 0 || data.harvestedNodeIds[0] is string)
-        && data.hostPickedCount is number && data.hostPickedCount >= 0 && data.hostPickedCount <= 96
-        && data.partnerPickedCount is number && data.partnerPickedCount >= 0 && data.partnerPickedCount <= 96
-        && data.hostClaimedGems is number && data.hostClaimedGems >= 0 && data.hostClaimedGems <= 4800
-        && data.partnerClaimedGems is number && data.partnerClaimedGems >= 0 && data.partnerClaimedGems <= 4800
+        && isNum(data.hostPickedCount, 0, 96)
+        && isNum(data.partnerPickedCount, 0, 96)
+        && isNum(data.hostClaimedGems, 0, 4800)
+        && isNum(data.partnerClaimedGems, 0, 4800)
         && data.createdAtMs is number && data.createdAtMs >= 0
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidAiFeatureSettings(data) {
-      return data.keys().hasAll([
-          'configId', 'masterEnabled', 'aiChat', 'aiSpeakingMock', 'aiWriting',
-          'aiAdaptiveStory', 'aiListeningLab', 'aiListeningTts', 'aiVisualSnap',
-          'aiTopicQuiz', 'aiTranslate', 'disabledNoticeVi',
-          'updatedBy', 'updatedByName', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
+      return data.keys().hasOnly([
           'configId', 'masterEnabled', 'aiChat', 'aiSpeakingMock', 'aiWriting',
           'aiAdaptiveStory', 'aiListeningLab', 'aiListeningTts', 'aiVisualSnap',
           'aiTopicQuiz', 'aiTranslate', 'disabledNoticeVi',
@@ -1647,7 +1556,7 @@ service cloud.firestore {
         && data.aiTranslate is bool
         && data.disabledNoticeVi is string && data.disabledNoticeVi.size() <= 220
         && isValidId(data.updatedBy) && data.updatedBy == request.auth.uid
-        && data.updatedByName is string && data.updatedByName.size() >= 1 && data.updatedByName.size() <= 100
+        && isStr(data.updatedByName, 1, 100)
         && data.updatedAt is timestamp;
     }
 
@@ -1655,8 +1564,7 @@ service cloud.firestore {
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(userId)
         && isValidUserProfile(incoming())
         && request.auth.uid == userId
@@ -1990,8 +1898,7 @@ service cloud.firestore {
     match /club_members/{userId} {
       allow get: if isValidId(userId) && isSignedIn();
       allow list: if isSignedIn();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(userId)
         && isOwner(userId)
         && isValidClubMember(incoming())
@@ -1999,8 +1906,7 @@ service cloud.firestore {
         && incoming().joinedAt == request.time
         && incoming().lastActiveAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(userId)
         && (isOwner(userId) || isAdmin())
         && isValidClubMember(incoming())
@@ -2021,8 +1927,7 @@ service cloud.firestore {
         || (isSignedIn() && resource != null && request.auth.uid in existing().participants)
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participants) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(messageId)
         && isValidClubMessage(incoming())
         && incoming().senderUid == request.auth.uid
@@ -2181,8 +2086,7 @@ service cloud.firestore {
           || request.auth.uid in existing().memberUids
         )
       );
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(groupId)
         && isValidToeicGroup(incoming())
         && incoming().groupId == groupId
@@ -2193,8 +2097,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(groupId)
         && isValidToeicGroup(incoming())
         && incoming().groupId == existing().groupId
@@ -2248,15 +2151,14 @@ service cloud.firestore {
         );
       allow delete: if isValidId(groupId) && (
         isAdmin()
-        || (isVerifiedUser() && !isRevokedUser() && existing().creatorUid == request.auth.uid)
+        || (isActive() && existing().creatorUid == request.auth.uid)
       );
 
       // Subcollection: shared_vocab (Real-Time Shared TOEIC Vocabulary)
       match /shared_vocab/{entryId} {
         allow get: if isValidId(groupId) && isValidId(entryId) && (isAdmin() || isToeicGroupMember(groupId));
         allow list: if isAdmin() || isToeicGroupMember(groupId);
-        allow create: if isVerifiedUser()
-          && !isRevokedUser()
+        allow create: if isActive()
           && isValidId(groupId)
           && isValidId(entryId)
           && isValidToeicGroupVocab(incoming())
@@ -2267,8 +2169,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && isToeicGroupMember(groupId);
-        allow update: if isVerifiedUser()
-          && !isRevokedUser()
+        allow update: if isActive()
           && isValidId(groupId)
           && isValidId(entryId)
           && isValidToeicGroupVocab(incoming())
@@ -2310,8 +2211,7 @@ service cloud.firestore {
         allow delete: if isValidId(groupId) && isValidId(entryId) && (
           isAdmin()
           || (
-            isVerifiedUser()
-            && !isRevokedUser()
+            isActive()
             && (
               (existing().sharedByUid == request.auth.uid && isToeicGroupMember(groupId))
               || isToeicGroupCreator(groupId)
@@ -2324,8 +2224,7 @@ service cloud.firestore {
       match /challenges/{challengeId} {
         allow get: if isValidId(groupId) && isValidId(challengeId) && (isAdmin() || isToeicGroupMember(groupId));
         allow list: if isAdmin() || isToeicGroupMember(groupId);
-        allow create: if isVerifiedUser()
-          && !isRevokedUser()
+        allow create: if isActive()
           && isValidId(groupId)
           && isValidId(challengeId)
           && isValidToeicGroupChallenge(incoming())
@@ -2341,8 +2240,7 @@ service cloud.firestore {
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time
           && isToeicGroupMember(groupId);
-        allow update: if isVerifiedUser()
-          && !isRevokedUser()
+        allow update: if isActive()
           && isValidId(groupId)
           && isValidId(challengeId)
           && isValidToeicGroupChallenge(incoming())
@@ -2437,8 +2335,7 @@ service cloud.firestore {
         allow delete: if isValidId(groupId) && isValidId(challengeId) && (
           isAdmin()
           || (
-            isVerifiedUser()
-            && !isRevokedUser()
+            isActive()
             && (
               (existing().hostUid == request.auth.uid && isToeicGroupMember(groupId))
               || isToeicGroupCreator(groupId)
@@ -2455,8 +2352,7 @@ service cloud.firestore {
         || (isSignedIn() && resource != null && request.auth.uid in existing().participants)
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participants) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(challengeId)
         && isValidRpsChallenge(incoming())
         && incoming().challengeId == challengeId
@@ -2471,8 +2367,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(challengeId)
         && isValidRpsChallenge(incoming())
         && incoming().challengeId == existing().challengeId
@@ -2548,8 +2443,7 @@ service cloud.firestore {
         || (isSignedIn() && resource != null && request.auth.uid in existing().participants)
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participants) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(matchId)
         && isValidCaroMatch(incoming())
         && incoming().matchId == matchId
@@ -2574,8 +2468,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(matchId)
         && request.resource.data.updatedAt == request.time
         && canUpdateCaroMatch(request.resource.data, resource.data);
@@ -2593,8 +2486,7 @@ service cloud.firestore {
       allow list: if existing().status == 'active'
         || (isSignedIn() && (existing().sellerUid == request.auth.uid || existing().buyerUid == request.auth.uid))
         || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(listingId)
         && isValidPilotMarketListing(incoming())
         && incoming().listingId == listingId
@@ -2607,8 +2499,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(listingId)
         && isValidPilotMarketListing(incoming())
         && incoming().listingId == existing().listingId
@@ -2673,8 +2564,7 @@ service cloud.firestore {
         || isAdmin()
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(proposalId)
         && isValidPilotProposal(incoming())
         && incoming().proposalId == proposalId
@@ -2685,8 +2575,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && existsAfter(/databases/$(database)/documents/pilot_hangar/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(proposalId)
         && isValidPilotProposal(incoming())
         && incoming().proposalId == existing().proposalId
@@ -2780,8 +2669,7 @@ service cloud.firestore {
       allow list: if existing().status == 'married'
         || (isSignedIn() && request.auth.uid in existing().coupleUids)
         || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(marriageId)
         && isValidPilotMarriage(incoming())
         && incoming().marriageId == marriageId
@@ -2861,8 +2749,7 @@ service cloud.firestore {
         )
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(conversationId)
         && isValidDirectConversation(incoming())
         && incoming().conversationId == conversationId
@@ -2871,8 +2758,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(conversationId)
         && isValidDirectConversation(incoming())
         && incoming().conversationId == existing().conversationId
@@ -2915,8 +2801,7 @@ service cloud.firestore {
       allow delete: if isValidId(conversationId) && (
         isAdmin()
         || (
-          isVerifiedUser()
-          && !isRevokedUser()
+          isActive()
           && request.auth.uid in existing().participantUids
         )
       );
@@ -2933,8 +2818,7 @@ service cloud.firestore {
           )
         );
         allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
-        allow create: if isVerifiedUser()
-          && !isRevokedUser()
+        allow create: if isActive()
           && isValidId(conversationId)
           && isValidId(messageId)
           && isValidDirectMessage(incoming())
@@ -2948,8 +2832,7 @@ service cloud.firestore {
         allow delete: if isValidId(conversationId) && isValidId(messageId) && (
           isAdmin()
           || (
-            isVerifiedUser()
-            && !isRevokedUser()
+            isActive()
             && request.auth.uid in existing().participantUids
             && isDirectConversationParticipant(conversationId)
           )
@@ -2969,16 +2852,14 @@ service cloud.firestore {
         )
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(sessionId)
         && isValidMountainClimbCreate(incoming())
         && incoming().sessionId == sessionId
         && incoming().hostUid == request.auth.uid
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(sessionId)
         && isValidMountainClimbUpdate(incoming())
         && incoming().sessionId == existing().sessionId
@@ -3187,8 +3068,7 @@ service cloud.firestore {
         )
       );
       allow list: if (isSignedIn() && request.auth.uid in existing().participantUids) || isAdmin();
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(sessionId)
         && isValidEdenGarden(incoming())
         && incoming().sessionId == sessionId
@@ -3216,8 +3096,7 @@ service cloud.firestore {
             && exists(/databases/$(database)/documents/pilot_proposals/$(incoming().relationshipDocId))
           )
         );
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(sessionId)
         && isValidEdenGarden(incoming())
         && incoming().sessionId == existing().sessionId
@@ -3315,9 +3194,9 @@ service cloud.firestore {
     match /system_announcements/{announcementId} {
       allow get: if isValidId(announcementId) && (
         isAdmin()
-        || (isVerifiedUser() && !isRevokedUser() && resource != null && existing().isActive == true)
+        || (isActive() && resource != null && existing().isActive == true)
       );
-      allow list: if (isVerifiedUser() && !isRevokedUser() && existing().isActive == true) || isAdmin();
+      allow list: if (isActive() && existing().isActive == true) || isAdmin();
       allow create: if isAdmin()
         && isValidId(announcementId)
         && isValidSystemAnnouncement(incoming())
@@ -3343,10 +3222,9 @@ service cloud.firestore {
     // --- Collection: private_club_codes (Non-listable Invite Code Lookup Index) ---
     match /private_club_codes/{code} {
       // Exact-match code lookup only; listing is strictly denied so codes cannot be scraped
-      allow get: if isValidPrivateClubCode(code) && ((isVerifiedUser() && !isRevokedUser()) || isAdmin());
+      allow get: if isValidPrivateClubCode(code) && ((isActive()) || isAdmin());
       allow list: if false;
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidPrivateClubCode(code)
         && isValidPrivateClubCodeDoc(incoming())
         && incoming().code == code
@@ -3355,8 +3233,7 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && getAfter(/databases/$(database)/documents/private_clubs/$(incoming().clubId)).data.leaderUid == request.auth.uid
         && getAfter(/databases/$(database)/documents/private_clubs/$(incoming().clubId)).data.inviteCode == code;
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidPrivateClubCode(code)
         && isValidPrivateClubCodeDoc(incoming())
         && incoming().code == existing().code
@@ -3379,7 +3256,7 @@ service cloud.firestore {
         );
       allow delete: if isValidPrivateClubCode(code) && (
         isAdmin()
-        || (isVerifiedUser() && !isRevokedUser() && resource != null && existing().leaderUid == request.auth.uid)
+        || (isActive() && resource != null && existing().leaderUid == request.auth.uid)
       );
     }
 
@@ -3390,8 +3267,7 @@ service cloud.firestore {
         || (isSignedIn() && resource != null && request.auth.uid in existing().memberUids)
       );
       allow list: if isAdmin() || (isSignedIn() && request.auth.uid in existing().memberUids);
-      allow create: if isVerifiedUser()
-        && !isRevokedUser()
+      allow create: if isActive()
         && isValidId(clubId)
         && isValidPrivateClub(incoming())
         && incoming().clubId == clubId
@@ -3402,8 +3278,7 @@ service cloud.firestore {
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time
         && exists(/databases/$(database)/documents/users/$(request.auth.uid));
-      allow update: if isVerifiedUser()
-        && !isRevokedUser()
+      allow update: if isActive()
         && isValidId(clubId)
         && isValidPrivateClub(incoming())
         && incoming().clubId == existing().clubId
@@ -3475,7 +3350,7 @@ service cloud.firestore {
         );
       allow delete: if isValidId(clubId) && (
         isAdmin()
-        || (isVerifiedUser() && !isRevokedUser() && existing().leaderUid == request.auth.uid)
+        || (isActive() && existing().leaderUid == request.auth.uid)
       );
 
       // --- Subcollection: announcements (Group Announcements gated by Master Club Membership) ---
@@ -3488,8 +3363,7 @@ service cloud.firestore {
           isAdmin()
           || isPrivateClubMember(clubId)
         );
-        allow create: if isVerifiedUser()
-          && !isRevokedUser()
+        allow create: if isActive()
           && isValidId(clubId)
           && isValidId(announcementId)
           && isValidPrivateClubAnnouncement(incoming())
@@ -3502,8 +3376,7 @@ service cloud.firestore {
           )
           && incoming().createdAt == request.time
           && incoming().updatedAt == request.time;
-        allow update: if isVerifiedUser()
-          && !isRevokedUser()
+        allow update: if isActive()
           && isValidId(clubId)
           && isValidId(announcementId)
           && isValidPrivateClubAnnouncement(incoming())
@@ -3524,13 +3397,110 @@ service cloud.firestore {
         allow delete: if isValidId(clubId) && isValidId(announcementId) && (
           isAdmin()
           || (
-            isVerifiedUser()
-            && !isRevokedUser()
+            isActive()
             && (
               isPrivateClubLeader(clubId)
               || (existing().authorUid == request.auth.uid && isPrivateClubOfficer(clubId))
             )
           )
+        );
+      }
+
+      // --- Subcollection: vocab_duels (Real-Time 3D Aviation Vocabulary Duels scoped to Club Members) ---
+      match /vocab_duels/{duelId} {
+        allow read: if isValidId(clubId) && (isAdmin() || isPrivateClubMember(clubId));
+        allow create: if isActive()
+          && isValidId(clubId)
+          && isValidId(duelId)
+          && isValidPrivateClubVocabDuel(incoming())
+          && incoming().duelId == duelId
+          && incoming().clubId == clubId
+          && incoming().challengerUid == request.auth.uid
+          && incoming().status == 'pending'
+          && incoming().challengerScore == 0 && incoming().opponentScore == 0
+          && incoming().challengerAnswered == 0 && incoming().opponentAnswered == 0
+          && incoming().winnerUid == '' && incoming().finishReason == ''
+          && incoming().challengerSettled == false && incoming().opponentSettled == false
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && isPrivateClubMember(clubId)
+          && incoming().opponentUid in get(/databases/$(database)/documents/private_clubs/$(clubId)).data.memberUids;
+        allow update: if isActive()
+          && isValidId(clubId)
+          && isValidId(duelId)
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin()
+            || (
+              request.auth.uid in existing().participantUids
+              && (
+                // Pending -> cancelled / declined / active
+                (
+                  existing().status == 'pending'
+                  && isPrivateClubMember(clubId)
+                  && (
+                    (existing().challengerUid == request.auth.uid && incoming().status == 'cancelled' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                    || (existing().opponentUid == request.auth.uid && incoming().status == 'declined' && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']))
+                    || (
+                      existing().opponentUid == request.auth.uid
+                      && incoming().status == 'active'
+                      && incoming().countdownStartMs > 0
+                      && incoming().raceStartMs > incoming().countdownStartMs
+                      && incoming().raceEndMs > incoming().raceStartMs
+                      && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'countdownStartMs', 'raceStartMs', 'raceEndMs', 'updatedAt'])
+                    )
+                  )
+                )
+                // Active -> challenger/opponent progress OR timeout/forfeit finish
+                || (
+                  existing().status == 'active'
+                  && isPrivateClubMember(clubId)
+                  && (
+                    (
+                      existing().challengerUid == request.auth.uid
+                      && incoming().challengerScore is int && incoming().challengerScore >= existing().challengerScore && incoming().challengerScore <= existing().challengerScore + 1 && incoming().challengerScore <= existing().targetCorrect
+                      && incoming().challengerAnswered is int && incoming().challengerAnswered >= existing().challengerAnswered && incoming().challengerAnswered <= existing().challengerAnswered + 1
+                      && (
+                        (incoming().status == 'active' && incoming().challengerScore < existing().targetCorrect && incoming().winnerUid == '' && incoming().finishReason == '')
+                        || (incoming().status == 'finished' && incoming().challengerScore == existing().targetCorrect && incoming().winnerUid == request.auth.uid && incoming().finishReason == 'finished_first' && incoming().challengerFinishedAtMs > 0)
+                      )
+                      && incoming().diff(existing()).affectedKeys().hasOnly(['challengerScore', 'challengerWrong', 'challengerStreak', 'challengerAnswered', 'challengerFinishedAtMs', 'status', 'winnerUid', 'finishReason', 'updatedAt'])
+                    )
+                    || (
+                      existing().opponentUid == request.auth.uid
+                      && incoming().opponentScore is int && incoming().opponentScore >= existing().opponentScore && incoming().opponentScore <= existing().opponentScore + 1 && incoming().opponentScore <= existing().targetCorrect
+                      && incoming().opponentAnswered is int && incoming().opponentAnswered >= existing().opponentAnswered && incoming().opponentAnswered <= existing().opponentAnswered + 1
+                      && (
+                        (incoming().status == 'active' && incoming().opponentScore < existing().targetCorrect && incoming().winnerUid == '' && incoming().finishReason == '')
+                        || (incoming().status == 'finished' && incoming().opponentScore == existing().targetCorrect && incoming().winnerUid == request.auth.uid && incoming().finishReason == 'finished_first' && incoming().opponentFinishedAtMs > 0)
+                      )
+                      && incoming().diff(existing()).affectedKeys().hasOnly(['opponentScore', 'opponentWrong', 'opponentStreak', 'opponentAnswered', 'opponentFinishedAtMs', 'status', 'winnerUid', 'finishReason', 'updatedAt'])
+                    )
+                    || (
+                      incoming().status == 'finished'
+                      && (
+                        (incoming().finishReason == 'forfeit' && incoming().winnerUid != request.auth.uid && incoming().winnerUid in existing().participantUids)
+                        || (incoming().finishReason == 'draw' && incoming().winnerUid == '' && existing().challengerScore == existing().opponentScore)
+                        || (incoming().finishReason == 'time_up' && ((existing().challengerScore > existing().opponentScore && incoming().winnerUid == existing().challengerUid) || (existing().opponentScore > existing().challengerScore && incoming().winnerUid == existing().opponentUid)))
+                      )
+                      && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'winnerUid', 'finishReason', 'updatedAt'])
+                    )
+                  )
+                )
+                // Finished -> idempotent gem settlement flag (terminal lock)
+                || (
+                  existing().status == 'finished'
+                  && (
+                    (existing().challengerUid == request.auth.uid && existing().challengerSettled == false && incoming().challengerSettled == true && incoming().diff(existing()).affectedKeys().hasOnly(['challengerSettled', 'updatedAt']))
+                    || (existing().opponentUid == request.auth.uid && existing().opponentSettled == false && incoming().opponentSettled == true && incoming().diff(existing()).affectedKeys().hasOnly(['opponentSettled', 'updatedAt']))
+                  )
+                )
+              )
+            )
+          );
+        allow delete: if isValidId(clubId) && isValidId(duelId) && (
+          isAdmin()
+          || (isActive() && isPrivateClubLeader(clubId) && existing().status in ['finished', 'declined', 'cancelled'])
         );
       }
     }

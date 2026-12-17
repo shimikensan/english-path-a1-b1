@@ -20,6 +20,7 @@ import {
   MessageCircle,
   Mountain,
   Pin,
+  Plane,
   Plus,
   RefreshCw,
   Search,
@@ -91,6 +92,7 @@ import {
   type RankedLeaderboardEntry,
 } from '../components/pilot3d/LeaderboardPilotModal';
 import { PlayerStallModal } from '../components/pilot3d/PlayerStallModal';
+import { ClubVocabArenaSection } from '../components/clubArena/ClubVocabArenaSection';
 import {
   VisitPlayerFarmModal,
   type FarmVisitTarget,
@@ -207,6 +209,7 @@ export function PrivateClubsPage() {
   const [regeneratingCode, setRegeneratingCode] = useState(false);
   const [refreshingStats, setRefreshingStats] = useState(false);
   const [busyMemberUid, setBusyMemberUid] = useState<string | null>(null);
+  const [arenaRequestedOpponentUid, setArenaRequestedOpponentUid] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   // Modals
@@ -1090,6 +1093,25 @@ export function PrivateClubsPage() {
             </div>
           </div>
 
+          {/* Real-Time 3D Aviation Vocabulary Duel Arena (Club-Scoped) */}
+          <ClubVocabArenaSection
+            clubId={activeClub.clubId}
+            clubName={activeClub.name}
+            myUid={myUid}
+            myDisplayName={myName}
+            myAvailableGems={Math.max(0, gemBreakdown.totalEarned - hangarState.spentGems)}
+            members={clubMembers.map((m) => ({
+              uid: m.uid,
+              displayName: m.displayName,
+              currentLevel: m.currentLevel,
+              gemsCount: m.gemsCount,
+              isOnline: m.isOnline,
+              isMe: m.isMe,
+            }))}
+            requestedOpponentUid={arenaRequestedOpponentUid}
+            onClearRequestedOpponent={() => setArenaRequestedOpponentUid(null)}
+          />
+
           {/* 2-Column Upper Workspace: Weekly/Monthly Exp Hall of Fame + Group Announcements */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Weekly & Monthly Exp Hall of Fame */}
@@ -1746,6 +1768,15 @@ export function PrivateClubsPage() {
                                     <>
                                       <button
                                         type="button"
+                                        onClick={() => setArenaRequestedOpponentUid(member.uid)}
+                                        title={`Gạ đấu Đua Máy Bay Từ Vựng 3D với ${member.displayName}`}
+                                        className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white text-[11px] font-extrabold hover:brightness-110 transition-all cursor-pointer"
+                                      >
+                                        <Plane className="w-3 h-3" />
+                                        <span>Đua 3D</span>
+                                      </button>
+                                      <button
+                                        type="button"
                                         onClick={() =>
                                           openDirectMessageWithPeer({
                                             uid: member.uid,
@@ -1994,6 +2025,15 @@ export function PrivateClubsPage() {
                           </button>
                           {!member.isMe && (
                             <>
+                              <button
+                                type="button"
+                                onClick={() => setArenaRequestedOpponentUid(member.uid)}
+                                title={`Gạ đấu Đua Máy Bay Từ Vựng 3D với ${member.displayName}`}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-[#FF6B00] to-amber-500 text-white text-[11px] font-extrabold cursor-pointer"
+                              >
+                                <Plane className="w-3.5 h-3.5" />
+                                <span>Đua 3D</span>
+                              </button>
                               <button
                                 type="button"
                                 onClick={() =>

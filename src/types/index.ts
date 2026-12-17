@@ -1072,4 +1072,65 @@ export interface PrivateClubAnnouncementDoc {
   updatedAt?: Timestamp | Date;
 }
 
+export type ClubVocabDuelLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'MIX';
 
+export type ClubVocabDuelStatus =
+  | 'pending'
+  | 'active'
+  | 'finished'
+  | 'declined'
+  | 'cancelled';
+
+export type ClubVocabDuelFinishReason =
+  | ''
+  | 'finished_first'
+  | 'time_up'
+  | 'forfeit'
+  | 'draw';
+
+export interface ClubVocabDuelQuestion {
+  id: string;
+  word: string;
+  ipa: string;
+  levelId: string;
+  prompt: string;
+  options: [string, string, string, string];
+  correctIndex: number;
+}
+
+export interface ClubVocabDuelDoc {
+  duelId: string;
+  clubId: string;
+  clubName: string;
+  challengerUid: string;
+  challengerName: string;
+  opponentUid: string;
+  opponentName: string;
+  participantUids: [string, string];
+  stakeGems: number;
+  levelId: ClubVocabDuelLevel;
+  targetCorrect: number;
+  durationSeconds: number;
+  status: ClubVocabDuelStatus;
+  questions: ClubVocabDuelQuestion[];
+  challengerScore: number;
+  challengerWrong: number;
+  challengerStreak: number;
+  challengerAnswered: number;
+  challengerFinishedAtMs: number;
+  opponentScore: number;
+  opponentWrong: number;
+  opponentStreak: number;
+  opponentAnswered: number;
+  opponentFinishedAtMs: number;
+  countdownStartMs: number;
+  raceStartMs: number;
+  raceEndMs: number;
+  winnerUid: string;
+  finishReason: ClubVocabDuelFinishReason;
+  challengerSettled: boolean;
+  opponentSettled: boolean;
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}

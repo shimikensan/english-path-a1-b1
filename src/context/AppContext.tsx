@@ -62,6 +62,11 @@ import {
   subscribeAiFeatureSettings,
 } from '../services/aiFeatureSettingsService';
 import { CARO_DRAW_EXP, CARO_LOSS_EXP, CARO_WIN_EXP } from '../services/caroService';
+import {
+  CLUB_DUEL_DRAW_EXP,
+  CLUB_DUEL_LOSS_EXP,
+  CLUB_DUEL_WIN_EXP,
+} from '../services/clubVocabDuelService';
 import { RPS_LOSS_EXP, RPS_WIN_EXP } from '../services/rpsService';
 import {
   auth,
@@ -345,6 +350,11 @@ interface AppContextValue {
   settleRpsDuelGems: (params: { deltaGems: number; opponentName: string }) => Promise<void>;
   settleCaroDuelGems: (params: {
     deltaGems: number;
+    outcome: 'win' | 'loss' | 'draw';
+    opponentName: string;
+  }) => Promise<void>;
+  settleClubVocabDuelGems: (params: {
+    stakeGems: number;
     outcome: 'win' | 'loss' | 'draw';
     opponentName: string;
   }) => Promise<void>;
@@ -3066,6 +3076,75 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
   );
 
+  const settleClubVocabDuelGems = useCallback(
+    async ({
+      stakeGems,
+      outcome,
+      opponentName,
+    }: {
+      stakeGems: number;
+      outcome: 'win' | 'loss' | 'draw';
+      opponentName: string;
+    }) => {
+      const uid = profile?.uid || firebaseUser?.uid;
+      if (!uid) return;
+
+      const current = hangarStateRef.current;
+      const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
+      const clampedStake = Math.min(2000, Math.max(0, Math.floor(stakeGems)));
+
+      if (outcome === 'draw') {
+        const next: PilotHangarState = {
+          ...current,
+          bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + CLUB_DUEL_DRAW_EXP),
+        };
+        hangarStateRef.current = next;
+        await persistHangar(uid, next);
+        addToast(
+          'info',
+          `Đường đua từ vựng với ${opponentName} hòa nhau — hoàn cược Ngọc & nhận +${CLUB_DUEL_DRAW_EXP} Exp.`
+        );
+        return;
+      }
+
+      if (outcome === 'win' && clampedStake > 0) {
+        const next: PilotHangarState = {
+          ...current,
+          bonusGems: Math.min(100000000, current.bonusGems + clampedStake),
+          bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + CLUB_DUEL_WIN_EXP),
+        };
+        hangarStateRef.current = next;
+        await persistHangar(uid, next);
+        triggerGemFlight({
+          amount: clampedStake,
+          lessonCompleted: clampedStake >= 200,
+          label: `Về đích Đấu trường Club · +${clampedStake.toLocaleString('vi-VN')} Ngọc & +${CLUB_DUEL_WIN_EXP} Exp`,
+        });
+        addToast(
+          'success',
+          `Chiến thắng đường đua từ vựng trước ${opponentName}! Nhận +${clampedStake.toLocaleString('vi-VN')} Ngọc & +${CLUB_DUEL_WIN_EXP} Exp.`
+        );
+        return;
+      }
+
+      const actualLoss = Math.min(liveAvailableGems, clampedStake);
+      const next: PilotHangarState = {
+        ...current,
+        spentGems: Math.min(100000000, current.spentGems + actualLoss),
+        bonusExp: Math.min(100000000, (current.bonusExp ?? 0) + CLUB_DUEL_LOSS_EXP),
+      };
+      hangarStateRef.current = next;
+      await persistHangar(uid, next);
+      addToast(
+        'info',
+        actualLoss > 0
+          ? `Về nhì trước ${opponentName} (-${actualLoss.toLocaleString('vi-VN')} Ngọc, nhận +${CLUB_DUEL_LOSS_EXP} Exp).`
+          : `Về nhì trước ${opponentName} (nhận +${CLUB_DUEL_LOSS_EXP} Exp).`
+      );
+    },
+    [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, triggerGemFlight, addToast]
+  );
+
   const settleDiceGameGems = useCallback(
     async ({
       outcome,
@@ -4299,6 +4378,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         buyLuckyWheelSpinWithGems,
         settleRpsDuelGems,
         settleCaroDuelGems,
+        settleClubVocabDuelGems,
         settleDiceGameGems,
         myProposals,
         activeMarriages,
