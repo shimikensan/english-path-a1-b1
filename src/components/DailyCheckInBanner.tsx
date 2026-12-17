@@ -134,7 +134,7 @@ export function DailyCheckInBanner() {
 
           {/* Primary Claim Button */}
           {checkedToday ? (
-            <div className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-extrabold whitespace-nowrap">
+            <div className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3 sm:px-4 py-2.5 sm:py-3 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-extrabold text-center sm:whitespace-nowrap">
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>Đã điểm danh (+{DAILY_CHECKIN_REWARD_GEMS} Ngọc · +{DAILY_CHECKIN_REWARD_EXP} Exp)</span>
             </div>
@@ -143,7 +143,7 @@ export function DailyCheckInBanner() {
               type="button"
               disabled={claiming || !hangarHydrated}
               onClick={() => void handleCheckIn()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#FF7E1F] hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_20px_rgba(255,107,0,0.3)] transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-3.5 sm:px-5 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-[#FF6B00] to-amber-500 hover:from-[#FF7E1F] hover:to-amber-400 text-white text-xs sm:text-sm font-extrabold shadow-[0_8px_20px_rgba(255,107,0,0.3)] transition-all hover:-translate-y-0.5 active:translate-y-0 disabled:opacity-60 disabled:cursor-not-allowed cursor-pointer text-center sm:whitespace-nowrap"
             >
               {claiming ? (
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />

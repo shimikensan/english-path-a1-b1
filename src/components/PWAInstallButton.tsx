@@ -5,9 +5,14 @@ import { usePWAInstall } from '../hooks/usePWAInstall';
 
 interface PWAInstallButtonProps {
   compact?: boolean;
+  /** Shows an icon-only button on < 640px mobile headers to prevent top-bar overflow */
+  iconOnlyOnMobile?: boolean;
 }
 
-export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = false }) => {
+export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
+  compact = false,
+  iconOnlyOnMobile = false,
+}) => {
   const { isInstallable, isInstalled, isIOS, isAndroid, isInIframe, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
 
@@ -181,11 +186,15 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ compact = fa
         title="Tải xuống & cài đặt ứng dụng về thiết bị để học nhanh cả khi ngoại tuyến"
         aria-label="Tải xuống ứng dụng"
         className={`inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#FF7E1F] text-white font-bold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-          compact ? 'px-2.5 py-1.5 text-xs' : 'px-2.5 py-1.5 text-xs'
+          iconOnlyOnMobile
+            ? 'p-2 sm:px-2.5 sm:py-1.5 text-xs'
+            : compact
+              ? 'px-2.5 py-1.5 text-xs'
+              : 'px-2.5 py-1.5 text-xs'
         }`}
       >
         <Download className="w-3.5 h-3.5 shrink-0" />
-        <span>Tải xuống</span>
+        <span className={iconOnlyOnMobile ? 'hidden sm:inline' : ''}>Tải xuống</span>
       </button>
 
       {guideModal}

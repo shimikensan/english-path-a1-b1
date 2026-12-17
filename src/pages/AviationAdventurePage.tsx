@@ -291,14 +291,14 @@ export function AviationAdventurePage({
         </div>
 
         {/* 4 Action Buttons */}
-        <div className="relative z-10 mt-5 flex flex-wrap items-center gap-2.5">
+        <div className="relative z-10 mt-5 grid grid-cols-1 min-[420px]:grid-cols-2 sm:flex sm:flex-wrap items-stretch gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('map')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#ff7f1f] text-white text-xs sm:text-sm font-extrabold transition-colors shadow-lg shadow-[#FF6B00]/25 cursor-pointer"
+            className="min-w-0 inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] hover:bg-[#ff7f1f] text-white text-xs sm:text-sm font-extrabold transition-colors shadow-lg shadow-[#FF6B00]/25 cursor-pointer"
           >
-            <MapIcon className="w-4 h-4" />
-            <span>BẮT ĐẦU HÀNH TRÌNH</span>
+            <MapIcon className="w-4 h-4 shrink-0" />
+            <span className="truncate">BẮT ĐẦU HÀNH TRÌNH</span>
           </button>
           <button
             type="button"
@@ -308,49 +308,49 @@ export function AviationAdventurePage({
                 airportProgress[nextAirportMeta.levelId].nextLessonId
               )
             }
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
+            className="min-w-0 inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
           >
-            <Plane className="w-4 h-4" />
-            <span>TIẾP TỤC HỌC ({nextAirportMeta.levelId})</span>
+            <Plane className="w-4 h-4 shrink-0" />
+            <span className="truncate">TIẾP TỤC HỌC ({nextAirportMeta.levelId})</span>
           </button>
           <button
             type="button"
             onClick={() => setActiveTab('games')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-amber-400/60 bg-slate-950/85 hover:bg-slate-900 text-amber-300 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
+            className="min-w-0 inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 min-h-[44px] rounded-xl border border-amber-400/60 bg-slate-950/85 hover:bg-slate-900 text-amber-300 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
           >
-            <Gamepad2 className="w-4 h-4" />
-            <span>LUYỆN GÕ TIẾNG ANH</span>
+            <Gamepad2 className="w-4 h-4 shrink-0" />
+            <span className="truncate">LUYỆN GÕ TIẾNG ANH</span>
           </button>
           <button
             type="button"
             onClick={() => onNavigate('roadmap')}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-500/70 bg-slate-950/80 hover:bg-slate-900 text-slate-100 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+            className="min-w-0 inline-flex items-center justify-center gap-2 px-3.5 sm:px-4 py-2.5 min-h-[44px] rounded-xl border border-slate-500/70 bg-slate-950/80 hover:bg-slate-900 text-slate-100 text-xs sm:text-sm font-bold transition-colors cursor-pointer"
           >
-            <Compass className="w-4 h-4" />
-            <span>KHÁM PHÁ LỘ TRÌNH</span>
+            <Compass className="w-4 h-4 shrink-0" />
+            <span className="truncate">KHÁM PHÁ LỘ TRÌNH</span>
           </button>
         </div>
       </section>
 
       {/* Main Section Switcher Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
         <div
           role="tablist"
           aria-label="Khu vực Phiêu lưu Hàng không 3D"
-          className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700"
+          className="w-full sm:w-auto flex items-center gap-1 p-1 rounded-xl bg-slate-200/75 dark:bg-slate-800/90 border border-slate-200 dark:border-slate-700 overflow-x-auto no-scrollbar flex-nowrap"
         >
           <button
             type="button"
             role="tab"
             aria-selected={activeTab === 'games'}
             onClick={() => setActiveTab('games')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'games'
                 ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Gamepad2 className="w-4 h-4" />
+            <Gamepad2 className="w-4 h-4 shrink-0" />
             <span>5 Game Luyện Gõ 3D</span>
           </button>
           <button
@@ -358,13 +358,13 @@ export function AviationAdventurePage({
             role="tab"
             aria-selected={activeTab === 'map'}
             onClick={() => setActiveTab('map')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'map'
                 ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <MapIcon className="w-4 h-4" />
+            <MapIcon className="w-4 h-4 shrink-0" />
             <span>Bản đồ 5 Sân bay 3D (A1–C1)</span>
           </button>
           <button
@@ -372,13 +372,13 @@ export function AviationAdventurePage({
             role="tab"
             aria-selected={activeTab === 'cockpit'}
             onClick={() => setActiveTab('cockpit')}
-            className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 min-h-[40px] rounded-lg text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'cockpit'
                 ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
                 : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
             }`}
           >
-            <Gauge className="w-4 h-4" />
+            <Gauge className="w-4 h-4 shrink-0" />
             <span>Buồng lái &amp; Thành tích</span>
           </button>
         </div>

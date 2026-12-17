@@ -33,10 +33,10 @@ export function HudOverlay({
         className={`${boundsClass} pointer-events-none select-none z-0 hud-grid-bg`}
       />
 
-      {/* Foreground non-blocking HUD corner brackets & fine edge calibration ticks */}
+      {/* Foreground non-blocking HUD corner brackets & fine edge calibration ticks (tablet/desktop only so mobile cards stay uncluttered) */}
       <div
         aria-hidden="true"
-        className={`${boundsClass} pointer-events-none select-none z-20 overflow-hidden`}
+        className={`hidden sm:block ${boundsClass} pointer-events-none select-none z-20 overflow-hidden`}
       >
         {/* 4 Precision Corner Reticle Brackets */}
         <span className="hud-corner hud-corner-tl" />

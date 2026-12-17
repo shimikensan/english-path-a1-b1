@@ -380,43 +380,43 @@ export function DashboardPage({
               </button>
             </div>
 
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap xl:grid xl:grid-cols-2 items-stretch gap-2">
+            <div className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:flex sm:flex-wrap xl:grid xl:grid-cols-2 items-stretch gap-2">
               <button
                 type="button"
                 onClick={() => onNavigate('aviation-adventure')}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] text-white text-xs sm:text-sm font-extrabold hover:bg-[#FF7E1F] transition-colors whitespace-nowrap shadow-[0_0_20px_rgba(255,107,0,0.32)] cursor-pointer"
+                className="min-w-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] text-white text-xs sm:text-sm font-extrabold hover:bg-[#FF7E1F] transition-colors shadow-[0_0_20px_rgba(255,107,0,0.32)] cursor-pointer"
               >
                 <MapIcon className="w-4 h-4 shrink-0" />
-                <span>BẮT ĐẦU HÀNH TRÌNH</span>
+                <span className="truncate">BẮT ĐẦU HÀNH TRÌNH</span>
               </button>
 
               {stats.activeLesson && (
                 <button
                   type="button"
                   onClick={() => onOpenLesson(stats.activeLesson!.lessonId)}
-                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer"
+                  className="min-w-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl bg-sky-500 hover:bg-sky-400 text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer"
                 >
                   <PlayCircle className="w-4 h-4 shrink-0" />
-                  <span>TIẾP TỤC HỌC</span>
+                  <span className="truncate">TIẾP TỤC HỌC</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => onNavigate('aviation-adventure')}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-amber-400/60 bg-slate-950/85 hover:bg-slate-900 text-xs sm:text-sm font-bold text-amber-300 transition-colors whitespace-nowrap cursor-pointer"
+                className="min-w-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl border border-amber-400/60 bg-slate-950/85 hover:bg-slate-900 text-xs sm:text-sm font-bold text-amber-300 transition-colors cursor-pointer"
               >
                 <Gamepad2 className="w-4 h-4 shrink-0" />
-                <span>LUYỆN GÕ TIẾNG ANH</span>
+                <span className="truncate">LUYỆN GÕ TIẾNG ANH</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => onNavigate('roadmap')}
-                className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-500/80 bg-slate-950/80 hover:bg-slate-900 text-xs sm:text-sm font-bold text-slate-100 transition-colors whitespace-nowrap cursor-pointer"
+                className="min-w-0 inline-flex items-center justify-center gap-1.5 px-3 sm:px-3.5 py-2.5 min-h-[44px] rounded-xl border border-slate-500/80 bg-slate-950/80 hover:bg-slate-900 text-xs sm:text-sm font-bold text-slate-100 transition-colors cursor-pointer"
               >
                 <Compass className="w-4 h-4 shrink-0 text-sky-300" />
-                <span>KHÁM PHÁ LỘ TRÌNH</span>
+                <span className="truncate">KHÁM PHÁ LỘ TRÌNH</span>
               </button>
 
               {stats.activeLesson && (
@@ -424,17 +424,17 @@ export function DashboardPage({
                   type="button"
                   onClick={() => onEnterFocusMode(stats.activeLesson!.lessonId)}
                   title="Ẩn thanh điều hướng phụ và học bài hiện tại toàn màn hình"
-                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-[#FF6B00]/50 bg-slate-950/80 text-xs font-bold text-[#FF9A3C] hover:bg-slate-900 transition-colors whitespace-nowrap cursor-pointer"
+                  className="min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[42px] rounded-xl border border-[#FF6B00]/50 bg-slate-950/80 text-xs font-bold text-[#FF9A3C] hover:bg-slate-900 transition-colors cursor-pointer"
                 >
                   <Maximize2 className="w-3.5 h-3.5 shrink-0" />
-                  <span>Chế độ Tập trung</span>
+                  <span className="truncate">Chế độ Tập trung</span>
                 </button>
               )}
 
               <button
                 type="button"
                 onClick={() => onNavigate('pilot-hangar')}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-sky-400/50 bg-slate-950/80 text-xs font-bold text-sky-200 hover:bg-slate-900 transition-colors whitespace-nowrap cursor-pointer tabular-nums"
+                className="min-w-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[42px] rounded-xl border border-sky-400/50 bg-slate-950/80 text-xs font-bold text-sky-200 hover:bg-slate-900 transition-colors cursor-pointer tabular-nums"
               >
                 <Gem className="w-3.5 h-3.5 text-sky-300 shrink-0" />
                 <span className="truncate">
@@ -449,7 +449,7 @@ export function DashboardPage({
         <div className="relative z-10 mt-5 pt-4 border-t border-slate-700/75 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] sm:text-xs text-slate-200 tabular-nums">
             <span className="font-bold flex items-center gap-1.5">
-              <Radar className="w-3.5 h-3.5 text-sky-400" />
+              <Radar className="w-3.5 h-3.5 text-sky-400 shrink-0" />
               <span>Bản đồ Hành trình 5 Sân bay A1 → C1</span>
             </span>
             <span className="font-bold text-[#FF8524]">
@@ -457,7 +457,7 @@ export function DashboardPage({
             </span>
           </div>
 
-          <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+          <div className="grid grid-cols-5 gap-1 sm:gap-2">
             {AVIATION_AIRPORTS.map((airport) => {
               const row = stats.levelChartData.find((c) => c.level === airport.levelId);
               const pct = row?.percent ?? 0;
@@ -467,13 +467,13 @@ export function DashboardPage({
                   key={airport.levelId}
                   type="button"
                   onClick={() => onNavigate('aviation-adventure')}
-                  className={`rounded-xl border px-2 py-2 text-left transition-colors cursor-pointer ${
+                  className={`min-w-0 rounded-xl border px-1.5 sm:px-2 py-1.5 sm:py-2 text-left transition-colors cursor-pointer ${
                     isCurrent
                       ? 'border-[#FF6B00] bg-slate-950/90'
                       : 'border-slate-700/80 bg-slate-950/75 hover:border-slate-500'
                   }`}
                 >
-                  <div className="flex items-center justify-between text-[11px] font-black tabular-nums">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-0.5 text-[10px] sm:text-[11px] font-black tabular-nums leading-tight">
                     <span style={{ color: airport.accentHex }}>{airport.levelId}</span>
                     <span className="text-slate-300">{pct}%</span>
                   </div>

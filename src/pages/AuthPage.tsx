@@ -150,12 +150,12 @@ export function AuthPage() {
       <HudOverlay variant="fullscreen" />
 
       {/* Minimal 3-zone top bar */}
-      <header className="relative z-30 h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-6 lg:px-10 flex items-center justify-between gap-8">
-        <div className="flex items-center gap-2.5 whitespace-nowrap shrink-0">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FF6B00] to-[#D94E00] text-white flex items-center justify-center ring-1 ring-[#FF8C2E]/50 shadow-[0_0_14px_rgba(255,107,0,0.3)]">
+      <header className="relative z-30 h-14 sm:h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-6 overflow-x-clip">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FF6B00] to-[#D94E00] text-white flex items-center justify-center shrink-0 ring-1 ring-[#FF8C2E]/50 shadow-[0_0_14px_rgba(255,107,0,0.3)]">
             <Plane className="w-4 h-4" />
           </div>
-          <span className="text-sm sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+          <span className="text-xs sm:text-base font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
             {APP_BRAND.fullName}
           </span>
         </div>
@@ -168,8 +168,8 @@ export function AuthPage() {
           <span>Đồng bộ Firebase</span>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <PWAInstallButton compact />
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <PWAInstallButton iconOnlyOnMobile />
           <button
             type="button"
             disabled={reloadingApp}
@@ -184,28 +184,29 @@ export function AuthPage() {
             }}
             title="Tải lại ứng dụng & cập nhật phiên bản mới nhất"
             aria-label="Tải lại để cập nhật phiên bản mới"
-            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center justify-center gap-1.5 p-2 sm:px-3 sm:py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 text-xs font-bold transition-colors whitespace-nowrap cursor-pointer disabled:opacity-60"
           >
             <RotateCw className={`w-3.5 h-3.5 shrink-0 ${reloadingApp ? 'animate-spin' : ''}`} />
-            <span>{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
+            <span className="hidden sm:inline">{reloadingApp ? 'Đang tải...' : 'Reload'}</span>
           </button>
           <button
             type="button"
             onClick={() => {
               document.getElementById('public-leaderboard')?.scrollIntoView({ behavior: 'smooth' });
             }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#FF6B00]/50 bg-[#FF6B00]/10 dark:bg-[#FF6B00]/15 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/20 transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg border border-[#FF6B00]/50 bg-[#FF6B00]/10 dark:bg-[#FF6B00]/15 text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] hover:bg-[#FF6B00]/20 transition-colors whitespace-nowrap"
           >
-            <Trophy className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524]" />
-            <span>Bảng xếp hạng</span>
+            <Trophy className="w-3.5 h-3.5 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
+            <span className="sm:hidden">BXH</span>
+            <span className="hidden sm:inline">Bảng xếp hạng</span>
           </button>
         </div>
       </header>
 
       {/* Split Editorial Auth Layout */}
-      <div className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+      <div className="relative z-10 flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-8 items-stretch">
         {/* Left Visual Showcase */}
-        <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-[#07111F] min-h-[300px] lg:min-h-[580px] flex flex-col justify-end">
+        <div className="lg:col-span-6 relative rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700/80 bg-[#07111F] min-h-[280px] lg:min-h-[580px] flex flex-col justify-end">
           {!imgError ? (
             <img
               src={AUTH_HERO_IMAGE}
@@ -219,35 +220,35 @@ export function AuthPage() {
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-[#07111F]/95 via-[#07111F]/50 to-transparent" />
 
-          <div className="relative z-10 p-6 sm:p-8 text-white space-y-4">
+          <div className="relative z-10 p-5 sm:p-8 text-white space-y-3.5 sm:space-y-4">
             <p className="text-xs font-semibold text-[#FF8524] tracking-wide">
               Học tiếng Anh cùng Cậu bé Pilot · Chặng bay CEFR A1 → C1 & Chuyên ngành
             </p>
-            <h1 className="text-2xl sm:text-3xl font-extrabold leading-tight text-balance">
+            <h1 className="text-xl sm:text-3xl font-extrabold leading-tight text-balance">
               Cất cánh cùng Cậu bé Pilot — Chinh phục tiếng Anh từ A1 đến C1 & Chuyên ngành.
             </h1>
-            <p className="text-sm text-slate-200 leading-relaxed max-w-lg">
+            <p className="text-xs sm:text-sm text-slate-200 leading-relaxed max-w-lg">
               Mỗi chặng bay gồm 4 phần trọn vẹn: Flashcard phát âm chuẩn IPA, Mẫu câu kèm hội thoại thực tế, Ngữ pháp giải thích dễ hiểu bằng tiếng Việt và Bài kiểm tra 15 câu lưu điểm tự động.
             </p>
-            <div className="pt-3 border-t border-white/15 grid grid-cols-3 gap-4 tabular-nums">
+            <div className="pt-3 border-t border-white/15 grid grid-cols-3 gap-3 sm:gap-4 tabular-nums">
               <div>
-                <div className="text-xl font-bold text-white">51</div>
-                <div className="text-xs text-slate-300">Chặng bài A1–C1 & ESP</div>
+                <div className="text-lg sm:text-xl font-bold text-white">51</div>
+                <div className="text-[11px] sm:text-xs text-slate-300">Chặng bài A1–C1 & ESP</div>
               </div>
               <div>
-                <div className="text-xl font-bold text-white">765</div>
-                <div className="text-xs text-slate-300">Từ vựng & IPA</div>
+                <div className="text-lg sm:text-xl font-bold text-white">765</div>
+                <div className="text-[11px] sm:text-xs text-slate-300">Từ vựng & IPA</div>
               </div>
               <div>
-                <div className="text-xl font-bold text-white">765</div>
-                <div className="text-xs text-slate-300">Câu trắc nghiệm</div>
+                <div className="text-lg sm:text-xl font-bold text-white">765</div>
+                <div className="text-[11px] sm:text-xs text-slate-300">Câu trắc nghiệm</div>
               </div>
             </div>
           </div>
         </div>
 
         {/* Right Form Card */}
-        <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-6 sm:p-8 lg:p-10 flex flex-col justify-center">
+        <div className="lg:col-span-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700/80 rounded-2xl p-4 sm:p-8 lg:p-10 flex flex-col justify-center">
           {/* Pilot Aviation Wings & Horizon Compass Emblem */}
           <div className="flex flex-col items-center text-center mb-6 sm:mb-7 select-none">
             <div className="relative w-full max-w-[260px] flex items-center justify-center">

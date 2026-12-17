@@ -767,8 +767,8 @@ export function AviationTypingArena({
   return (
     <div className="space-y-4">
       {/* Mode Switcher Tabs + CEFR Level Picker */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-1.5">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2.5 sm:gap-3">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap pb-0.5">
           {GAME_MODE_TABS.map((tab) => {
             const Icon = tab.icon;
             const active = mode === tab.id;
@@ -780,7 +780,7 @@ export function AviationTypingArena({
                   playTileClick();
                   setMode(tab.id);
                 }}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-xl border text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? 'border-[#FF6B00] bg-[#FF6B00] text-white shadow-sm'
                     : 'border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-slate-300 dark:hover:border-slate-700'
@@ -795,8 +795,8 @@ export function AviationTypingArena({
 
         {/* CEFR Level Selector (for modes that filter by A1..C1) */}
         {mode !== 'sentence-mission' && (
-          <div className="flex items-center gap-1.5 shrink-0">
-            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap shrink-0">
+            <span className="text-xs font-bold text-slate-500 dark:text-slate-400 mr-0.5 shrink-0">
               Cấp độ:
             </span>
             {CEFR_LEVELS.map((lvl) => (
@@ -807,7 +807,7 @@ export function AviationTypingArena({
                   playTileClick();
                   setLevelId(lvl);
                 }}
-                className={`px-2.5 py-1.5 rounded-lg border text-xs font-black transition-colors cursor-pointer ${
+                className={`px-2.5 py-1.5 min-h-[36px] rounded-lg border text-xs font-black transition-colors cursor-pointer shrink-0 ${
                   levelId === lvl
                     ? 'border-sky-500 bg-sky-500 text-white'
                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:border-sky-400'

@@ -627,7 +627,7 @@ export function FlightMap3D({
   return (
     <div ref={outerRef} className="space-y-4">
       {/* 3D Interactive Viewport */}
-      <div className="relative w-full h-[360px] sm:h-[430px] rounded-2xl overflow-hidden border border-slate-700/80 bg-[radial-gradient(circle_at_50%_20%,#16467a_0%,#09203d_62%,#051021_100%)]">
+      <div className="relative w-full h-[300px] sm:h-[430px] rounded-2xl overflow-hidden border border-slate-700/80 bg-[radial-gradient(circle_at_50%_20%,#16467a_0%,#09203d_62%,#051021_100%)]">
         {!reducedMode && !webglFailed ? (
           <div
             ref={mountRef}
@@ -685,16 +685,20 @@ export function FlightMap3D({
         )}
 
         {/* Top HUD Controls (Solid dark surface — zero backdrop-blur over WebGL) */}
-        <div className="pointer-events-none absolute top-3 left-3 right-3 flex items-start justify-between gap-2 z-10">
-          <div className="px-3 py-1.5 rounded-xl border border-slate-700/90 bg-slate-950/90 text-xs font-bold text-slate-100 flex items-center gap-2">
-            <Plane className="w-3.5 h-3.5 text-[#FF8524]" />
-            <span>Nhấn trực tiếp vào sân bay 3D hoặc chọn chặng A1–C1 bên dưới</span>
+        <div className="pointer-events-none absolute top-2.5 sm:top-3 left-2.5 sm:left-3 right-2.5 sm:right-3 flex items-start justify-between gap-2 z-10">
+          <div className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-slate-700/90 bg-slate-950/90 text-[11px] sm:text-xs font-bold text-slate-100 flex items-center gap-1.5 sm:gap-2 min-w-0">
+            <Plane className="w-3.5 h-3.5 text-[#FF8524] shrink-0" />
+            <span className="truncate">
+              <span className="sm:hidden">Chọn sân bay A1–C1 bên dưới</span>
+              <span className="hidden sm:inline">Nhấn trực tiếp vào sân bay 3D hoặc chọn chặng A1–C1 bên dưới</span>
+            </span>
           </div>
 
           {!reducedMode && !webglFailed && (
             <button
               type="button"
               onClick={() => resetViewRef.current?.()}
+              aria-label="Đặt lại góc nhìn toàn cảnh"
               className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border border-slate-700/90 bg-slate-950/90 hover:bg-slate-900 text-slate-200 text-xs font-semibold transition-colors cursor-pointer shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5 text-sky-400" />
@@ -704,8 +708,8 @@ export function FlightMap3D({
         </div>
 
         {/* Bottom-left Quick Airport Selector Strip */}
-        <div className="absolute bottom-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 z-10">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="absolute bottom-2.5 sm:bottom-3 left-2.5 sm:left-3 right-2.5 sm:right-3 z-10">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap pb-0.5">
             {AVIATION_AIRPORTS.map((airport) => {
               const p = airportProgress[airport.levelId];
               const isSel = selectedLevel === airport.levelId;
@@ -714,7 +718,7 @@ export function FlightMap3D({
                   key={airport.levelId}
                   type="button"
                   onClick={() => handleSelectAirport(airport.levelId)}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer tabular-nums ${
+                  className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl border text-xs font-extrabold transition-colors cursor-pointer tabular-nums whitespace-nowrap shrink-0 ${
                     isSel
                       ? 'border-[#FF6B00] bg-[#FF6B00] text-white shadow-md'
                       : 'border-slate-700 bg-slate-950/90 text-slate-200 hover:border-slate-500'
@@ -790,21 +794,21 @@ export function FlightMap3D({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-stretch sm:items-center gap-2.5 w-full lg:w-auto shrink-0">
           <button
             type="button"
             onClick={() => onOpenLevelLesson(selectedLevel, selectedProg.nextLessonId)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#e85f00] text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl bg-[#FF6B00] hover:bg-[#e85f00] text-white text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
           >
             <span>Vào bài học {selectedLevel}</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
           <button
             type="button"
             onClick={() => onStartLevelGame(selectedLevel)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-xl border border-sky-500/45 bg-sky-500/10 hover:bg-sky-500/20 text-sky-700 dark:text-sky-300 text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
           >
-            <Gamepad2 className="w-4 h-4" />
+            <Gamepad2 className="w-4 h-4 shrink-0" />
             <span>Bay luyện gõ {selectedLevel}</span>
           </button>
         </div>

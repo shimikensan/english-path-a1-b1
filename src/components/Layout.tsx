@@ -770,6 +770,69 @@ export function Layout({
 
           <button
             type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              openDirectMessageInbox();
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
+              dmUnreadCount > 0
+                ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <MessageCircle className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+            <span>Tin nhắn</span>
+            {dmUnreadCount > 0 && (
+              <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                {dmUnreadCount > 99 ? '99+' : dmUnreadCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              openRpsDuelHub();
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
+              rpsPendingCount > 0
+                ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42]'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <Swords className="w-3.5 h-3.5 text-[#FF6B00] shrink-0" />
+            <span>Oẳn Tù Tì</span>
+            {rpsPendingCount > 0 && (
+              <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                {rpsPendingCount > 99 ? '99+' : rpsPendingCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setMobileMenuOpen(false);
+              openCaroDuelHub();
+            }}
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold ${
+              caroPendingCount > 0
+                ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300'
+                : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <Grid3X3 className="w-3.5 h-3.5 text-sky-500 shrink-0" />
+            <span>Cờ Ca Rô</span>
+            {caroPendingCount > 0 && (
+              <span className="min-w-[16px] h-[16px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold inline-flex items-center justify-center tabular-nums">
+                {caroPendingCount > 99 ? '99+' : caroPendingCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handleAppReload()}
             disabled={reloadingApp}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-xs font-bold disabled:opacity-60"
@@ -1024,7 +1087,9 @@ export function Layout({
       {/* Compact Bottom Learner Summary + Sign Out */}
       <div
         className={`${
-          isCompactRail ? 'p-2 space-y-2' : 'px-3 py-2.5 space-y-1.5'
+          isCompactRail
+            ? 'p-2 space-y-2'
+            : 'px-3 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] space-y-1.5'
         } border-t border-slate-200 dark:border-slate-800 shrink-0`}
       >
         <div
@@ -1124,7 +1189,7 @@ export function Layout({
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 420, damping: 38, mass: 0.8 }}
-              className="relative w-72 max-w-[82vw] bg-white dark:bg-slate-900 h-full border-r border-slate-200 dark:border-slate-800 z-50"
+              className="relative w-72 max-w-[85vw] bg-white dark:bg-slate-900 h-[100dvh] pt-[env(safe-area-inset-top)] border-r border-slate-200 dark:border-slate-800 z-50"
             >
               {renderSidebarContent('mobile')}
             </motion.aside>
@@ -1313,7 +1378,7 @@ export function Layout({
                 onClick={() => handleSelectRoute('leaderboard')}
                 title={`${onlineUsersCount} học viên đang online — nhấn để xem trên Bảng xếp hạng`}
                 aria-label={`${onlineUsersCount} người đang online`}
-                className="inline-flex items-center gap-1 sm:gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-[11px] sm:text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+                className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/15 text-xs font-extrabold tabular-nums transition-colors whitespace-nowrap cursor-pointer"
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
@@ -1353,10 +1418,10 @@ export function Layout({
                     ? `Hộp thư tin nhắn: ${dmUnreadCount} chưa đọc`
                     : 'Mở hộp thư tin nhắn'
                 }
-                className={`relative inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   dmUnreadCount > 0
-                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
+                    ? 'inline-flex border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
+                    : 'hidden sm:inline-flex border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
                 }`}
               >
                 <MessageCircle className="w-3.5 h-3.5 shrink-0" />
@@ -1386,10 +1451,10 @@ export function Layout({
                 }
                 animate={rpsPendingCount > 0 ? { scale: [1, 1.06, 1] } : { scale: 1 }}
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className={`relative inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   rpsPendingCount > 0
-                    ? 'border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] hover:bg-[#FF6B00]/25 shadow-[0_0_14px_rgba(255,107,0,0.22)]'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
+                    ? 'inline-flex border-[#FF6B00]/60 bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF9B42] hover:bg-[#FF6B00]/25 shadow-[0_0_14px_rgba(255,107,0,0.22)]'
+                    : 'hidden sm:inline-flex border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#FF6B00]/45 hover:text-[#D94E00] dark:hover:text-[#FF8524] hover:bg-[#FF6B00]/5'
                 }`}
               >
                 <Swords className="w-3.5 h-3.5 shrink-0" />
@@ -1419,10 +1484,10 @@ export function Layout({
                 }
                 animate={caroPendingCount > 0 ? { scale: [1, 1.06, 1] } : { scale: 1 }}
                 transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-                className={`relative inline-flex items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
+                className={`relative items-center justify-center gap-1.5 p-2 min-[1560px]:px-2.5 min-[1560px]:py-1.5 rounded-lg border text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer ${
                   caroPendingCount > 0
-                    ? 'border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
-                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
+                    ? 'inline-flex border-sky-500/60 bg-sky-500/15 text-sky-700 dark:text-sky-300 hover:bg-sky-500/25 shadow-[0_0_14px_rgba(14,165,233,0.22)]'
+                    : 'hidden sm:inline-flex border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-sky-500/45 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-sky-500/5'
                 }`}
               >
                 <Grid3X3 className="w-3.5 h-3.5 shrink-0" />
@@ -1479,7 +1544,7 @@ export function Layout({
                 </span>
               </div>
 
-              <PWAInstallButton />
+              <PWAInstallButton iconOnlyOnMobile />
 
               <div className="hidden sm:flex items-center gap-1.5">
                 <button

@@ -63,11 +63,13 @@
     scroll-behavior: smooth;
     accent-color: #ff6b00;
     overscroll-behavior-x: none;
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     overscroll-behavior-x: none;
+    overflow-x: clip;
   }
 
   html.dark {
