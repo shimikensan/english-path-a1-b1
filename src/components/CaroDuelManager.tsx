@@ -318,13 +318,13 @@ function CaroMarkSvg({
 }
 
 export function CaroDuelManager() {
-  const { firebaseUser, profile, gemBreakdown, addToast, settleCaroDuelGems } = useApp();
+  const { firebaseUser, profile, leaderboard, gemBreakdown, addToast, settleCaroDuelGems } = useApp();
   const uid = firebaseUser?.emailVerified && profile?.uid ? profile.uid : null;
   const myDisplayName =
     profile?.fullName?.trim() || firebaseUser?.displayName?.trim() || 'Phi công tập sự';
   const availableGems = Math.max(0, Math.floor(gemBreakdown.availableGems));
 
-  const [matches, setMatches] = useState<CaroMatchDoc[]>([]);
+  const [rawMatches, setRawMatches] = useState<CaroMatchDoc[]>([]);
   const [hasLoadedMatches, setHasLoadedMatches] = useState(false);
   const [modal, setModal] = useState<ActiveCaroModal>({ kind: 'none' });
   const [snoozedIds, setSnoozedIds] = useState<Set<string>>(() => new Set());
@@ -342,7 +342,7 @@ export function CaroDuelManager() {
   const prevBoardSizeRef = useRef<{ matchId: string; size: number } | null>(null);
 
   // In-match direct chat & live floating emotion state
-  const [chatMessages, setChatMessages] = useState<CaroChatMessageDoc[]>([]);
+  const [rawChatMessages, setRawChatMessages] = useState<CaroChatMessageDoc[]>([]);
   const [sendingChat, setSendingChat] = useState(false);
   const [emotionCooldown, setEmotionCooldown] = useState(false);
   const [mobileChatOpen, setMobileChatOpen] = useState(false);
@@ -389,10 +389,53 @@ export function CaroDuelManager() {
     };
   }, [clearTimers]);
 
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of leaderboard) {
+      if (entry.uid && entry.displayName?.trim()) {
+        map.set(entry.uid, entry.displayName.trim());
+      }
+    }
+    if (uid && myDisplayName) {
+      map.set(uid, myDisplayName);
+    }
+    return map;
+  }, [leaderboard, uid, myDisplayName]);
+
+  const matches = useMemo(
+    () =>
+      rawMatches.map((m) => {
+        const liveChallenger = liveNameByUid.get(m.challengerUid);
+        const liveOpponent = liveNameByUid.get(m.opponentUid);
+        if (
+          (!liveChallenger || liveChallenger === m.challengerName) &&
+          (!liveOpponent || liveOpponent === m.opponentName)
+        ) {
+          return m;
+        }
+        return {
+          ...m,
+          challengerName: liveChallenger || m.challengerName,
+          opponentName: liveOpponent || m.opponentName,
+        };
+      }),
+    [rawMatches, liveNameByUid]
+  );
+
+  const chatMessages = useMemo(
+    () =>
+      rawChatMessages.map((msg) => {
+        const liveSender = liveNameByUid.get(msg.senderUid);
+        if (!liveSender || liveSender === msg.senderName) return msg;
+        return { ...msg, senderName: liveSender };
+      }),
+    [rawChatMessages, liveNameByUid]
+  );
+
   // 1. Subscribe to all Caro matches involving current user
   useEffect(() => {
     if (!uid) {
-      setMatches([]);
+      setRawMatches([]);
       setHasLoadedMatches(false);
       setModal({ kind: 'none' });
       setSnoozedIds(new Set());
@@ -410,7 +453,7 @@ export function CaroDuelManager() {
     const unsub = subscribeMyCaroMatches(
       uid,
       (list) => {
-        setMatches(list);
+        setRawMatches(list);
         setHasLoadedMatches(true);
       },
       () => {
@@ -604,7 +647,7 @@ export function CaroDuelManager() {
   // Subscribe to real-time in-match chat & live emotion reactions
   useEffect(() => {
     if (!activeBoardMatchId || !uid) {
-      setChatMessages([]);
+      setRawChatMessages([]);
       setUnreadChatCount(0);
       setFloatingEmotions({});
       setMobileChatOpen(false);
@@ -619,7 +662,7 @@ export function CaroDuelManager() {
     setFloatingEmotions({});
 
     const unsub = subscribeCaroChatMessages(activeBoardMatchId, (list) => {
-      setChatMessages(list);
+      setRawChatMessages(list);
 
       if (chatHydratedMatchRef.current !== activeBoardMatchId) {
         chatHydratedMatchRef.current = activeBoardMatchId;

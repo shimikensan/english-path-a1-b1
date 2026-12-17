@@ -369,6 +369,7 @@ export function PrivateClubsPage() {
         const presence = getPresenceInfo(entry, isMe, nowMs);
         return {
           ...entry,
+          displayName: isMe ? myName : entry.displayName,
           globalRank: lbMatch.globalRank,
           gemsCount,
           clubRole,
@@ -1421,7 +1422,11 @@ export function PrivateClubsPage() {
                                 </span>
                               )}
                               <span className="text-slate-500 dark:text-slate-400">
-                                {ann.authorName} ({ann.authorRole === 'leader' ? 'Trưởng nhóm' : 'Phó nhóm'})
+                                {(ann.authorUid === myUid
+                                  ? myName
+                                  : leaderboardByUid.get(ann.authorUid)?.entry.displayName) ||
+                                  ann.authorName}{' '}
+                                ({ann.authorRole === 'leader' ? 'Trưởng nhóm' : 'Phó nhóm'})
                               </span>
                             </div>
                             <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">

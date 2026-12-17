@@ -203,13 +203,13 @@ function scheduleRpsVictoryFireworks(
 }
 
 export function RpsDuelManager() {
-  const { firebaseUser, profile, gemBreakdown, addToast, settleRpsDuelGems } = useApp();
+  const { firebaseUser, profile, leaderboard, gemBreakdown, addToast, settleRpsDuelGems } = useApp();
   const uid = firebaseUser?.emailVerified && profile?.uid ? profile.uid : null;
   const myDisplayName =
     profile?.fullName?.trim() || firebaseUser?.displayName?.trim() || 'Phi công tập sự';
   const availableGems = Math.max(0, Math.floor(gemBreakdown.availableGems));
 
-  const [challenges, setChallenges] = useState<RpsChallengeDoc[]>([]);
+  const [rawChallenges, setRawChallenges] = useState<RpsChallengeDoc[]>([]);
   const [hasLoadedChallenges, setHasLoadedChallenges] = useState(false);
   const [modal, setModal] = useState<ActiveModalState>({ kind: 'none' });
   const [snoozedIds, setSnoozedIds] = useState<Set<string>>(() => new Set());
@@ -242,10 +242,43 @@ export function RpsDuelManager() {
     };
   }, []);
 
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of leaderboard) {
+      if (entry.uid && entry.displayName?.trim()) {
+        map.set(entry.uid, entry.displayName.trim());
+      }
+    }
+    if (uid && myDisplayName) {
+      map.set(uid, myDisplayName);
+    }
+    return map;
+  }, [leaderboard, uid, myDisplayName]);
+
+  const challenges = useMemo(
+    () =>
+      rawChallenges.map((ch) => {
+        const liveChallenger = liveNameByUid.get(ch.challengerUid);
+        const liveOpponent = liveNameByUid.get(ch.opponentUid);
+        if (
+          (!liveChallenger || liveChallenger === ch.challengerName) &&
+          (!liveOpponent || liveOpponent === ch.opponentName)
+        ) {
+          return ch;
+        }
+        return {
+          ...ch,
+          challengerName: liveChallenger || ch.challengerName,
+          opponentName: liveOpponent || ch.opponentName,
+        };
+      }),
+    [rawChallenges, liveNameByUid]
+  );
+
   // 1. Subscribe to all real-time RPS challenges involving the current user
   useEffect(() => {
     if (!uid) {
-      setChallenges([]);
+      setRawChallenges([]);
       setHasLoadedChallenges(false);
       setModal({ kind: 'none' });
       setSnoozedIds(new Set());
@@ -261,7 +294,7 @@ export function RpsDuelManager() {
     const unsub = subscribeMyRpsChallenges(
       uid,
       (list) => {
-        setChallenges(list);
+        setRawChallenges(list);
         setHasLoadedChallenges(true);
       },
       () => {

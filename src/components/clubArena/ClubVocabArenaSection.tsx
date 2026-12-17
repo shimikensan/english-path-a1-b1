@@ -56,9 +56,9 @@ export const ClubVocabArenaSection: React.FC<ClubVocabArenaSectionProps> = ({
   requestedOpponentUid,
   onClearRequestedOpponent,
 }) => {
-  const { addToast } = useApp();
+  const { addToast, leaderboard, profile } = useApp();
 
-  const [duels, setDuels] = useState<ClubVocabDuelDoc[]>([]);
+  const [rawDuels, setRawDuels] = useState<ClubVocabDuelDoc[]>([]);
   const [activeDuelId, setActiveDuelId] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
 
@@ -82,15 +82,55 @@ export const ClubVocabArenaSection: React.FC<ClubVocabArenaSectionProps> = ({
     [members]
   );
 
+  // Map every UID to its latest live displayName so renamed players sync across recent results & active races
+  const liveNameByUid = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const entry of leaderboard) {
+      if (entry.uid && entry.displayName?.trim()) {
+        map.set(entry.uid, entry.displayName.trim());
+      }
+    }
+    for (const m of members) {
+      if (m.uid && m.displayName?.trim()) {
+        map.set(m.uid, m.displayName.trim());
+      }
+    }
+    const liveMyName = profile?.fullName?.trim() || myDisplayName.trim();
+    if (myUid && liveMyName) {
+      map.set(myUid, liveMyName);
+    }
+    return map;
+  }, [leaderboard, members, myUid, myDisplayName, profile?.fullName]);
+
+  const duels = useMemo(
+    () =>
+      rawDuels.map((d) => {
+        const liveChallenger = liveNameByUid.get(d.challengerUid);
+        const liveOpponent = liveNameByUid.get(d.opponentUid);
+        if (
+          (!liveChallenger || liveChallenger === d.challengerName) &&
+          (!liveOpponent || liveOpponent === d.opponentName)
+        ) {
+          return d;
+        }
+        return {
+          ...d,
+          challengerName: liveChallenger || d.challengerName,
+          opponentName: liveOpponent || d.opponentName,
+        };
+      }),
+    [rawDuels, liveNameByUid]
+  );
+
   // Real-time subscription to this club's vocab duels
   useEffect(() => {
     if (!clubId) {
-      setDuels([]);
+      setRawDuels([]);
       return;
     }
     const unsub = subscribeClubVocabDuels(
       clubId,
-      (list) => setDuels(list),
+      (list) => setRawDuels(list),
       () => {
         // Ignore transient permission errors during club switch
       }
