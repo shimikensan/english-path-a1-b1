@@ -1959,6 +1959,89 @@ CRITICAL RULES:
     }
   });
 
+  // --- Pronunciation Audio Transcription Fallback (gemini-3.5-transcribe via v1beta Interactions API) ---
+  const ALLOWED_PRONUNCIATION_AUDIO_MIMES = new Set([
+    'audio/webm',
+    'audio/mp4',
+    'audio/ogg',
+    'audio/wav',
+    'audio/mpeg',
+    'audio/mp3',
+    'audio/aac',
+    'audio/x-m4a',
+  ]);
+  const MAX_PRONUNCIATION_AUDIO_BASE64 = 4_500_000; // ~3.3 MB short clip
+
+  app.post('/api/ai/transcribe-pronunciation', async (req, res) => {
+    try {
+      const body = req.body as {
+        audioBase64?: unknown;
+        mimeType?: unknown;
+        accent?: unknown;
+      };
+      if (typeof body?.audioBase64 !== 'string' || typeof body?.mimeType !== 'string') {
+        res.status(400).json({ error: 'Thiếu dữ liệu âm thanh cần chấm điểm.' });
+        return;
+      }
+
+      const rawMime = body.mimeType.split(';')[0].trim().toLowerCase();
+      const normalizedMime = rawMime === 'audio/x-m4a' ? 'audio/mp4' : rawMime;
+      if (!ALLOWED_PRONUNCIATION_AUDIO_MIMES.has(rawMime)) {
+        res.status(400).json({ error: `Định dạng âm thanh chưa hỗ trợ (${rawMime || 'unknown'}).` });
+        return;
+      }
+
+      let cleaned = body.audioBase64.trim();
+      const prefixIdx = cleaned.indexOf('base64,');
+      if (prefixIdx !== -1 && prefixIdx < 64) {
+        cleaned = cleaned.slice(prefixIdx + 'base64,'.length);
+      }
+      cleaned = cleaned.replace(/\s+/g, '');
+
+      if (cleaned.length < 120) {
+        res.status(400).json({ error: 'Đoạn ghi âm quá ngắn hoặc không có tiếng.' });
+        return;
+      }
+      if (cleaned.length > MAX_PRONUNCIATION_AUDIO_BASE64) {
+        res.status(413).json({ error: 'Đoạn ghi âm quá dài. Vui lòng đọc ngắn gọn hơn.' });
+        return;
+      }
+      if (!/^[A-Za-z0-9+/=]+$/.test(cleaned)) {
+        res.status(400).json({ error: 'Dữ liệu âm thanh không hợp lệ.' });
+        return;
+      }
+
+      const accentLabel = body.accent === 'en-GB' ? 'British English' : 'American English';
+      const audioAi = getAudioAIClient();
+      const interaction = await audioAi.interactions.create({
+        model: 'gemini-3.5-transcribe',
+        input: [
+          {
+            type: 'audio',
+            data: cleaned,
+            mime_type: normalizedMime,
+          },
+          {
+            type: 'text',
+            text: `Transcribe the spoken ${accentLabel} word or short sentence verbatim as plain English text only. Do not include commentary, labels, or quotes. If only silence or background noise is present, return an empty string.`,
+          },
+        ],
+        store: false,
+      });
+
+      const transcript = (interaction.output_text ?? '')
+        .replace(/^["'“”]+|["'“”]+$/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+
+      res.json({ transcript });
+    } catch (error) {
+      console.error('AI pronunciation transcription error:', error);
+      const { status, message } = formatFriendlyAiError(error);
+      res.status(status).json({ error: message });
+    }
+  });
+
   // --- Feature 5: AI Visual Snap & Picture Description (Multimodal Vision) ---
   const ALLOWED_VISUAL_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
   const MAX_VISUAL_BASE64_LENGTH = 5_500_000; // ~4 MB binary image

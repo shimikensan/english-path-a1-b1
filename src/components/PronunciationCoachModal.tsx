@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Award,
   CheckCircle2,
+  Loader2,
   Mic,
   MicOff,
   RotateCcw,
@@ -17,7 +18,7 @@ import { playCorrectBeep } from '../utils/cockpitAudio';
 import { speakEnglish, stopSpeaking, type SpeechAccent } from '../utils/speech';
 import {
   evaluatePronunciation,
-  isSpeechRecognitionSupported,
+  isPronunciationCaptureSupported,
   loadPronunciationHistory,
   savePronunciationRecord,
   startPronunciationCapture,
@@ -87,6 +88,7 @@ export function PronunciationCoachModal({
   const [accent, setAccent] = useState<SpeechAccent>(defaultAccent);
   const [practiceMode, setPracticeMode] = useState<'word' | 'example'>('word');
   const [isListening, setIsListening] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [interimText, setInterimText] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -96,7 +98,8 @@ export function PronunciationCoachModal({
   const [savingLearned, setSavingLearned] = useState(false);
 
   const controllerRef = useRef<PronunciationSessionController | null>(null);
-  const supported = isSpeechRecognitionSupported();
+  const supported = isPronunciationCaptureSupported();
+  const vocabId = vocab?.id ?? null;
 
   const stopCapture = useCallback(() => {
     if (controllerRef.current) {
@@ -104,6 +107,7 @@ export function PronunciationCoachModal({
       controllerRef.current = null;
     }
     setIsListening(false);
+    setIsProcessing(false);
     setVoiceActive(false);
   }, []);
 
@@ -112,19 +116,20 @@ export function PronunciationCoachModal({
   }, [defaultAccent]);
 
   useEffect(() => {
-    if (!isOpen || !vocab) {
+    if (!isOpen || !vocabId) {
       stopCapture();
       stopSpeaking();
       return;
     }
+    stopCapture();
     setPracticeMode('word');
     setInterimText('');
     setErrorMessage(null);
     setEvaluation(null);
     setExpJustEarned(false);
     const history = loadPronunciationHistory(uid);
-    setRecord(history[vocab.id] || null);
-  }, [isOpen, vocab, uid, stopCapture]);
+    setRecord(history[vocabId] || null);
+  }, [isOpen, vocabId, uid, stopCapture]);
 
   useEffect(() => {
     return () => {
@@ -160,10 +165,13 @@ export function PronunciationCoachModal({
   };
 
   const handleToggleRecording = () => {
+    if (isProcessing) return;
+
     if (isListening) {
       controllerRef.current?.stop();
       setIsListening(false);
       setVoiceActive(false);
+      setIsProcessing(true);
       return;
     }
 
@@ -172,6 +180,7 @@ export function PronunciationCoachModal({
     setInterimText('');
     setEvaluation(null);
     setExpJustEarned(false);
+    setIsProcessing(false);
     setIsListening(true);
     setVoiceActive(false);
 
@@ -179,6 +188,7 @@ export function PronunciationCoachModal({
       accent,
       timeoutMs: practiceMode === 'example' ? 11000 : 7500,
       onAudioStart: () => {
+        setIsProcessing(false);
         setIsListening(true);
       },
       onSoundStart: () => {
@@ -188,8 +198,14 @@ export function PronunciationCoachModal({
         setVoiceActive(true);
         setInterimText(text);
       },
+      onProcessingStart: () => {
+        setIsListening(false);
+        setVoiceActive(false);
+        setIsProcessing(true);
+      },
       onFinalResult: (alternatives) => {
         setIsListening(false);
+        setIsProcessing(false);
         setVoiceActive(false);
         controllerRef.current = null;
 
@@ -222,6 +238,7 @@ export function PronunciationCoachModal({
       },
       onError: (code, messageVi) => {
         setIsListening(false);
+        setIsProcessing(false);
         setVoiceActive(false);
         controllerRef.current = null;
         if (code !== 'aborted') {
@@ -230,7 +247,9 @@ export function PronunciationCoachModal({
       },
       onEnd: () => {
         setIsListening(false);
+        setIsProcessing(false);
         setVoiceActive(false);
+        controllerRef.current = null;
       },
     });
   };
@@ -433,14 +452,22 @@ export function PronunciationCoachModal({
             <div className="flex flex-col items-center gap-3">
               <button
                 type="button"
+                disabled={isProcessing}
                 onClick={handleToggleRecording}
-                className={`inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF6B00] ${
-                  isListening
-                    ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_0_24px_rgba(225,29,72,0.35)]'
-                    : 'bg-[#FF6B00] hover:bg-[#E55900] text-white shadow-[0_0_18px_rgba(255,107,0,0.28)]'
+                className={`inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer disabled:opacity-75 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF6B00] ${
+                  isProcessing
+                    ? 'bg-slate-700 text-white'
+                    : isListening
+                      ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_0_24px_rgba(225,29,72,0.35)]'
+                      : 'bg-[#FF6B00] hover:bg-[#E55900] text-white shadow-[0_0_18px_rgba(255,107,0,0.28)]'
                 }`}
               >
-                {isListening ? (
+                {isProcessing ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    Đang chấm điểm phát âm...
+                  </>
+                ) : isListening ? (
                   <>
                     <Square className="w-4 h-4 fill-current" />
                     Đang lắng nghe — Nhấn để dừng
@@ -608,8 +635,9 @@ export function PronunciationCoachModal({
               <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
                 <button
                   type="button"
+                  disabled={isProcessing}
                   onClick={handleToggleRecording}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   Thử lại

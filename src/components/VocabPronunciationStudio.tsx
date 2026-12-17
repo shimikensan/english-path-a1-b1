@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   Mic,
   MicOff,
   RotateCcw,
@@ -20,7 +21,7 @@ import { speakEnglish, stopSpeaking, type SpeechAccent } from '../utils/speech';
 import {
   computePronunciationStats,
   evaluatePronunciation,
-  isSpeechRecognitionSupported,
+  isPronunciationCaptureSupported,
   loadPronunciationHistory,
   savePronunciationRecord,
   startPronunciationCapture,
@@ -97,6 +98,7 @@ export function VocabPronunciationStudio({
   );
 
   const [isListening, setIsListening] = useState(false);
+  const [isProcessing, setIsProcessing] = useState(false);
   const [voiceActive, setVoiceActive] = useState(false);
   const [interimText, setInterimText] = useState('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -106,7 +108,7 @@ export function VocabPronunciationStudio({
   const [savingLearned, setSavingLearned] = useState(false);
 
   const controllerRef = useRef<PronunciationSessionController | null>(null);
-  const supported = isSpeechRecognitionSupported();
+  const supported = isPronunciationCaptureSupported();
 
   useEffect(() => {
     setHistory(loadPronunciationHistory(uid));
@@ -122,6 +124,7 @@ export function VocabPronunciationStudio({
       controllerRef.current = null;
     }
     setIsListening(false);
+    setIsProcessing(false);
     setVoiceActive(false);
   }, []);
 
@@ -210,12 +213,13 @@ export function VocabPronunciationStudio({
     : '';
 
   const handleToggleRecording = useCallback(() => {
-    if (!activeEntry) return;
+    if (!activeEntry || isProcessing) return;
 
     if (isListening) {
       controllerRef.current?.stop();
       setIsListening(false);
       setVoiceActive(false);
+      setIsProcessing(true);
       return;
     }
 
@@ -224,6 +228,7 @@ export function VocabPronunciationStudio({
     setInterimText('');
     setEvaluation(null);
     setExpJustEarned(false);
+    setIsProcessing(false);
     setIsListening(true);
     setVoiceActive(false);
 
@@ -232,14 +237,23 @@ export function VocabPronunciationStudio({
     controllerRef.current = startPronunciationCapture({
       accent,
       timeoutMs: practiceMode === 'example' ? 11000 : 7500,
-      onAudioStart: () => setIsListening(true),
+      onAudioStart: () => {
+        setIsProcessing(false);
+        setIsListening(true);
+      },
       onSoundStart: () => setVoiceActive(true),
       onInterimTranscript: (text) => {
         setVoiceActive(true);
         setInterimText(text);
       },
+      onProcessingStart: () => {
+        setIsListening(false);
+        setVoiceActive(false);
+        setIsProcessing(true);
+      },
       onFinalResult: (alternatives) => {
         setIsListening(false);
+        setIsProcessing(false);
         setVoiceActive(false);
         controllerRef.current = null;
 
@@ -274,6 +288,7 @@ export function VocabPronunciationStudio({
       },
       onError: (code, messageVi) => {
         setIsListening(false);
+        setIsProcessing(false);
         setVoiceActive(false);
         controllerRef.current = null;
         if (code !== 'aborted') {
@@ -282,10 +297,12 @@ export function VocabPronunciationStudio({
       },
       onEnd: () => {
         setIsListening(false);
+        setIsProcessing(false);
         setVoiceActive(false);
+        controllerRef.current = null;
       },
     });
-  }, [activeEntry, isListening, accent, practiceMode, targetText, uid, onHistoryChange, awardBonusGems]);
+  }, [activeEntry, isListening, isProcessing, accent, practiceMode, targetText, uid, onHistoryChange, awardBonusGems]);
 
   const handleMarkLearned = async () => {
     if (!activeEntry || !isOnline) return;
@@ -533,14 +550,22 @@ export function VocabPronunciationStudio({
                 <div className="flex flex-col items-center gap-3 py-1">
                   <button
                     type="button"
+                    disabled={isProcessing}
                     onClick={handleToggleRecording}
-                    className={`inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF6B00] ${
-                      isListening
-                        ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_0_26px_rgba(225,29,72,0.35)]'
-                        : 'bg-[#FF6B00] hover:bg-[#E55900] text-white shadow-[0_0_20px_rgba(255,107,0,0.28)]'
+                    className={`inline-flex items-center justify-center gap-2.5 px-7 py-4 rounded-2xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer disabled:opacity-75 disabled:cursor-wait focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#FF6B00] ${
+                      isProcessing
+                        ? 'bg-slate-700 text-white'
+                        : isListening
+                          ? 'bg-rose-600 hover:bg-rose-700 text-white shadow-[0_0_26px_rgba(225,29,72,0.35)]'
+                          : 'bg-[#FF6B00] hover:bg-[#E55900] text-white shadow-[0_0_20px_rgba(255,107,0,0.28)]'
                     }`}
                   >
-                    {isListening ? (
+                    {isProcessing ? (
+                      <>
+                        <Loader2 className="w-5 h-5 animate-spin" />
+                        Đang chấm điểm phát âm...
+                      </>
+                    ) : isListening ? (
                       <>
                         <Square className="w-4 h-4 fill-current" />
                         Đang lắng nghe — Nhấn để dừng
@@ -586,7 +611,7 @@ export function VocabPronunciationStudio({
                     </div>
                   )}
 
-                  {!isListening && !evaluation && !errorMessage && (
+                  {!isListening && !isProcessing && !evaluation && !errorMessage && (
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       Đạt từ 80 điểm trở lên lần đầu cho mỗi từ sẽ được thưởng +{PRONUNCIATION_PASS_EXP} Exp.
                     </p>
@@ -731,8 +756,9 @@ export function VocabPronunciationStudio({
                   {evaluation && (
                     <button
                       type="button"
+                      disabled={isProcessing}
                       onClick={handleToggleRecording}
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors disabled:opacity-50 whitespace-nowrap cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
                       Đọc lại
