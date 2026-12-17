@@ -1,5 +1,5 @@
 import type { LuckyWheelState } from '../types';
-import { getLocalDateString } from '../utils/helpers';
+import { getVietnamDateString } from '../utils/helpers';
 
 export type LuckyWheelSegmentTier = 'jackpot' | 'big_gem' | 'gem' | 'extra_spin' | 'miss';
 
@@ -224,13 +224,16 @@ export interface LuckyWheelAvailability {
   totalAvailableSpins: number;
 }
 
+const DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 export function getLuckyWheelAvailability(
   state: LuckyWheelState | undefined,
   now = new Date()
 ): LuckyWheelAvailability {
-  const todayKey = getLocalDateString(now);
-  const lastDate = state?.lastDailySpinDate ?? '';
-  const hasDailyFreeSpin = lastDate !== todayKey;
+  const todayKey = getVietnamDateString(now);
+  const rawLastDate = typeof state?.lastDailySpinDate === 'string' ? state.lastDailySpinDate.trim() : '';
+  const safeLastDate = DATE_KEY_PATTERN.test(rawLastDate) ? rawLastDate : '';
+  const hasDailyFreeSpin = !safeLastDate || safeLastDate < todayKey;
   const extraSpins = Math.max(0, Math.floor(Number(state?.extraSpins ?? 0) || 0));
   return {
     todayKey,
@@ -241,9 +244,11 @@ export function getLuckyWheelAvailability(
 }
 
 export function getTimeUntilNextDaySpinVi(now = new Date()): string {
-  const tomorrow = new Date(now);
-  tomorrow.setHours(24, 0, 0, 0);
-  const diffMs = Math.max(0, tomorrow.getTime() - now.getTime());
+  const vnOffsetMs = 7 * 60 * 60 * 1000;
+  const msPerDay = 24 * 60 * 60 * 1000;
+  const vnNowMs = now.getTime() + vnOffsetMs;
+  const msIntoDay = ((vnNowMs % msPerDay) + msPerDay) % msPerDay;
+  const diffMs = Math.max(0, msPerDay - msIntoDay);
   const totalMinutes = Math.ceil(diffMs / 60000);
   const hours = Math.floor(totalMinutes / 60);
   const minutes = totalMinutes % 60;

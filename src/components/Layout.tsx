@@ -1545,7 +1545,11 @@ export function Layout({
         )}
 
         {/* Subtle Cockpit Heads-Up Display (HUD) Overlay */}
-        <HudOverlay variant="workspace" />
+        <HudOverlay
+          variant="workspace"
+          sidebarCollapsed={sidebarCollapsed}
+          focusMode={focusMode}
+        />
 
         {/* Main Workspace Canvas */}
         <main

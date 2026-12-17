@@ -21,7 +21,7 @@ import {
   hasCheckedInToday,
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
-import { getLocalDateString } from '../utils/helpers';
+import { getVietnamDateString } from '../utils/helpers';
 
 const PROMPT_SEEN_KEY_PREFIX = 'pilot_daily_checkin_prompt_seen_v1_';
 
@@ -54,7 +54,7 @@ export function DailyCheckInPromptModal() {
     claimDailyCheckIn,
   } = useApp();
 
-  const [todayStr, setTodayStr] = useState<string>(() => getLocalDateString());
+  const [todayStr, setTodayStr] = useState<string>(() => getVietnamDateString());
   const [isOpen, setIsOpen] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [justClaimed, setJustClaimed] = useState(false);
@@ -72,7 +72,7 @@ export function DailyCheckInPromptModal() {
   // Refresh calendar day if the tab stays open across midnight
   useEffect(() => {
     const syncDate = () => {
-      const current = getLocalDateString();
+      const current = getVietnamDateString();
       setTodayStr((prev) => (prev === current ? prev : current));
     };
     const handleVisibility = () => {

@@ -100,6 +100,7 @@ import {
   buildNextDailyCheckInState,
   DAILY_CHECKIN_REWARD_EXP,
   DAILY_CHECKIN_REWARD_GEMS,
+  hasCheckedInToday,
   mergeDailyCheckInStates,
   normalizeDailyCheckInState,
 } from '../data/dailyCheckIn';
@@ -115,6 +116,7 @@ import {
   getCurrentIsoWeekInfo,
   getCurrentMonthInfo,
   getLocalDateString,
+  getVietnamDateString,
   sanitizeId,
   toTimestampMillis,
   truncate,
@@ -3593,7 +3595,7 @@ export async function savePilotHangarState(
 export async function claimDailyCheckInInHangar(
   uid: string,
   fallbackState: PilotHangarState,
-  todayStr: string = getLocalDateString()
+  todayStr: string = getVietnamDateString()
 ): Promise<{
   claimed: boolean;
   alreadyClaimed: boolean;
@@ -3612,7 +3614,7 @@ export async function claimDailyCheckInInHangar(
   const applyCheckIn = (existingRaw: Partial<PilotHangarDoc> | null) => {
     const base = existingRaw ? normalizeHangarState(existingRaw) : safeFallback;
     const currentCheckIn = normalizeDailyCheckInState(base.dailyCheckIn);
-    if (currentCheckIn.lastCheckInDate === todayStr) {
+    if (hasCheckedInToday(currentCheckIn, todayStr)) {
       return {
         claimed: false,
         alreadyClaimed: true,
@@ -3656,20 +3658,93 @@ export async function claimDailyCheckInInHangar(
     });
   };
 
+  const runDirectFallback = async () => {
+    let existingRaw: Partial<PilotHangarDoc> | null = null;
+    try {
+      const serverSnap = await getDocFromServer(ref);
+      if (serverSnap.exists()) {
+        existingRaw = serverSnap.data() as Partial<PilotHangarDoc>;
+      }
+    } catch {
+      const cachedSnap = await getDoc(ref);
+      if (cachedSnap.exists()) {
+        existingRaw = cachedSnap.data() as Partial<PilotHangarDoc>;
+      }
+    }
+    const result = applyCheckIn(existingRaw);
+    if (result.claimed) {
+      await setDoc(ref, buildCleanPilotHangarPayload(uid, result.nextState));
+    }
+    return {
+      claimed: result.claimed,
+      alreadyClaimed: result.alreadyClaimed,
+      rewardGems: result.rewardGems,
+      rewardExp: result.rewardExp,
+      hangar: result.nextState,
+    };
+  };
+
+  const isRecoverableTxError = (err: unknown): boolean => {
+    const code = (err as { code?: string } | null)?.code;
+    return (
+      code === 'aborted' ||
+      code === 'failed-precondition' ||
+      code === 'unavailable' ||
+      code === 'deadline-exceeded' ||
+      code === 'internal' ||
+      code === 'unknown'
+    );
+  };
+
+  const isPermissionError = (err: unknown): boolean => {
+    const code = (err as { code?: string } | null)?.code;
+    const msg = err instanceof Error ? err.message : String(err ?? '');
+    return code === 'permission-denied' || msg.includes('Missing or insufficient permissions');
+  };
+
   try {
     return await runTx();
   } catch (error) {
     if (isFirestoreQuotaError(error)) {
       throw error;
     }
-    const code = (error as { code?: string } | null)?.code;
-    if (auth.currentUser && (code === 'permission-denied' || code === 'aborted' || code === 'failed-precondition')) {
+    if (auth.currentUser && isPermissionError(error)) {
       try {
         await auth.currentUser.reload().catch(() => undefined);
         await auth.currentUser.getIdToken(true);
         return await runTx();
       } catch (retryErr) {
+        if (isFirestoreQuotaError(retryErr)) {
+          throw retryErr;
+        }
+        if (isPermissionError(retryErr) || isRecoverableTxError(retryErr)) {
+          try {
+            return await runDirectFallback();
+          } catch (fallbackErr) {
+            handleFirestoreError(fallbackErr, OperationType.WRITE, path);
+          }
+        }
         handleFirestoreError(retryErr, OperationType.WRITE, path);
+      }
+    }
+    if (isRecoverableTxError(error)) {
+      try {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        return await runDirectFallback();
+      } catch (fallbackErr) {
+        if (isFirestoreQuotaError(fallbackErr)) {
+          throw fallbackErr;
+        }
+        if (auth.currentUser && isPermissionError(fallbackErr)) {
+          try {
+            await auth.currentUser.reload().catch(() => undefined);
+            await auth.currentUser.getIdToken(true);
+            return await runDirectFallback();
+          } catch (finalErr) {
+            handleFirestoreError(finalErr, OperationType.WRITE, path);
+          }
+        }
+        handleFirestoreError(fallbackErr, OperationType.WRITE, path);
       }
     }
     handleFirestoreError(error, OperationType.WRITE, path);

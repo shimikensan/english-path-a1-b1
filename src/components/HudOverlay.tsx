@@ -4,13 +4,26 @@ interface HudOverlayProps {
    * - 'fullscreen': aligns below the AuthPage top bar across full viewport width
    */
   variant?: 'workspace' | 'fullscreen';
+  /** Mirrors Layout's desktop collapsed icon-rail width (lg:w-[70px] vs lg:w-64) */
+  sidebarCollapsed?: boolean;
+  /** Mirrors Layout's Focus Mode where desktop sidebar is hidden */
+  focusMode?: boolean;
 }
 
-export function HudOverlay({ variant = 'workspace' }: HudOverlayProps) {
-  const boundsClass =
-    variant === 'workspace'
-      ? 'fixed top-14 sm:top-16 left-0 right-0 bottom-0 lg:left-64'
-      : 'fixed top-14 sm:top-16 left-0 right-0 bottom-0';
+export function HudOverlay({
+  variant = 'workspace',
+  sidebarCollapsed = false,
+  focusMode = false,
+}: HudOverlayProps) {
+  const leftOffsetClass =
+    variant === 'fullscreen' || focusMode
+      ? 'left-0'
+      : sidebarCollapsed
+        ? 'left-0 lg:left-[70px]'
+        : 'left-0 lg:left-64';
+
+  const topOffsetClass = focusMode ? 'top-14' : 'top-14 sm:top-16';
+  const boundsClass = `fixed ${topOffsetClass} ${leftOffsetClass} right-0 bottom-0 transition-[left] duration-200`;
 
   return (
     <>

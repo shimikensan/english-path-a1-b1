@@ -1,5 +1,5 @@
 import type { DailyCheckInState } from '../types';
-import { getLocalDateString } from '../utils/helpers';
+import { getLocalDateString, getVietnamDateString } from '../utils/helpers';
 
 export const DAILY_CHECKIN_REWARD_GEMS = 500;
 export const DAILY_CHECKIN_REWARD_EXP = 30;
@@ -89,18 +89,21 @@ export function mergeDailyCheckInStates(
 
 export function hasCheckedInToday(
   state: DailyCheckInState | undefined,
-  todayStr: string = getLocalDateString()
+  todayStr: string = getVietnamDateString()
 ): boolean {
   const safe = normalizeDailyCheckInState(state);
-  return safe.lastCheckInDate === todayStr;
+  if (safe.lastCheckInDate && safe.lastCheckInDate >= todayStr) {
+    return true;
+  }
+  return safe.recentDates.includes(todayStr);
 }
 
 export function buildNextDailyCheckInState(
   current: DailyCheckInState | undefined,
-  todayStr: string = getLocalDateString()
+  todayStr: string = getVietnamDateString()
 ): DailyCheckInState {
   const safe = normalizeDailyCheckInState(current);
-  if (safe.lastCheckInDate === todayStr) {
+  if (hasCheckedInToday(safe, todayStr)) {
     return safe;
   }
 
@@ -134,13 +137,14 @@ export interface DailyCheckInCalendarDay {
 
 export function getLast7CheckInDays(
   state: DailyCheckInState | undefined,
-  todayStr: string = getLocalDateString()
+  todayStr: string = getVietnamDateString()
 ): DailyCheckInCalendarDay[] {
   const safe = normalizeDailyCheckInState(state);
   const checkedSet = new Set(safe.recentDates);
   if (safe.lastCheckInDate) {
     checkedSet.add(safe.lastCheckInDate);
   }
+  const checkedToday = hasCheckedInToday(safe, todayStr);
 
   const [y, m, d] = todayStr.split('-').map(Number);
   const baseDate = new Date(y, m - 1, d);
@@ -155,7 +159,7 @@ export function getLast7CheckInDays(
       weekdayLabel: WEEKDAY_SHORT_VI[dt.getDay()] ?? 'T2',
       dayNumber: dt.getDate(),
       isToday: offset === 0,
-      checked: checkedSet.has(dateStr),
+      checked: offset === 0 ? checkedToday : checkedSet.has(dateStr),
     });
   }
 

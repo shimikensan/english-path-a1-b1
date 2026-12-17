@@ -122,6 +122,7 @@ interface LuckyWheelModalProps {
 export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelModalProps) {
   const {
     hangarState,
+    hangarHydrated,
     gemBreakdown,
     consumeLuckyWheelTurn,
     consumePaidLuckyWheelTurn,
@@ -155,6 +156,16 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
   );
 
   const timeUntilTomorrow = useMemo(() => getTimeUntilNextDaySpinVi(), [open, phase]);
+
+  // Reset stale result banner whenever the modal is freshly opened
+  useEffect(() => {
+    if (open && phaseRef.current !== 'SPINNING') {
+      setPhase('IDLE');
+      setLandedSegment(null);
+      setSparks([]);
+      setImpactShake('none');
+    }
+  }, [open]);
 
   // Sync Howler.js audio library mute state & immediately silence spin tension if muted mid-spin
   useEffect(() => {
@@ -345,7 +356,7 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
 
   const handleSpin = useCallback(() => {
     if (phaseRef.current === 'SPINNING') return;
-    if (availability.totalAvailableSpins <= 0) return;
+    if (!hangarHydrated || availability.totalAvailableSpins <= 0) return;
 
     unlockCockpitAudio();
     prepareLuckyWheelSoundLib();
@@ -353,24 +364,24 @@ export function LuckyWheelModal({ open, onClose, onRewardLanded }: LuckyWheelMod
     if (!consumed) return;
 
     launchWheelSpinAnimation();
-  }, [availability.totalAvailableSpins, consumeLuckyWheelTurn, launchWheelSpinAnimation]);
+  }, [hangarHydrated, availability.totalAvailableSpins, consumeLuckyWheelTurn, launchWheelSpinAnimation]);
 
   const handleBuySpinWithGems = useCallback(() => {
-    if (phaseRef.current === 'SPINNING') return;
+    if (phaseRef.current === 'SPINNING' || !hangarHydrated) return;
     unlockCockpitAudio();
     prepareLuckyWheelSoundLib();
     const consumed = consumePaidLuckyWheelTurn();
     if (!consumed) return;
 
     launchWheelSpinAnimation();
-  }, [consumePaidLuckyWheelTurn, launchWheelSpinAnimation]);
+  }, [hangarHydrated, consumePaidLuckyWheelTurn, launchWheelSpinAnimation]);
 
   if (!open) return null;
 
   const isSpinning = phase === 'SPINNING';
-  const canSpin = !isSpinning && availability.totalAvailableSpins > 0;
-  const isOutOfSpins = !isSpinning && availability.totalAvailableSpins === 0;
-  const canAffordExtraSpin = gemBreakdown.availableGems >= LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS;
+  const canSpin = !isSpinning && hangarHydrated && availability.totalAvailableSpins > 0;
+  const isOutOfSpins = !isSpinning && hangarHydrated && availability.totalAvailableSpins === 0;
+  const canAffordExtraSpin = hangarHydrated && gemBreakdown.availableGems >= LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS;
   const missingGemsForSpin = Math.max(0, LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS - gemBreakdown.availableGems);
   const history = hangarState.luckyWheel?.recentHistory ?? [];
 
@@ -1148,14 +1159,14 @@ interface DailyLuckyWheelBannerProps {
  * Displays real-time daily/extra spin availability and opens the full interactive wheel on click.
  */
 export function DailyLuckyWheelBanner({ onOpenWheel }: DailyLuckyWheelBannerProps) {
-  const { hangarState, gemBreakdown } = useApp();
+  const { hangarState, hangarHydrated, gemBreakdown } = useApp();
   const availability = useMemo(
     () => getLuckyWheelAvailability(hangarState.luckyWheel),
     [hangarState.luckyWheel]
   );
   const timeUntilTomorrow = useMemo(() => getTimeUntilNextDaySpinVi(), [availability.todayKey]);
-  const hasSpins = availability.totalAvailableSpins > 0;
-  const canExchangeWithGems = gemBreakdown.availableGems >= LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS;
+  const hasSpins = hangarHydrated && availability.totalAvailableSpins > 0;
+  const canExchangeWithGems = hangarHydrated && gemBreakdown.availableGems >= LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS;
 
   return (
     <section
@@ -1274,7 +1285,7 @@ export function LuckyWheelFloatingButton({
   onOpenWheel,
   hidden = false,
 }: LuckyWheelFloatingButtonProps) {
-  const { hangarState } = useApp();
+  const { hangarState, hangarHydrated } = useApp();
   const [calloutDismissed, setCalloutDismissed] = useState(false);
 
   const availability = useMemo(
@@ -1282,8 +1293,8 @@ export function LuckyWheelFloatingButton({
     [hangarState.luckyWheel]
   );
   const timeUntilTomorrow = useMemo(() => getTimeUntilNextDaySpinVi(), [availability.todayKey]);
-  const hasSpins = availability.totalAvailableSpins > 0;
-  const showDailyShimmer = availability.hasDailyFreeSpin;
+  const hasSpins = hangarHydrated && availability.totalAvailableSpins > 0;
+  const showDailyShimmer = hangarHydrated && availability.hasDailyFreeSpin;
 
   if (hidden) return null;
 

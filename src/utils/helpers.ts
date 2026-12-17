@@ -103,6 +103,34 @@ export function getLocalDateString(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * Canonical calendar date key (YYYY-MM-DD) in Vietnam timezone (Asia/Ho_Chi_Minh, UTC+7)
+ * so daily check-in and daily lucky wheel resets stay consistent across all devices & timezones.
+ */
+export function getVietnamDateString(date = new Date()): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'Asia/Ho_Chi_Minh',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(date);
+    const y = parts.find((p) => p.type === 'year')?.value;
+    const m = parts.find((p) => p.type === 'month')?.value;
+    const d = parts.find((p) => p.type === 'day')?.value;
+    if (y && m && d) {
+      return `${y}-${m}-${d}`;
+    }
+  } catch {
+    // Fall back to fixed UTC+7 offset calculation
+  }
+  const vn = new Date(date.getTime() + 7 * 60 * 60 * 1000);
+  const y = vn.getUTCFullYear();
+  const m = String(vn.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(vn.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
 export interface IsoWeekInfo {
   weekKey: string;
   weekNumber: number;

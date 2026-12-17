@@ -477,6 +477,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [hangarState, setHangarState] = useState<PilotHangarState>(DEFAULT_HANGAR_STATE);
   const hangarStateRef = useRef<PilotHangarState>(DEFAULT_HANGAR_STATE);
   hangarStateRef.current = hangarState;
+  const hangarWriteChainRef = useRef<Promise<unknown>>(Promise.resolve());
+  const hangarWriteSeqRef = useRef(0);
   const [farmState, setFarmState] = useState<PilotFarmState>(DEFAULT_PILOT_FARM_STATE);
   const farmStateRef = useRef<PilotFarmState>(DEFAULT_PILOT_FARM_STATE);
   farmStateRef.current = farmState;
@@ -916,6 +918,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                 } catch {
                   // Ignore storage quota errors
                 }
+                hangarStateRef.current = merged;
                 return merged;
               });
               setHangarHydrated(true);
@@ -2066,6 +2069,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         onError?: (err: unknown) => void;
       }
     ): Promise<boolean> => {
+      const writeSeq = ++hangarWriteSeqRef.current;
       const shouldApplyOptimistically = options?.optimistic !== false;
       if (shouldApplyOptimistically) {
         setHangarState(next);
@@ -2088,33 +2092,44 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         }
         return true;
       }
-      try {
-        const persisted = await savePilotHangarState(uid, next, options);
-        setHangarState(persisted);
-        hangarStateRef.current = persisted;
+
+      // Serialize Firestore hangar transactions so back-to-back writes (e.g. Lucky Wheel turn + reward)
+      // always commit in order and an earlier resolution never overwrites a newer optimistic state.
+      const runSerializedWrite = async (): Promise<boolean> => {
         try {
-          window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(persisted));
-        } catch {
-          // Ignore storage quota errors
-        }
-        return true;
-      } catch (err) {
-        if (isFirestoreQuotaError(err)) {
-          notifyQuotaExceeded();
-          if (!shouldApplyOptimistically) {
-            setHangarState(next);
-            hangarStateRef.current = next;
+          const persisted = await savePilotHangarState(uid, next, options);
+          if (writeSeq === hangarWriteSeqRef.current) {
+            setHangarState(persisted);
+            hangarStateRef.current = persisted;
             try {
-              window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
+              window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(persisted));
             } catch {
               // Ignore storage quota errors
             }
           }
           return true;
+        } catch (err) {
+          if (isFirestoreQuotaError(err)) {
+            notifyQuotaExceeded();
+            if (!shouldApplyOptimistically && writeSeq === hangarWriteSeqRef.current) {
+              setHangarState(next);
+              hangarStateRef.current = next;
+              try {
+                window.localStorage.setItem(`pilot_hangar_v1_${uid}`, JSON.stringify(next));
+              } catch {
+                // Ignore storage quota errors
+              }
+            }
+            return true;
+          }
+          options?.onError?.(err);
+          return false;
         }
-        options?.onError?.(err);
-        return false;
-      }
+      };
+
+      const queued = hangarWriteChainRef.current.then(runSerializedWrite, runSerializedWrite);
+      hangarWriteChainRef.current = queued.catch(() => undefined);
+      return queued;
     },
     [notifyQuotaExceeded]
   );
@@ -2756,6 +2771,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const consumeLuckyWheelTurn = useCallback((): boolean => {
     const uid = profile?.uid || firebaseUser?.uid;
     if (!uid) return false;
+    if (!hangarHydrated) {
+      addToast('info', 'Đang đồng bộ dữ liệu Vòng quay May mắn, vui lòng thử lại sau giây lát.');
+      return false;
+    }
     const current = hangarStateRef.current;
     const lw = normalizeLuckyWheelState(current.luckyWheel);
     const availability = getLuckyWheelAvailability(lw);
@@ -2779,9 +2798,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       luckyWheel: nextLuckyWheel,
     };
     hangarStateRef.current = next;
-    void persistHangar(uid, next);
+    void persistHangar(uid, next, {
+      onError: () => {
+        addToast('error', 'Không thể lưu lượt quay lên hệ thống. Vui lòng kiểm tra kết nối và thử lại.');
+      },
+    });
     return true;
-  }, [profile?.uid, firebaseUser?.uid, persistHangar]);
+  }, [profile?.uid, firebaseUser?.uid, hangarHydrated, persistHangar, addToast]);
 
   const grantLuckyWheelReward = useCallback(
     (segment: LuckyWheelSegment) => {
@@ -2817,7 +2840,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         luckyWheel: nextLuckyWheel,
       };
       hangarStateRef.current = next;
-      void persistHangar(uid, next);
+      void persistHangar(uid, next, {
+        onError: () => {
+          addToast('error', 'Không thể đồng bộ phần thưởng vòng quay lúc này. Vui lòng tải lại trang và kiểm tra.');
+        },
+      });
 
       if (safeGems > 0) {
         triggerGemFlight({
@@ -2881,6 +2908,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const consumePaidLuckyWheelTurn = useCallback((): boolean => {
     const uid = profile?.uid || firebaseUser?.uid;
     if (!uid) return false;
+    if (!hangarHydrated) {
+      addToast('info', 'Đang đồng bộ dữ liệu Vòng quay May mắn, vui lòng thử lại sau giây lát.');
+      return false;
+    }
     const current = hangarStateRef.current;
     const lw = normalizeLuckyWheelState(current.luckyWheel);
     const liveAvailableGems = Math.max(0, gemBreakdown.totalEarned - current.spentGems);
@@ -2903,13 +2934,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       },
     };
     hangarStateRef.current = next;
-    void persistHangar(uid, next);
+    void persistHangar(uid, next, {
+      onError: () => {
+        addToast('error', 'Không thể lưu giao dịch đổi lượt quay. Vui lòng thử lại.');
+      },
+    });
     addToast(
       'info',
       `Đã đổi ${LUCKY_WHEEL_EXTRA_SPIN_COST_GEMS.toLocaleString('vi-VN')} Ngọc lấy lượt quay tiếp — chúc bạn may mắn!`
     );
     return true;
-  }, [profile?.uid, firebaseUser?.uid, gemBreakdown.totalEarned, persistHangar, addToast]);
+  }, [profile?.uid, firebaseUser?.uid, hangarHydrated, gemBreakdown.totalEarned, persistHangar, addToast]);
 
   const settleRpsDuelGems = useCallback(
     async ({ deltaGems, opponentName }: { deltaGems: number; opponentName: string }) => {
