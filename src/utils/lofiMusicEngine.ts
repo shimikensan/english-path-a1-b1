@@ -1,6 +1,12 @@
 // Procedural Web Audio API Lo-Fi Study Beat Synthesizer.
 // Produces warm, low-passed Rhodes chords, mellow boom-bap drums, sub-bass,
 // gentle vinyl/rain texture, and sparse pentatonic melodies with zero external dependencies.
+import {
+  ensureAudioSessionPlayback,
+  isContextInactive,
+  registerManagedAudioContext,
+  unregisterManagedAudioContext,
+} from './mobileAudio';
 
 export interface LofiTrackMeta {
   id: 'midnight_hangar' | 'cloud_drift' | 'cockpit_rain' | 'orbital_calm';
@@ -177,9 +183,10 @@ export class LofiMusicEngine {
       (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctx) return null;
 
-    if (!this.ctx) {
+    if (!this.ctx || this.ctx.state === 'closed') {
       const ctx = new Ctx();
       this.ctx = ctx;
+      registerManagedAudioContext(ctx);
 
       const masterFilter = ctx.createBiquadFilter();
       masterFilter.type = 'lowpass';
@@ -242,7 +249,8 @@ export class LofiMusicEngine {
       this.noiseBuffer = buffer;
     }
 
-    if (this.ctx.state === 'suspended') {
+    ensureAudioSessionPlayback();
+    if (isContextInactive(this.ctx)) {
       void this.ctx.resume().catch(() => undefined);
     }
     return this.ctx;
@@ -511,26 +519,41 @@ export class LofiMusicEngine {
   }
 
   public play(): void {
+    ensureAudioSessionPlayback();
     const ctx = this.ensureContext();
     if (!ctx) return;
 
-    const pattern = TRACK_PATTERNS[this.trackId];
-    if (this.masterFilter) {
-      this.masterFilter.frequency.setTargetAtTime(pattern.filterHz, ctx.currentTime, 0.1);
-    }
-    if (this.delayNode) {
-      this.delayNode.delayTime.setTargetAtTime((60 / pattern.bpm) * 0.75, ctx.currentTime, 0.1);
-    }
+    const startPlaybackGraph = () => {
+      if (!this.playing || !this.ctx) return;
+      const pattern = TRACK_PATTERNS[this.trackId];
+      if (this.masterFilter) {
+        this.masterFilter.frequency.setTargetAtTime(pattern.filterHz, this.ctx.currentTime, 0.1);
+      }
+      if (this.delayNode) {
+        this.delayNode.delayTime.setTargetAtTime((60 / pattern.bpm) * 0.75, this.ctx.currentTime, 0.1);
+      }
+
+      this.nextStepTime = this.ctx.currentTime + 0.06;
+      this.startAmbientNoise();
+      this.updateMasterVolume();
+
+      if (this.schedulerId !== null) {
+        window.clearInterval(this.schedulerId);
+      }
+      this.schedulerId = window.setInterval(() => this.runScheduler(), 75);
+    };
 
     this.playing = true;
-    this.nextStepTime = ctx.currentTime + 0.06;
-    this.startAmbientNoise();
-    this.updateMasterVolume();
-
-    if (this.schedulerId !== null) {
-      window.clearInterval(this.schedulerId);
+    if (isContextInactive(ctx)) {
+      void ctx
+        .resume()
+        .then(() => {
+          startPlaybackGraph();
+        })
+        .catch(() => undefined);
+    } else {
+      startPlaybackGraph();
     }
-    this.schedulerId = window.setInterval(() => this.runScheduler(), 75);
   }
 
   public pause(): void {
@@ -577,6 +600,7 @@ export class LofiMusicEngine {
   public dispose(): void {
     this.pause();
     if (this.ctx) {
+      unregisterManagedAudioContext(this.ctx);
       void this.ctx.close().catch(() => undefined);
       this.ctx = null;
     }

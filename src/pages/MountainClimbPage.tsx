@@ -39,18 +39,14 @@ import {
   timeoutMountainClimbTx,
 } from '../services/mountainClimbService';
 import type { AppRoute, MountainClimbDoc } from '../types';
+import { runWithRunningAudioContext } from '../utils/mobileAudio';
 
 interface MountainClimbPageProps {
   onNavigate: (route: AppRoute) => void;
 }
 
 function playClimbSound(kind: 'pick' | 'pass' | 'fail' | 'summit') {
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return;
-    const ctx = new AudioCtx();
+  runWithRunningAudioContext((ctx) => {
     const now = ctx.currentTime;
 
     const tone = (freq: number, start: number, dur: number, type: OscillatorType = 'triangle', gainVal = 0.08) => {
@@ -81,12 +77,7 @@ function playClimbSound(kind: 'pick' | 'pass' | 'fail' | 'summit') {
       tone(783.99, now + 0.2, 0.14, 'triangle', 0.1);
       tone(1046.5, now + 0.32, 0.45, 'triangle', 0.12);
     }
-    window.setTimeout(() => {
-      void ctx.close().catch(() => undefined);
-    }, 1000);
-  } catch {
-    // Ignore audio context autoplay restrictions
-  }
+  });
 }
 
 export const MountainClimbPage: React.FC<MountainClimbPageProps> = ({ onNavigate }) => {

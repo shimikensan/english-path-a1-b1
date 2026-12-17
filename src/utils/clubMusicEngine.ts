@@ -7,6 +7,12 @@ import {
   FIRESTORE_AUDIO_URL_REGEX,
   isValidUploadedClubAudioUrl,
 } from './audioFormat';
+import {
+  ensureAudioSessionPlayback,
+  isContextInactive,
+  registerManagedAudioContext,
+  unregisterManagedAudioContext,
+} from './mobileAudio';
 
 // Shared in-memory Blob URL cache for Firestore-stored club music tracks (bounded to 4 tracks)
 const MAX_CACHED_BLOBS = 4;
@@ -276,6 +282,7 @@ export class ClubMusicEngine {
       this.htmlAudio = null;
     }
     if (this.audioCtx) {
+      unregisterManagedAudioContext(this.audioCtx);
       void this.audioCtx.close().catch(() => undefined);
       this.audioCtx = null;
       this.masterGain = null;
@@ -326,10 +333,14 @@ export class ClubMusicEngine {
       const playableUrl = await resolvePlayableAudioUrl(url, mimeType);
       if (!playableUrl || this.disposed) return false;
 
+      ensureAudioSessionPlayback();
       if (!this.htmlAudio) {
         this.htmlAudio = new Audio();
         this.htmlAudio.loop = true;
         this.htmlAudio.preload = 'auto';
+        this.htmlAudio.setAttribute('playsinline', '');
+        this.htmlAudio.setAttribute('webkit-playsinline', '');
+        (this.htmlAudio as HTMLAudioElement & { playsInline?: boolean }).playsInline = true;
       }
       if (this.activeUploadedUrl !== playableUrl) {
         this.htmlAudio.src = playableUrl;
@@ -384,12 +395,14 @@ export class ClubMusicEngine {
     compressor.connect(ctx.destination);
 
     this.audioCtx = ctx;
+    registerManagedAudioContext(ctx);
     this.masterGain = masterGain;
     this.delayNode = delay;
     return ctx;
   }
 
   private async startBuiltinSynth(): Promise<boolean> {
+    ensureAudioSessionPlayback();
     if (this.htmlAudio) {
       this.htmlAudio.pause();
     }
@@ -398,7 +411,7 @@ export class ClubMusicEngine {
     if (!ctx || !this.masterGain) return false;
 
     try {
-      if (ctx.state === 'suspended') {
+      if (isContextInactive(ctx)) {
         await ctx.resume();
       }
     } catch {

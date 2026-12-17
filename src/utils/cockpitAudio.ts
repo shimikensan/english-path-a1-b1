@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
+import {
+  runWithRunningAudioContext,
+  unlockMobileAudio,
+} from './mobileAudio';
 
 const STORAGE_KEY = 'pilot-cockpit-sfx';
 
 type AudioListener = (enabled: boolean) => void;
 const listeners = new Set<AudioListener>();
-
-let cachedContext: AudioContext | null = null;
 
 function readStoredEnabled(): boolean {
   if (typeof window === 'undefined') return true;
@@ -67,50 +69,8 @@ export function useCockpitAudio(): {
   };
 }
 
-let unlockListenersAttached = false;
-
 export function unlockCockpitAudio(): void {
-  if (typeof window === 'undefined') return;
-  const ctx = getAudioContext();
-  if (ctx && ctx.state === 'suspended') {
-    void ctx.resume().catch(() => {});
-  }
-}
-
-function ensureAudioUnlockListeners(): void {
-  if (typeof window === 'undefined' || unlockListenersAttached) return;
-  unlockListenersAttached = true;
-  const handleGesture = () => {
-    unlockCockpitAudio();
-    if (cachedContext && cachedContext.state === 'running') {
-      window.removeEventListener('pointerdown', handleGesture, true);
-      window.removeEventListener('keydown', handleGesture, true);
-    }
-  };
-  window.addEventListener('pointerdown', handleGesture, true);
-  window.addEventListener('keydown', handleGesture, true);
-}
-
-ensureAudioUnlockListeners();
-
-function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const AudioCtx =
-      window.AudioContext ||
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!AudioCtx) return null;
-
-    if (!cachedContext) {
-      cachedContext = new AudioCtx();
-    }
-    if (cachedContext.state === 'suspended') {
-      void cachedContext.resume().catch(() => {});
-    }
-    return cachedContext;
-  } catch {
-    return null;
-  }
+  unlockMobileAudio();
 }
 
 interface ToneStep {
@@ -124,10 +84,7 @@ interface ToneStep {
 
 function playSequence(steps: ToneStep[]): void {
   if (!audioEnabledState) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const now = ctx.currentTime;
 
     steps.forEach((step) => {
@@ -154,9 +111,7 @@ function playSequence(steps: ToneStep[]): void {
       osc.start(tStart);
       osc.stop(tEnd + 0.015);
     });
-  } catch {
-    // Never interrupt learning flow if audio synthesis fails
-  }
+  });
 }
 
 /**
@@ -287,10 +242,7 @@ export function playChallengeInviteChime(options?: {
   }
   lastChallengeChimeAt = nowMs;
 
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const now = ctx.currentTime + 0.015;
 
     const compressor = ctx.createDynamicsCompressor();
@@ -362,9 +314,7 @@ export function playChallengeInviteChime(options?: {
     // Burst 2: Crisp push-notification double echo (C6 -> G6 sparkling tail)
     playBell(1046.5, 0.34, 0.15, 0.13);
     playBell(1567.98, 0.43, 0.36, 0.17);
-  } catch {
-    // Ignore Web Audio synthesis errors
-  }
+  });
 }
 
 /**
@@ -434,10 +384,7 @@ function createNoiseBuffer(ctx: AudioContext, durationSec: number): AudioBuffer 
  */
 export function playLevelUpFanfare(options?: { forcePlay?: boolean }): void {
   if (!options?.forcePlay && !audioEnabledState) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const now = ctx.currentTime + 0.02;
 
     // Master dynamics compressor prevents clipping across layered brass, timpani & chimes
@@ -627,9 +574,7 @@ export function playLevelUpFanfare(options?: { forcePlay?: boolean }): void {
     // Secondary celebratory firework crackle tail
     playNoiseBurst(1.62, 0.16, 2800, 'bandpass', 0.06);
     playNoiseBurst(1.86, 0.18, 3400, 'highpass', 0.055);
-  } catch {
-    // Never interrupt learning flow if audio synthesis fails
-  }
+  });
 }
 
 /**
@@ -638,10 +583,7 @@ export function playLevelUpFanfare(options?: { forcePlay?: boolean }): void {
  */
 export function playFireworkSalvoSfx(options?: { forcePlay?: boolean }): void {
   if (!options?.forcePlay && !audioEnabledState) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const now = ctx.currentTime + 0.01;
 
     // Rising rocket whistle
@@ -691,9 +633,7 @@ export function playFireworkSalvoSfx(options?: { forcePlay?: boolean }): void {
       osc.start(tStart);
       osc.stop(tEnd + 0.02);
     });
-  } catch {
-    // Ignore synthesis failures
-  }
+  });
 }
 
 /**
@@ -702,13 +642,12 @@ export function playFireworkSalvoSfx(options?: { forcePlay?: boolean }): void {
  */
 export function startWheelSpinTensionAudio(durationSec = 4.5): () => void {
   if (!audioEnabledState) return () => {};
-  const ctx = getAudioContext();
-  if (!ctx) return () => {};
 
   const stopCallbacks: Array<() => void> = [];
   let stopped = false;
 
-  try {
+  runWithRunningAudioContext((ctx) => {
+    if (stopped) return;
     const now = ctx.currentTime + 0.01;
     const safeDur = Math.max(0.5, Math.min(8, durationSec));
 
@@ -829,9 +768,7 @@ export function startWheelSpinTensionAudio(durationSec = 4.5): () => void {
         // Ignore cleanup errors
       }
     });
-  } catch {
-    // Ignore synthesis failures
-  }
+  });
 
   return () => {
     if (stopped) return;
@@ -845,10 +782,7 @@ export function startWheelSpinTensionAudio(durationSec = 4.5): () => void {
  */
 export function playWheelTickSfx(speedRatio = 0.5): void {
   if (!audioEnabledState) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const now = ctx.currentTime;
     const clamped = Math.max(0, Math.min(1, speedRatio));
     const baseFreq = 680 + clamped * 440;
@@ -886,9 +820,7 @@ export function playWheelTickSfx(speedRatio = 0.5): void {
       thud.start(now);
       thud.stop(now + 0.085);
     }
-  } catch {
-    // Ignore synthesis failures
-  }
+  });
 }
 
 /**
@@ -897,11 +829,9 @@ export function playWheelTickSfx(speedRatio = 0.5): void {
  */
 export function playWheelWinFanfare(isJackpot: boolean, gemsAmount = 100): void {
   if (!audioEnabledState) return;
-  const ctx = getAudioContext();
 
   // Dramatic sub-bass landing impact boom + metallic shimmer crash synchronized with CSS screen-shake
-  if (ctx) {
-    try {
+  runWithRunningAudioContext((ctx) => {
       const now = ctx.currentTime + 0.005;
       const isBig = isJackpot || gemsAmount >= 500;
 
@@ -933,10 +863,7 @@ export function playWheelWinFanfare(isJackpot: boolean, gemsAmount = 100): void 
       crashEnv.connect(ctx.destination);
       crashSrc.start(now);
       crashSrc.stop(now + (isBig ? 0.46 : 0.25));
-    } catch {
-      // Ignore synthesis failures
-    }
-  }
+  });
 
   if (isJackpot) {
     playFireworkSalvoSfx();

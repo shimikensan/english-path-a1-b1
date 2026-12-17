@@ -33,6 +33,12 @@ import {
   type DictationScoreResult,
 } from '../utils/dictationScorer';
 import { speakEnglish, stopSpeaking, type SpeechAccent } from '../utils/speech';
+import {
+  getReusableHtmlAudio,
+  playArrayBufferOnSharedContext,
+  unlockMobileAudio,
+  type DecodedAudioPlaybackHandle,
+} from '../utils/mobileAudio';
 
 type CEFROption = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'ESP';
 type ListeningContextId =
@@ -378,14 +384,18 @@ function formatDateVi(ts: number): string {
   }
 }
 
-function base64ToAudioBlobUrl(base64: string, mimeType: string): string {
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
   const binary = window.atob(base64);
   const len = binary.length;
   const bytes = new Uint8Array(len);
   for (let i = 0; i < len; i += 1) {
     bytes[i] = binary.charCodeAt(i);
   }
-  const blob = new Blob([bytes], { type: mimeType || 'audio/wav' });
+  return bytes.buffer;
+}
+
+function arrayBufferToAudioBlobUrl(buffer: ArrayBuffer, mimeType: string): string {
+  const blob = new Blob([buffer], { type: mimeType || 'audio/wav' });
   return URL.createObjectURL(blob);
 }
 
@@ -435,7 +445,10 @@ export function ListeningLabPage() {
   const [audioWarning, setAudioWarning] = useState('');
 
   const audioElRef = useRef<HTMLAudioElement | null>(null);
-  const audioCacheRef = useRef<Map<string, string>>(new Map());
+  const decodedAudioHandleRef = useRef<DecodedAudioPlaybackHandle | null>(null);
+  const audioCacheRef = useRef<Map<string, { blobUrl: string; arrayBuffer: ArrayBuffer }>>(
+    new Map()
+  );
   const loopRef = useRef(false);
   const speedRef = useRef(1.0);
   const playAllQueueRef = useRef<boolean>(false);
@@ -455,6 +468,9 @@ export function ListeningLabPage() {
     if (audioElRef.current) {
       audioElRef.current.playbackRate = playbackSpeed;
     }
+    if (decodedAudioHandleRef.current) {
+      decodedAudioHandleRef.current.setPlaybackRate(playbackSpeed);
+    }
   }, [playbackSpeed]);
 
   useEffect(() => {
@@ -463,6 +479,10 @@ export function ListeningLabPage() {
 
   const stopAllAudio = useCallback(() => {
     playAllQueueRef.current = false;
+    if (decodedAudioHandleRef.current) {
+      decodedAudioHandleRef.current.stop();
+      decodedAudioHandleRef.current = null;
+    }
     if (audioElRef.current) {
       audioElRef.current.onended = null;
       audioElRef.current.onerror = null;
@@ -479,8 +499,8 @@ export function ListeningLabPage() {
     const cache = audioCacheRef.current;
     return () => {
       stopAllAudio();
-      for (const url of cache.values()) {
-        URL.revokeObjectURL(url);
+      for (const entry of cache.values()) {
+        URL.revokeObjectURL(entry.blobUrl);
       }
       cache.clear();
     };
@@ -522,6 +542,14 @@ export function ListeningLabPage() {
         return;
       }
 
+      // Unlock iOS/Android Web Audio & HTML5 Audio synchronously inside the user tap
+      // BEFORE any async fetch() delay so playback is never blocked by autoplay policy.
+      unlockMobileAudio();
+
+      if (decodedAudioHandleRef.current) {
+        decodedAudioHandleRef.current.stop();
+        decodedAudioHandleRef.current = null;
+      }
       if (audioElRef.current) {
         audioElRef.current.onended = null;
         audioElRef.current.onerror = null;
@@ -579,9 +607,9 @@ export function ListeningLabPage() {
       }
 
       const cacheKey = `${sentence.id}__${voice}__${accent}__${sentence.en}`;
-      let blobUrl = audioCacheRef.current.get(cacheKey);
+      let cachedEntry = audioCacheRef.current.get(cacheKey);
 
-      if (!blobUrl) {
+      if (!cachedEntry) {
         setLoadingAudioId(sentence.id);
         try {
           const res = await fetch('/api/ai/listening-tts', {
@@ -606,8 +634,10 @@ export function ListeningLabPage() {
           if (!res.ok || !data?.audioBase64) {
             throw new Error(data?.error || 'Không thể tải giọng AI Studio.');
           }
-          blobUrl = base64ToAudioBlobUrl(data.audioBase64, data.mimeType || 'audio/wav');
-          audioCacheRef.current.set(cacheKey, blobUrl);
+          const arrayBuffer = base64ToArrayBuffer(data.audioBase64);
+          const blobUrl = arrayBufferToAudioBlobUrl(arrayBuffer, data.mimeType || 'audio/wav');
+          cachedEntry = { blobUrl, arrayBuffer };
+          audioCacheRef.current.set(cacheKey, cachedEntry);
         } catch (err) {
           const msg =
             err instanceof Error
@@ -621,11 +651,31 @@ export function ListeningLabPage() {
         }
       }
 
+      // 1st choice on mobile & desktop: play decoded PCM through the already-unlocked
+      // shared AudioContext (immune to iOS Safari async HTML5 Audio autoplay block).
+      setPlayingSentenceId(sentence.id);
+      const decodedHandle = await playArrayBufferOnSharedContext(cachedEntry.arrayBuffer, {
+        playbackRate: speedRef.current,
+        onEnded: () => {
+          decodedAudioHandleRef.current = null;
+          handleFinish();
+        },
+      });
+      if (decodedHandle) {
+        decodedAudioHandleRef.current = decodedHandle;
+        return;
+      }
+
+      // 2nd choice: primed reusable HTMLAudioElement (playsInline)
       try {
-        const audio = new Audio(blobUrl);
+        const audio = getReusableHtmlAudio() ?? new Audio();
+        audio.onended = null;
+        audio.onerror = null;
+        audio.pause();
+        audio.src = cachedEntry.blobUrl;
+        audio.currentTime = 0;
         audio.playbackRate = speedRef.current;
         audioElRef.current = audio;
-        setPlayingSentenceId(sentence.id);
         audio.onended = () => {
           audioElRef.current = null;
           handleFinish();

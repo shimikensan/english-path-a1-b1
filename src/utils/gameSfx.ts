@@ -1,22 +1,7 @@
 // Synthesized Web Audio API sound effects for vocabulary mini-games.
+import { runWithRunningAudioContext } from './mobileAudio';
 
-let audioCtx: AudioContext | null = null;
 let sfxMuted = false;
-
-function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
-  const Ctx =
-    window.AudioContext ||
-    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!Ctx) return null;
-  if (!audioCtx) {
-    audioCtx = new Ctx();
-  }
-  if (audioCtx.state === 'suspended') {
-    void audioCtx.resume().catch(() => undefined);
-  }
-  return audioCtx;
-}
 
 export function setGameSfxMuted(muted: boolean): void {
   sfxMuted = muted;
@@ -37,10 +22,7 @@ function playTone(
   }
 ): void {
   if (sfxMuted) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const start = ctx.currentTime + (options?.delaySec ?? 0);
     const osc = ctx.createOscillator();
     const gainNode = ctx.createGain();
@@ -59,9 +41,7 @@ function playTone(
     gainNode.connect(ctx.destination);
     osc.start(start);
     osc.stop(start + durationSec + 0.02);
-  } catch {
-    // Ignore Web Audio errors on restricted devices
-  }
+  });
 }
 
 export function playTileClick(): void {
@@ -119,10 +99,7 @@ export function playGemCascade(): void {
 
 export function playDiceClack(intensity = 1, delaySec = 0): void {
   if (sfxMuted) return;
-  const ctx = getAudioContext();
-  if (!ctx) return;
-
-  try {
+  runWithRunningAudioContext((ctx) => {
     const clamped = Math.max(0.2, Math.min(1.2, intensity));
     const start = ctx.currentTime + Math.max(0, delaySec);
 
@@ -168,9 +145,7 @@ export function playDiceClack(intensity = 1, delaySec = 0): void {
     noiseGain.connect(ctx.destination);
     noise.start(start);
     noise.stop(start + 0.04);
-  } catch {
-    // Ignore Web Audio errors on restricted devices
-  }
+  });
 }
 
 export function playDiceShakeRattle(): void {
