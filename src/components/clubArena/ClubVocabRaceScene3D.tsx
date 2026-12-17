@@ -29,15 +29,6 @@ const COURSE_LENGTH = START_Z - FINISH_Z; // 68 units
 const P1_LANE_X = -4.3;
 const P2_LANE_X = 4.3;
 
-const RAINBOW_RING_COLORS = [
-  0xff6b00, // Aviation Orange
-  0xffc300, // Solar Gold
-  0x10b981, // Emerald
-  0x06b6d4, // Electric Cyan
-  0x6366f1, // Indigo
-  0xec4899, // Vibrant Magenta
-];
-
 interface JetRig {
   root: THREE.Group;
   bodyGroup: THREE.Group;
@@ -439,7 +430,6 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
 
   const p1RigRef = useRef<JetRig | null>(null);
   const p2RigRef = useRef<JetRig | null>(null);
-  const ringsRef = useRef<{ mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; z: number; popped: boolean }[]>([]);
   const startLampsRef = useRef<THREE.MeshBasicMaterial[]>([]);
   const confettiRef = useRef<{
     group: THREE.Group;
@@ -675,28 +665,6 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
     trophyStar.position.set(0, 12.1, 0);
     finishArch.add(trophyStar);
     scene.add(finishArch);
-
-    // Rainbow Glowing Checkpoint Boost Rings along course
-    const ringCount = Math.max(6, Math.min(15, targetCorrect));
-    const rings: { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; z: number; popped: boolean }[] = [];
-    for (let i = 1; i <= ringCount; i++) {
-      const frac = i / (ringCount + 0.35);
-      const z = START_Z - frac * COURSE_LENGTH;
-      const color = RAINBOW_RING_COLORS[(i - 1) % RAINBOW_RING_COLORS.length];
-      const ringMat = new THREE.MeshStandardMaterial({
-        color,
-        emissive: color,
-        emissiveIntensity: 0.38,
-        metalness: 0.35,
-        roughness: 0.25,
-      });
-      // Wide grand sky ring encompassing both lanes
-      const ringMesh = new THREE.Mesh(new THREE.TorusGeometry(9.6, 0.24, 12, 44, Math.PI), ringMat);
-      ringMesh.position.set(0, -1.6, z);
-      scene.add(ringMesh);
-      rings.push({ mesh: ringMesh, mat: ringMat, z, popped: false });
-    }
-    ringsRef.current = rings;
 
     // Colorful Hot-Air Balloons flanking the race corridor
     const balloonColors = [0xff6b6b, 0xfbbf24, 0x34d399, 0xa78bfa, 0x38bdf8, 0xf472b6];
@@ -1180,10 +1148,6 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
       if (p1RigRef.current) gsap.killTweensOf(p1RigRef.current.state);
       if (p2RigRef.current) gsap.killTweensOf(p2RigRef.current.state);
       gsap.killTweensOf(cameraIntroRef.current);
-      for (const r of ringsRef.current) {
-        gsap.killTweensOf(r.mesh.scale);
-        gsap.killTweensOf(r.mat);
-      }
 
       envTarget.dispose();
       skyTex.dispose();
@@ -1208,7 +1172,6 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
       renderer.dispose();
       p1RigRef.current = null;
       p2RigRef.current = null;
-      ringsRef.current = [];
       startLampsRef.current = [];
       confettiRef.current = null;
       fireworksRef.current = null;
@@ -1306,22 +1269,6 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
           ease: 'power2.inOut',
         });
       }
-      // Pop passed checkpoint rings
-      for (const ring of ringsRef.current) {
-        if (!ring.popped && targetZ <= ring.z + 1.5) {
-          ring.popped = true;
-          gsap.fromTo(
-            ring.mesh.scale,
-            { x: 1.18, y: 1.18, z: 1.18 },
-            { x: 1, y: 1, z: 1, duration: 0.65, ease: 'elastic.out(1, 0.45)' }
-          );
-          gsap.fromTo(
-            ring.mat,
-            { emissiveIntensity: 1.45 },
-            { emissiveIntensity: 0.45, duration: 0.85 }
-          );
-        }
-      }
     }
   }, [challengerScore, challengerStreak, targetCorrect]);
 
@@ -1353,21 +1300,6 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
           duration: 0.82,
           ease: 'power2.inOut',
         });
-      }
-      for (const ring of ringsRef.current) {
-        if (!ring.popped && targetZ <= ring.z + 1.5) {
-          ring.popped = true;
-          gsap.fromTo(
-            ring.mesh.scale,
-            { x: 1.18, y: 1.18, z: 1.18 },
-            { x: 1, y: 1, z: 1, duration: 0.65, ease: 'elastic.out(1, 0.45)' }
-          );
-          gsap.fromTo(
-            ring.mat,
-            { emissiveIntensity: 1.45 },
-            { emissiveIntensity: 0.45, duration: 0.85 }
-          );
-        }
       }
     }
   }, [opponentScore, opponentStreak, targetCorrect]);
