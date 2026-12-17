@@ -899,8 +899,8 @@ export const JuniorPilotPage: React.FC = () => {
           </div>
         </div>
 
-        {/* Mode Tabs */}
-        <div className="mt-4 flex items-center gap-2 overflow-x-auto pb-1 -mx-1 px-1">
+        {/* Mode Tabs — wrap cleanly so all tabs display fully with no horizontal scrollbar */}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
           {modeTabs.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -912,13 +912,13 @@ export const JuniorPilotPage: React.FC = () => {
                   playKidPop();
                   setActiveTab(tab.id);
                 }}
-                className={`shrink-0 inline-flex items-center gap-2 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all cursor-pointer ${
                   active
                     ? 'bg-white text-blue-700 shadow-md'
                     : 'bg-white/15 hover:bg-white/25 text-white'
                 }`}
               >
-                <Icon className="w-4 h-4" />
+                <Icon className="w-4 h-4 shrink-0" />
                 <span>{tab.label}</span>
               </button>
             );
@@ -1012,7 +1012,7 @@ export const JuniorPilotPage: React.FC = () => {
       {isWorldVisible && (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
               {(
                 [
                   { id: 'all', label: `Tất cả (${JUNIOR_PILOT_TOPICS.length})` },
@@ -1059,7 +1059,7 @@ export const JuniorPilotPage: React.FC = () => {
             </button>
           </div>
 
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
+          <div className="flex flex-wrap items-center gap-2">
             {visibleStripTopics.map(({ topic, idx }) => {
               const active = idx === topicIdx;
               const topicUnlocked = topic.words.filter((w) => unlockedSet.has(w.id)).length;
@@ -1069,7 +1069,7 @@ export const JuniorPilotPage: React.FC = () => {
                   type="button"
                   onClick={() => handleSelectTopic(idx)}
                   style={active ? { backgroundColor: topic.color } : undefined}
-                  className={`shrink-0 flex items-center gap-2 px-3.5 py-2.5 rounded-2xl border-2 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border-2 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all cursor-pointer ${
                     active
                       ? 'border-transparent text-white shadow-md'
                       : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-sky-300 dark:hover:border-sky-700'
