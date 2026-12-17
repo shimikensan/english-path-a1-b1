@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { HudOverlay } from '../components/HudOverlay';
 import { LeaderboardPanel } from '../components/LeaderboardPanel';
+import { PWAInstallButton } from '../components/PWAInstallButton';
 import { useApp } from '../context/AppContext';
 import { APP_BRAND, AUTH_HERO_IMAGE } from '../data';
 import type { LearnerCEFRLevel } from '../types';
@@ -168,6 +169,7 @@ export function AuthPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton compact />
           <button
             type="button"
             disabled={reloadingApp}

@@ -1479,9 +1479,9 @@ export function Layout({
                 </span>
               </div>
 
-              <div className="hidden sm:flex items-center gap-1.5">
-                <PWAInstallButton />
+              <PWAInstallButton />
 
+              <div className="hidden sm:flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={() => void handleAppReload()}
