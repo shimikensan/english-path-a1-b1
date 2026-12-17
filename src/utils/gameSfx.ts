@@ -155,3 +155,124 @@ export function playDiceShakeRattle(): void {
     playDiceClack(0.45 + idx * 0.08, delay);
   });
 }
+
+export function playFireworkBurst(delaySec = 0): void {
+  if (sfxMuted) return;
+  runWithRunningAudioContext((ctx) => {
+    const t0 = ctx.currentTime + Math.max(0, delaySec);
+
+    // 1. Rising rocket whistle (0.00 -> 0.24s)
+    const whistle = ctx.createOscillator();
+    const whistleGain = ctx.createGain();
+    whistle.type = 'sine';
+    whistle.frequency.setValueAtTime(360 + Math.random() * 110, t0);
+    whistle.frequency.exponentialRampToValueAtTime(1250 + Math.random() * 320, t0 + 0.23);
+    whistleGain.gain.setValueAtTime(0.0001, t0);
+    whistleGain.gain.exponentialRampToValueAtTime(0.04, t0 + 0.05);
+    whistleGain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+    whistle.connect(whistleGain);
+    whistleGain.connect(ctx.destination);
+    whistle.start(t0);
+    whistle.stop(t0 + 0.25);
+
+    const popTime = t0 + 0.22;
+
+    // 2. Aerial shell boom (low-mid thump)
+    const boom = ctx.createOscillator();
+    const boomGain = ctx.createGain();
+    boom.type = 'triangle';
+    boom.frequency.setValueAtTime(145, popTime);
+    boom.frequency.exponentialRampToValueAtTime(38, popTime + 0.26);
+    boomGain.gain.setValueAtTime(0.0001, popTime);
+    boomGain.gain.exponentialRampToValueAtTime(0.18, popTime + 0.012);
+    boomGain.gain.exponentialRampToValueAtTime(0.0001, popTime + 0.28);
+    boom.connect(boomGain);
+    boomGain.connect(ctx.destination);
+    boom.start(popTime);
+    boom.stop(popTime + 0.3);
+
+    // 3. Burst noise bloom + crackling shimmer
+    const sampleRate = ctx.sampleRate;
+    const burstLen = Math.max(1, Math.floor(sampleRate * 0.45));
+    const buffer = ctx.createBuffer(1, burstLen, sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < burstLen; i++) {
+      const env = Math.exp(-i / (burstLen * 0.24));
+      const crackle = Math.random() > 0.965 ? 1.8 : 0.7;
+      data[i] = (Math.random() * 2 - 1) * env * crackle;
+    }
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(1100 + Math.random() * 500, popTime);
+    filter.frequency.exponentialRampToValueAtTime(420, popTime + 0.42);
+    filter.Q.setValueAtTime(0.9, popTime);
+
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.0001, popTime);
+    noiseGain.gain.exponentialRampToValueAtTime(0.16, popTime + 0.015);
+    noiseGain.gain.exponentialRampToValueAtTime(0.0001, popTime + 0.44);
+
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(popTime);
+    noise.stop(popTime + 0.46);
+
+    // 4. Sparkling high star chimes after explosion
+    const sparkleFreqs = [1760, 2093, 2637, 3136];
+    sparkleFreqs.forEach((f, idx) => {
+      const sStart = popTime + 0.05 + idx * 0.045;
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f + Math.random() * 90, sStart);
+      g.gain.setValueAtTime(0.0001, sStart);
+      g.gain.exponentialRampToValueAtTime(0.032, sStart + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, sStart + 0.14);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(sStart);
+      osc.stop(sStart + 0.16);
+    });
+  });
+}
+
+export function playArenaVictoryFanfare(): void {
+  if (sfxMuted) return;
+
+  // Heroic Aviation Champion Trumpet Fanfare (C5 - E5 - G5 - C6 - G5 - C6!)
+  const melody: { freq: number; delay: number; dur: number; gain: number }[] = [
+    { freq: 523.25, delay: 0.0, dur: 0.16, gain: 0.13 },   // C5
+    { freq: 659.25, delay: 0.12, dur: 0.16, gain: 0.13 },  // E5
+    { freq: 783.99, delay: 0.24, dur: 0.18, gain: 0.14 },  // G5
+    { freq: 1046.5, delay: 0.38, dur: 0.32, gain: 0.16 },  // C6
+    { freq: 783.99, delay: 0.66, dur: 0.15, gain: 0.12 },  // G5
+    { freq: 1046.5, delay: 0.80, dur: 0.68, gain: 0.17 },  // C6 held
+    { freq: 1318.51, delay: 0.82, dur: 0.66, gain: 0.11 }, // E6 harmony
+    { freq: 1567.98, delay: 0.84, dur: 0.64, gain: 0.09 }, // G6 shimmer
+  ];
+
+  melody.forEach((n) => {
+    playTone(n.freq, n.dur, { type: 'triangle', gain: n.gain, delaySec: n.delay });
+    // Warm brass harmonic layer
+    playTone(n.freq * 0.5, n.dur * 0.9, {
+      type: 'sawtooth',
+      gain: n.gain * 0.28,
+      delaySec: n.delay,
+    });
+  });
+
+  // Synchronized multi-shell aerial fireworks audio salvo
+  playFireworkBurst(0.15);
+  playFireworkBurst(0.62);
+  playFireworkBurst(1.18);
+  playFireworkBurst(1.78);
+  playFireworkBurst(2.42);
+
+  // Sparkling gem prize cascade
+  playGemCascade();
+}
+

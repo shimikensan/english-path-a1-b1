@@ -716,6 +716,28 @@ export interface CaroDuelTarget {
   source: CaroMatchSource;
 }
 
+export type CaroEmotionId =
+  | 'happy'
+  | 'sad'
+  | 'angry'
+  | 'laugh'
+  | 'shock'
+  | 'clap'
+  | 'think'
+  | 'love';
+
+export interface CaroChatMessageDoc {
+  messageId: string;
+  matchId: string;
+  senderUid: string;
+  senderName: string;
+  kind: 'text' | 'emotion';
+  text: string;
+  emotionId: '' | CaroEmotionId;
+  createdAtMs: number;
+  createdAt?: Timestamp | Date;
+}
+
 export type PilotMarketListingStatus = 'active' | 'sold' | 'cancelled';
 
 export interface PilotMarketListingDoc {

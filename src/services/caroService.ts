@@ -3,7 +3,9 @@ import {
   doc,
   getDoc,
   getDocFromServer,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
@@ -32,12 +34,47 @@ import {
   OperationType,
 } from '../firebase';
 import type {
+  CaroChatMessageDoc,
   CaroDuelTarget,
+  CaroEmotionId,
   CaroMatchDoc,
   CaroMatchOutcome,
   CaroMatchSource,
   CaroQuizFilter,
 } from '../types';
+
+export interface CaroEmotionItem {
+  id: CaroEmotionId;
+  emoji: string;
+  labelVi: string;
+  captionVi: string;
+}
+
+export const CARO_EMOTIONS: readonly CaroEmotionItem[] = [
+  { id: 'happy', emoji: '😄', labelVi: 'Vui vẻ', captionVi: 'Vui quá trời!' },
+  { id: 'sad', emoji: '😢', labelVi: 'Buồn', captionVi: 'Buồn quá đi mất...' },
+  { id: 'angry', emoji: '😡', labelVi: 'Tức giận', captionVi: 'Cay thật sự!' },
+  { id: 'laugh', emoji: '😂', labelVi: 'Cười bò', captionVi: 'Hahaha!' },
+  { id: 'shock', emoji: '😱', labelVi: 'Bất ngờ', captionVi: 'Nước cờ khó lường!' },
+  { id: 'think', emoji: '🤔', labelVi: 'Suy nghĩ', captionVi: 'Để mình tính kỹ đã...' },
+  { id: 'clap', emoji: '👏', labelVi: 'Khâm phục', captionVi: 'Nước đi cao thủ quá!' },
+  { id: 'love', emoji: '😍', labelVi: 'Tuyệt vời', captionVi: 'Quá đỉnh luôn!' },
+] as const;
+
+export const CARO_EMOTION_BY_ID: Record<CaroEmotionId, CaroEmotionItem> = CARO_EMOTIONS.reduce(
+  (acc, item) => {
+    acc[item.id] = item;
+    return acc;
+  },
+  {} as Record<CaroEmotionId, CaroEmotionItem>
+);
+
+export const CARO_QUICK_PHRASES: readonly string[] = [
+  'Nước hay quá!',
+  'Chờ mình chút nha!',
+  'Cẩn thận nước này nhé!',
+  'Chơi vui quá, GG!',
+] as const;
 
 export const CARO_BET_STEP = 20;
 export const CARO_MIN_BET = 20;
@@ -798,6 +835,94 @@ export function subscribeMyCaroMatches(
         onError(error);
       } else {
         handleFirestoreError(error, OperationType.LIST, 'caro_matches');
+      }
+    }
+  );
+}
+
+// --- Real-Time In-Match Direct Chat & Live Emotion Reactions ---
+
+export async function sendCaroChatMessage(params: {
+  matchId: string;
+  senderUid: string;
+  senderName: string;
+  kind: 'text' | 'emotion';
+  text?: string;
+  emotionId?: '' | CaroEmotionId;
+}): Promise<CaroChatMessageDoc> {
+  const cleanMatchId = sanitizeId(params.matchId);
+  const activeUid = sanitizeId(auth.currentUser?.uid || params.senderUid);
+  if (!cleanMatchId || !activeUid) {
+    throw new Error('Không thể gửi tin nhắn trong ván cờ lúc này.');
+  }
+
+  const emotionId: '' | CaroEmotionId =
+    params.kind === 'emotion' && params.emotionId ? params.emotionId : '';
+  const rawText = (params.text ?? '').trim().slice(0, 240);
+  const text =
+    params.kind === 'emotion'
+      ? rawText || (emotionId ? CARO_EMOTION_BY_ID[emotionId]?.captionVi || '' : '')
+      : rawText;
+
+  if (params.kind === 'text' && text.length === 0) {
+    throw new Error('Vui lòng nhập nội dung tin nhắn.');
+  }
+  if (params.kind === 'emotion' && !emotionId) {
+    throw new Error('Biểu tượng cảm xúc không hợp lệ.');
+  }
+
+  const rand = Math.random().toString(36).slice(2, 7);
+  const messageId = `cmsg_${Date.now()}_${rand}`.slice(0, 80);
+  const createdAtMs = Date.now();
+  const path = `caro_matches/${cleanMatchId}/messages/${messageId}`;
+
+  const docData: CaroChatMessageDoc = {
+    messageId,
+    matchId: cleanMatchId,
+    senderUid: activeUid,
+    senderName: sanitizeName(params.senderName),
+    kind: params.kind,
+    text,
+    emotionId,
+    createdAtMs,
+  };
+
+  await runCaroMutationWithRetry(OperationType.CREATE, path, async () => {
+    await setDoc(doc(db, 'caro_matches', cleanMatchId, 'messages', messageId), {
+      ...docData,
+      createdAt: serverTimestamp(),
+    });
+  });
+
+  return docData;
+}
+
+export function subscribeCaroChatMessages(
+  matchId: string,
+  onData: (messages: CaroChatMessageDoc[]) => void,
+  onError?: (error: unknown) => void
+): Unsubscribe {
+  const cleanMatchId = sanitizeId(matchId);
+  if (!cleanMatchId) {
+    onData([]);
+    return () => undefined;
+  }
+  const q = query(
+    collection(db, 'caro_matches', cleanMatchId, 'messages'),
+    orderBy('createdAtMs', 'desc'),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list: CaroChatMessageDoc[] = snap.docs
+        .map((d) => d.data() as CaroChatMessageDoc)
+        .reverse();
+      onData(list);
+    },
+    (error) => {
+      if (onError) {
+        onError(error);
       }
     }
   );

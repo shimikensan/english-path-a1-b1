@@ -2473,6 +2473,42 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && canUpdateCaroMatch(request.resource.data, resource.data);
       allow delete: if isValidId(matchId) && isAdmin();
+
+      // --- Subcollection: messages (Real-Time In-Match Chat & Emotion Reactions) ---
+      match /messages/{messageId} {
+        function isCaroParticipant() {
+          return isSignedIn()
+            && exists(/databases/$(database)/documents/caro_matches/$(matchId))
+            && request.auth.uid in get(/databases/$(database)/documents/caro_matches/$(matchId)).data.participants;
+        }
+        function isValidCaroChatMessage(data) {
+          return data.keys().hasOnly([
+              'messageId', 'matchId', 'senderUid', 'senderName',
+              'kind', 'text', 'emotionId', 'createdAtMs', 'createdAt'
+            ])
+            && isValidId(data.messageId)
+            && isValidId(data.matchId)
+            && isValidId(data.senderUid)
+            && isStr(data.senderName, 1, 100)
+            && data.kind in ['text', 'emotion']
+            && isStr(data.text, 0, 240)
+            && data.emotionId in ['', 'happy', 'sad', 'angry', 'laugh', 'shock', 'clap', 'think', 'love']
+            && ((data.kind == 'text' && data.text.size() >= 1) || (data.kind == 'emotion' && data.emotionId != ''))
+            && data.createdAtMs is number && data.createdAtMs > 0
+            && data.createdAt is timestamp;
+        }
+        allow read: if isValidId(matchId) && (isAdmin() || isCaroParticipant());
+        allow create: if isActive()
+          && isValidId(matchId) && isValidId(messageId)
+          && isCaroParticipant()
+          && isValidCaroChatMessage(incoming())
+          && incoming().messageId == messageId
+          && incoming().matchId == matchId
+          && incoming().senderUid == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(matchId) && isValidId(messageId) && isAdmin();
+      }
     }
 
     // --- Collection: pilot_market_listings (Player-to-Player 3D Pilot Gear Stalls) ---

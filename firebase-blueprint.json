@@ -1735,6 +1735,64 @@
         "updatedAt"
       ]
     },
+    "CaroChatMessage": {
+      "title": "CaroChatMessage",
+      "description": "Immutable in-match direct chat message or live emotion reaction between two participants in a Caro duel.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "matchId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "senderUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "senderName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "kind": {
+          "type": "string",
+          "enum": ["text", "emotion"]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "emotionId": {
+          "type": "string",
+          "enum": ["", "happy", "sad", "angry", "laugh", "shock", "clap", "think", "love"]
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "messageId",
+        "matchId",
+        "senderUid",
+        "senderName",
+        "kind",
+        "text",
+        "emotionId",
+        "createdAtMs",
+        "createdAt"
+      ]
+    },
     "PilotMarketListing": {
       "title": "PilotMarketListing",
       "description": "PII-free player-to-player 3D Pilot gear stall listing where learners sell owned gear at a custom Gem price.",
@@ -2993,6 +3051,10 @@
     "/caro_matches/{matchId}": {
       "schema": { "$ref": "#/entities/CaroMatch" },
       "description": "Real-time 2-player 10x10 A1-A2 English Quiz Caro (Co Ca Ro) gem wager matches between two learners."
+    },
+    "/caro_matches/{matchId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/CaroChatMessage" },
+      "description": "Real-time immutable direct chat messages and emotion reactions scoped strictly to the two participants of a Caro match."
     },
     "/pilot_market_listings/{listingId}": {
       "schema": { "$ref": "#/entities/PilotMarketListing" },

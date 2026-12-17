@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import confetti, { type ConfettiOptions } from '../utils/safeConfetti';
 import {
   BellRing,
@@ -15,6 +15,7 @@ import {
   History,
   Lock,
   Maximize2,
+  MessageCircle,
   Minus,
   Plus,
   RotateCcw,
@@ -27,6 +28,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { AnimatedTabPanel, TabActiveIndicator } from './MotionTabTransition';
+import { CaroChatPanel } from './CaroChatPanel';
 import { useApp } from '../context/AppContext';
 import {
   CARO_BOARD_SIZE,
@@ -40,6 +42,8 @@ import {
   cancelCaroChallenge,
   CARO_BET_STEP,
   CARO_DRAW_EXP,
+  CARO_EMOTIONS,
+  CARO_EMOTION_BY_ID,
   CARO_LOSS_EXP,
   CARO_MAX_BET,
   CARO_MIN_BET,
@@ -51,14 +55,18 @@ import {
   markCaroMatchSettled,
   normalizeCaroBetGems,
   publishCaroIncomingPendingCount,
+  sendCaroChatMessage,
   submitCaroTurn,
+  subscribeCaroChatMessages,
   subscribeCaroComposerOpen,
   subscribeCaroDuelHubOpen,
   subscribeMyCaroMatches,
   surrenderCaroMatch,
 } from '../services/caroService';
 import type {
+  CaroChatMessageDoc,
   CaroDuelTarget,
+  CaroEmotionId,
   CaroMatchDoc,
   CaroQuizFilter,
   CaroQuizQuestion,
@@ -333,6 +341,22 @@ export function CaroDuelManager() {
   const boardScrollRef = useRef<HTMLDivElement | null>(null);
   const prevBoardSizeRef = useRef<{ matchId: string; size: number } | null>(null);
 
+  // In-match direct chat & live floating emotion state
+  const [chatMessages, setChatMessages] = useState<CaroChatMessageDoc[]>([]);
+  const [sendingChat, setSendingChat] = useState(false);
+  const [emotionCooldown, setEmotionCooldown] = useState(false);
+  const [mobileChatOpen, setMobileChatOpen] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [floatingEmotions, setFloatingEmotions] = useState<{
+    challenger?: { id: string; emotionId: CaroEmotionId; text: string };
+    opponent?: { id: string; emotionId: CaroEmotionId; text: string };
+  }>({});
+  const seenChatIdsRef = useRef<Set<string>>(new Set());
+  const chatHydratedMatchRef = useRef<string | null>(null);
+  const emotionClearTimersRef = useRef<{ challenger?: number; opponent?: number }>({});
+  const mobileChatOpenRef = useRef(false);
+  mobileChatOpenRef.current = mobileChatOpen;
+
   // In-board A1/A2 quiz gate state
   const [quizGate, setQuizGate] = useState<ActiveQuizGate | null>(null);
   const pinnedTurnQuestionRef = useRef<{
@@ -573,6 +597,129 @@ export function CaroDuelManager() {
     if (modal.kind !== 'board') return null;
     return matches.find((m) => m.matchId === modal.matchId) ?? null;
   }, [modal, matches]);
+
+  const activeBoardMatchId = boardMatch?.matchId ?? null;
+  const activeChallengerUid = boardMatch?.challengerUid ?? '';
+
+  // Subscribe to real-time in-match chat & live emotion reactions
+  useEffect(() => {
+    if (!activeBoardMatchId || !uid) {
+      setChatMessages([]);
+      setUnreadChatCount(0);
+      setFloatingEmotions({});
+      setMobileChatOpen(false);
+      seenChatIdsRef.current.clear();
+      chatHydratedMatchRef.current = null;
+      return;
+    }
+
+    seenChatIdsRef.current.clear();
+    chatHydratedMatchRef.current = null;
+    setUnreadChatCount(0);
+    setFloatingEmotions({});
+
+    const unsub = subscribeCaroChatMessages(activeBoardMatchId, (list) => {
+      setChatMessages(list);
+
+      if (chatHydratedMatchRef.current !== activeBoardMatchId) {
+        chatHydratedMatchRef.current = activeBoardMatchId;
+        seenChatIdsRef.current = new Set(list.map((m) => m.messageId));
+        return;
+      }
+
+      let newlyReceivedFromPeer = 0;
+      for (const msg of list) {
+        if (seenChatIdsRef.current.has(msg.messageId)) continue;
+        seenChatIdsRef.current.add(msg.messageId);
+
+        if (msg.senderUid !== uid) {
+          newlyReceivedFromPeer += 1;
+          playCardFlipBeep();
+        }
+
+        if (msg.kind === 'emotion' && msg.emotionId) {
+          const slot: 'challenger' | 'opponent' =
+            msg.senderUid === activeChallengerUid ? 'challenger' : 'opponent';
+          const emo = CARO_EMOTION_BY_ID[msg.emotionId];
+          setFloatingEmotions((prev) => ({
+            ...prev,
+            [slot]: {
+              id: msg.messageId,
+              emotionId: msg.emotionId as CaroEmotionId,
+              text: emo?.labelVi || msg.text,
+            },
+          }));
+          if (emotionClearTimersRef.current[slot]) {
+            window.clearTimeout(emotionClearTimersRef.current[slot]);
+          }
+          emotionClearTimersRef.current[slot] = window.setTimeout(() => {
+            setFloatingEmotions((prev) => {
+              if (prev[slot]?.id !== msg.messageId) return prev;
+              const next = { ...prev };
+              delete next[slot];
+              return next;
+            });
+          }, 3200);
+        }
+      }
+
+      if (newlyReceivedFromPeer > 0 && !mobileChatOpenRef.current) {
+        setUnreadChatCount((prev) => prev + newlyReceivedFromPeer);
+      }
+    });
+
+    return () => {
+      unsub();
+      if (emotionClearTimersRef.current.challenger) {
+        window.clearTimeout(emotionClearTimersRef.current.challenger);
+      }
+      if (emotionClearTimersRef.current.opponent) {
+        window.clearTimeout(emotionClearTimersRef.current.opponent);
+      }
+    };
+  }, [activeBoardMatchId, activeChallengerUid, uid]);
+
+  const handleSendCaroText = useCallback(
+    async (text: string) => {
+      if (!activeBoardMatchId || !uid || sendingChat) return;
+      setSendingChat(true);
+      try {
+        await sendCaroChatMessage({
+          matchId: activeBoardMatchId,
+          senderUid: uid,
+          senderName: myDisplayName,
+          kind: 'text',
+          text,
+        });
+      } catch (err) {
+        addToast('error', formatCaroErrorVi(err, 'Không thể gửi tin nhắn lúc này.'));
+      } finally {
+        setSendingChat(false);
+      }
+    },
+    [activeBoardMatchId, uid, sendingChat, myDisplayName, addToast]
+  );
+
+  const handleSendCaroEmotion = useCallback(
+    async (emotionId: CaroEmotionId) => {
+      if (!activeBoardMatchId || !uid || emotionCooldown) return;
+      setEmotionCooldown(true);
+      playCardFlipBeep();
+      window.setTimeout(() => setEmotionCooldown(false), 1100);
+      try {
+        await sendCaroChatMessage({
+          matchId: activeBoardMatchId,
+          senderUid: uid,
+          senderName: myDisplayName,
+          kind: 'emotion',
+          emotionId,
+        });
+      } catch (err) {
+        addToast('error', formatCaroErrorVi(err, 'Không thể gửi biểu tượng cảm xúc lúc này.'));
+      }
+    },
+    [activeBoardMatchId, uid, emotionCooldown, myDisplayName, addToast]
+  );
 
   // Auto-open newly accepted outgoing match so challenger doesn't have to hunt for it
   const prevWaitingIdsRef = useRef<Set<string>>(new Set());
@@ -1616,7 +1763,7 @@ export function CaroDuelManager() {
           initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ duration: 0.22 }}
-          className="relative w-full max-w-3xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B172A] shadow-2xl overflow-hidden my-auto"
+          className="relative w-full max-w-5xl rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0B172A] shadow-2xl overflow-hidden my-auto"
         >
           {/* Board Header */}
           <div className="px-4 sm:px-5 py-3.5 bg-gradient-to-r from-[#FF6B00]/15 via-slate-50 dark:via-[#0F2340] to-sky-500/15 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2.5">
@@ -1694,6 +1841,30 @@ export function CaroDuelManager() {
               <button
                 type="button"
                 onClick={() => {
+                  setMobileChatOpen((prev) => {
+                    const next = !prev;
+                    if (next) setUnreadChatCount(0);
+                    return next;
+                  });
+                }}
+                className={`lg:hidden relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border text-xs font-bold cursor-pointer transition-colors ${
+                  mobileChatOpen
+                    ? 'border-[#FF6B00] bg-[#FF6B00]/12 text-[#FF6B00]'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:border-[#FF6B00]'
+                }`}
+              >
+                <MessageCircle className="w-3.5 h-3.5" />
+                <span>Chat</span>
+                {unreadChatCount > 0 && !mobileChatOpen && (
+                  <span className="ml-0.5 px-1.5 py-0.2 rounded-full bg-rose-500 text-white text-[10px] font-black tabular-nums">
+                    {unreadChatCount > 9 ? '9+' : unreadChatCount}
+                  </span>
+                )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   if (quizAutoSubmitTimerRef.current !== null) {
                     window.clearTimeout(quizAutoSubmitTimerRef.current);
                     quizAutoSubmitTimerRef.current = null;
@@ -1709,18 +1880,38 @@ export function CaroDuelManager() {
             </div>
           </div>
 
-          <div className="p-3.5 sm:p-5 space-y-4">
+          <div className="p-3.5 sm:p-5 grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+            <div className="space-y-4 min-w-0">
             {/* Player Cards Row */}
             <div className="grid grid-cols-2 gap-2.5 sm:gap-4">
               {/* Challenger (X) */}
               <div
-                className={`rounded-xl border p-2.5 sm:p-3 flex items-center justify-between gap-2 transition-all ${
+                className={`relative rounded-xl border p-2.5 sm:p-3 flex items-center justify-between gap-2 transition-all ${
                   boardMatch.status === 'active' &&
                   boardMatch.turnUid === boardMatch.challengerUid
                     ? 'border-[#FF6B00] bg-[#FF6B00]/10 ring-2 ring-[#FF6B00]/30'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60'
                 }`}
               >
+                <AnimatePresence>
+                  {floatingEmotions.challenger && (
+                    <motion.div
+                      key={floatingEmotions.challenger.id}
+                      initial={{ opacity: 0, y: 8, scale: 0.7 }}
+                      animate={{ opacity: 1, y: -14, scale: 1 }}
+                      exit={{ opacity: 0, y: -26, scale: 0.85 }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+                      className="pointer-events-none absolute -top-3 left-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border-2 border-[#FF6B00] shadow-lg"
+                    >
+                      <span className="text-lg leading-none">
+                        {CARO_EMOTION_BY_ID[floatingEmotions.challenger.emotionId]?.emoji}
+                      </span>
+                      <span className="text-[11px] font-black text-slate-900 dark:text-white whitespace-nowrap">
+                        {floatingEmotions.challenger.text}
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-[#FF6B00]/15 border border-[#FF6B00]/40 flex items-center justify-center shrink-0">
                     <CaroMarkSvg mark="1" sizeClass="w-5 h-5" />
@@ -1744,13 +1935,32 @@ export function CaroDuelManager() {
 
               {/* Opponent (O) */}
               <div
-                className={`rounded-xl border p-2.5 sm:p-3 flex items-center justify-between gap-2 transition-all ${
+                className={`relative rounded-xl border p-2.5 sm:p-3 flex items-center justify-between gap-2 transition-all ${
                   boardMatch.status === 'active' &&
                   boardMatch.turnUid === boardMatch.opponentUid
                     ? 'border-sky-500 bg-sky-500/10 ring-2 ring-sky-500/30'
                     : 'border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60'
                 }`}
               >
+                <AnimatePresence>
+                  {floatingEmotions.opponent && (
+                    <motion.div
+                      key={floatingEmotions.opponent.id}
+                      initial={{ opacity: 0, y: 8, scale: 0.7 }}
+                      animate={{ opacity: 1, y: -14, scale: 1 }}
+                      exit={{ opacity: 0, y: -26, scale: 0.85 }}
+                      transition={{ type: 'spring', stiffness: 360, damping: 20 }}
+                      className="pointer-events-none absolute -top-3 right-3 z-20 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 border-2 border-sky-500 shadow-lg"
+                    >
+                      <span className="text-lg leading-none">
+                        {CARO_EMOTION_BY_ID[floatingEmotions.opponent.emotionId]?.emoji}
+                      </span>
+                      <span className="text-[11px] font-black text-slate-900 dark:text-white whitespace-nowrap">
+                        {floatingEmotions.opponent.text}
+                      </span>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-sky-500/15 border border-sky-500/40 flex items-center justify-center shrink-0">
                     <CaroMarkSvg mark="2" sizeClass="w-5 h-5" />
@@ -1981,6 +2191,44 @@ export function CaroDuelManager() {
                   ? `Đánh vào viền ngoài sẽ tự động mở rộng bàn cờ (+2 ô mỗi chiều, tối đa ${CARO_MAX_BOARD_SIZE}×${CARO_MAX_BOARD_SIZE}).`
                   : `Bàn cờ đang ở kích thước tối đa ${CARO_MAX_BOARD_SIZE}×${CARO_MAX_BOARD_SIZE}.`}
               </div>
+
+              {/* Mobile Quick Emotion Bar right below board when chat drawer is collapsed */}
+              {!mobileChatOpen && (
+                <div className="lg:hidden w-full pt-1">
+                  <div className="flex items-center gap-1 overflow-x-auto pb-1 justify-start sm:justify-center">
+                    {CARO_EMOTIONS.map((em) => (
+                      <button
+                        key={em.id}
+                        type="button"
+                        disabled={emotionCooldown}
+                        onClick={() => void handleSendCaroEmotion(em.id)}
+                        title={em.labelVi}
+                        className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-bold text-slate-700 dark:text-slate-200 active:scale-95 cursor-pointer disabled:opacity-50"
+                      >
+                        <span className="text-base leading-none">{em.emoji}</span>
+                        <span className="text-[10px]">{em.labelVi}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+            </div>
+
+            {/* Real-Time Direct Chat & Emotion Panel (Always visible on Desktop; toggleable on Mobile) */}
+            <div className={`${mobileChatOpen ? 'block' : 'hidden'} lg:block`}>
+              <CaroChatPanel
+                messages={chatMessages}
+                myUid={uid || ''}
+                challengerUid={boardMatch.challengerUid}
+                opponentName={
+                  isChallenger ? boardMatch.opponentName : boardMatch.challengerName
+                }
+                sending={sendingChat}
+                emotionCooldown={emotionCooldown}
+                onSendText={handleSendCaroText}
+                onSendEmotion={handleSendCaroEmotion}
+              />
             </div>
           </div>
 

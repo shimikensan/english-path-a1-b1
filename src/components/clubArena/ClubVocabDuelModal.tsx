@@ -11,6 +11,7 @@ import {
   Gem,
   Plane,
   RotateCcw,
+  Sparkles,
   Trophy,
   Volume2,
   VolumeX,
@@ -34,9 +35,8 @@ import {
 import {
   isGameSfxMuted,
   playAircraftFlyby,
+  playArenaVictoryFanfare,
   playCorrectChime,
-  playGemCascade,
-  playLevelFanfare,
   playTileClick,
   playWrongBuzz,
   setGameSfxMuted,
@@ -97,6 +97,61 @@ export const ClubVocabDuelModal: React.FC<ClubVocabDuelModalProps> = ({
   const settledRef = useRef(false);
   const lastCountdownBeepRef = useRef<number>(-1);
   const celebratedRef = useRef(false);
+  const fireworkTimersRef = useRef<number[]>([]);
+
+  const launchVictoryFireworksShow = useCallback(() => {
+    // Clear any prior scheduled burst timers
+    fireworkTimersRef.current.forEach((t) => window.clearTimeout(t));
+    fireworkTimersRef.current = [];
+
+    playArenaVictoryFanfare();
+
+    const palette = ['#FF6B00', '#FFD166', '#06B6D4', '#EC4899', '#10B981', '#A855F7', '#FFFFFF'];
+
+    // Side victory cannons immediately
+    void confetti({
+      particleCount: 60,
+      angle: 60,
+      spread: 62,
+      origin: { x: 0.04, y: 0.72 },
+      colors: palette,
+      zIndex: 120,
+    });
+    void confetti({
+      particleCount: 60,
+      angle: 120,
+      spread: 62,
+      origin: { x: 0.96, y: 0.72 },
+      colors: palette,
+      zIndex: 120,
+    });
+
+    // Choreographed aerial firework bursts synced with audio salvo
+    const bursts: { delayMs: number; x: number; y: number; count: number; colors: string[] }[] = [
+      { delayMs: 260, x: 0.25, y: 0.30, count: 80, colors: ['#FF6B00', '#FFD166', '#FFFFFF'] },
+      { delayMs: 740, x: 0.75, y: 0.26, count: 85, colors: ['#06B6D4', '#EC4899', '#FEF08A'] },
+      { delayMs: 1300, x: 0.50, y: 0.22, count: 105, colors: palette },
+      { delayMs: 1900, x: 0.32, y: 0.34, count: 80, colors: ['#10B981', '#38BDF8', '#FFFFFF'] },
+      { delayMs: 2540, x: 0.68, y: 0.30, count: 95, colors: ['#A855F7', '#F472B6', '#FACC15'] },
+    ];
+
+    bursts.forEach((b) => {
+      const tid = window.setTimeout(() => {
+        void confetti({
+          particleCount: b.count,
+          spread: 360,
+          startVelocity: 34,
+          ticks: 95,
+          gravity: 0.72,
+          scalar: 1.05,
+          origin: { x: b.x, y: b.y },
+          colors: b.colors,
+          zIndex: 120,
+        });
+      }, b.delayMs);
+      fireworkTimersRef.current.push(tid);
+    });
+  }, []);
 
   // Live 100ms clock for crisp countdown board & 3-2-1 launch
   useEffect(() => {
@@ -105,6 +160,8 @@ export const ClubVocabDuelModal: React.FC<ClubVocabDuelModalProps> = ({
     }, 100);
     return () => {
       window.clearInterval(id);
+      fireworkTimersRef.current.forEach((t) => window.clearTimeout(t));
+      fireworkTimersRef.current = [];
       stopSpeaking();
     };
   }, []);
@@ -190,15 +247,9 @@ export const ClubVocabDuelModal: React.FC<ClubVocabDuelModalProps> = ({
     if (!celebratedRef.current) {
       celebratedRef.current = true;
       const iWon = duel.winnerUid === myUid;
-      if (iWon || myRole === 'spectator') {
-        playLevelFanfare();
-        if (iWon) playGemCascade();
-        void confetti({
-          particleCount: 95,
-          spread: 75,
-          origin: { y: 0.55 },
-          colors: ['#FF6B00', '#FFD166', '#06B6D4', '#EC4899', '#10B981'],
-        });
+      const hasWinner = Boolean(duel.winnerUid) && duel.finishReason !== 'draw';
+      if (iWon || (myRole === 'spectator' && hasWinner)) {
+        launchVictoryFireworksShow();
       }
     }
 
@@ -246,6 +297,7 @@ export const ClubVocabDuelModal: React.FC<ClubVocabDuelModalProps> = ({
     myRole,
     myUid,
     settleClubVocabDuelGems,
+    launchVictoryFireworksShow,
   ]);
 
   const currentQuestion = useMemo(() => {
@@ -769,6 +821,16 @@ export const ClubVocabDuelModal: React.FC<ClubVocabDuelModalProps> = ({
               )}
 
               <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                {duel.winnerUid === myUid && (
+                  <button
+                    type="button"
+                    onClick={launchVictoryFireworksShow}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-fuchsia-500 to-cyan-500 hover:brightness-110 text-white text-xs sm:text-sm font-black cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                    <span>Bắn pháo hoa</span>
+                  </button>
+                )}
                 {myRole !== 'spectator' && onRematch && (
                   <button
                     type="button"

@@ -92,6 +92,25 @@ function createSkyDomeTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createFireworkSparkTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const ctx = canvas.getContext('2d')!;
+  const grad = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grad.addColorStop(0.0, 'rgba(255, 255, 255, 1)');
+  grad.addColorStop(0.28, 'rgba(255, 250, 210, 0.95)');
+  grad.addColorStop(0.65, 'rgba(255, 200, 120, 0.35)');
+  grad.addColorStop(1.0, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 64, 64);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+
 function createBannerTexture(
   text: string,
   variant: 'start' | 'finish'
@@ -426,6 +445,24 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
     group: THREE.Group;
     particles: { mesh: THREE.Mesh; vx: number; vy: number; vz: number; rx: number; ry: number }[];
     active: boolean;
+  } | null>(null);
+  const fireworksRef = useRef<{
+    active: boolean;
+    launchTimer: number;
+    shells: {
+      points: THREE.Points;
+      mat: THREE.PointsMaterial;
+      positions: Float32Array;
+      velocities: Float32Array;
+      age: number;
+      maxAge: number;
+      flashRing: THREE.Mesh;
+      flashMat: THREE.MeshBasicMaterial;
+      centerX: number;
+      centerY: number;
+      centerZ: number;
+    }[];
+    nextShellIdx: number;
   } | null>(null);
 
   const cameraModeRef = useRef<ClubRaceCameraMode>(cameraMode);
@@ -802,6 +839,133 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
     scene.add(confettiGroup);
     confettiRef.current = { group: confettiGroup, particles: confettiParticles, active: false };
 
+    // 3D Multi-Shell Aerial Fireworks System above Finish Arch
+    const sparkTex = createFireworkSparkTexture();
+    const FIREWORK_PALETTES = [
+      [0xff6b00, 0xfde047, 0xffffff],
+      [0x06b6d4, 0xec4899, 0xfef08a],
+      [0x10b981, 0x38bdf8, 0xffffff],
+      [0xa855f7, 0xf472b6, 0xfacc15],
+      [0xf43f5e, 0xfbbf24, 0x34d399],
+    ];
+    const SHELL_COUNT = 5;
+    const SPARKS_PER_SHELL = 48;
+    const fireworkShells: {
+      points: THREE.Points;
+      mat: THREE.PointsMaterial;
+      positions: Float32Array;
+      velocities: Float32Array;
+      age: number;
+      maxAge: number;
+      flashRing: THREE.Mesh;
+      flashMat: THREE.MeshBasicMaterial;
+      centerX: number;
+      centerY: number;
+      centerZ: number;
+    }[] = [];
+
+    const flashRingGeo = new THREE.RingGeometry(0.4, 0.95, 24);
+    for (let s = 0; s < SHELL_COUNT; s++) {
+      const positions = new Float32Array(SPARKS_PER_SHELL * 3);
+      const colors = new Float32Array(SPARKS_PER_SHELL * 3);
+      const velocities = new Float32Array(SPARKS_PER_SHELL * 3);
+      const palette = FIREWORK_PALETTES[s % FIREWORK_PALETTES.length];
+      const tmpColor = new THREE.Color();
+
+      for (let i = 0; i < SPARKS_PER_SHELL; i++) {
+        tmpColor.setHex(palette[i % palette.length]);
+        colors[i * 3] = tmpColor.r;
+        colors[i * 3 + 1] = tmpColor.g;
+        colors[i * 3 + 2] = tmpColor.b;
+      }
+
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+      const mat = new THREE.PointsMaterial({
+        size: 1.55,
+        map: sparkTex,
+        vertexColors: true,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+
+      const points = new THREE.Points(geo, mat);
+      points.visible = false;
+      points.frustumCulled = false;
+      scene.add(points);
+
+      const flashMat = new THREE.MeshBasicMaterial({
+        color: palette[0],
+        transparent: true,
+        opacity: 0,
+        side: THREE.DoubleSide,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const flashRing = new THREE.Mesh(flashRingGeo, flashMat);
+      flashRing.visible = false;
+      scene.add(flashRing);
+
+      fireworkShells.push({
+        points,
+        mat,
+        positions,
+        velocities,
+        age: 99,
+        maxAge: 1.75,
+        flashRing,
+        flashMat,
+        centerX: 0,
+        centerY: 14,
+        centerZ: FINISH_Z,
+      });
+    }
+
+    const triggerFireworkShell = (shellIdx: number) => {
+      const sh = fireworkShells[shellIdx % fireworkShells.length];
+      const cx = (Math.random() - 0.5) * 24;
+      const cy = 9.5 + Math.random() * 9.5;
+      const cz = FINISH_Z - 3 + (Math.random() - 0.5) * 10;
+      sh.centerX = cx;
+      sh.centerY = cy;
+      sh.centerZ = cz;
+      sh.age = 0;
+      sh.maxAge = 1.65 + Math.random() * 0.45;
+
+      for (let i = 0; i < SPARKS_PER_SHELL; i++) {
+        sh.positions[i * 3] = cx;
+        sh.positions[i * 3 + 1] = cy;
+        sh.positions[i * 3 + 2] = cz;
+
+        // Uniform spherical starburst distribution with inner & outer rings
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(2 * Math.random() - 1);
+        const speed = (i % 3 === 0 ? 11.5 : 7.8) + Math.random() * 4.5;
+        sh.velocities[i * 3] = Math.sin(phi) * Math.cos(theta) * speed;
+        sh.velocities[i * 3 + 1] = Math.cos(phi) * speed + 2.2;
+        sh.velocities[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * speed;
+      }
+      (sh.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+      sh.points.visible = true;
+      sh.mat.opacity = 1;
+
+      sh.flashRing.position.set(cx, cy, cz);
+      sh.flashRing.scale.set(0.6, 0.6, 0.6);
+      sh.flashRing.visible = true;
+      sh.flashMat.opacity = 0.95;
+    };
+
+    fireworksRef.current = {
+      active: false,
+      launchTimer: 0,
+      shells: fireworkShells,
+      nextShellIdx: 0,
+    };
+
     // Reusable vectors for animation loop
     const desiredCamPos = new THREE.Vector3();
     const desiredLookAt = new THREE.Vector3();
@@ -811,6 +975,30 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
     let rafId = 0;
     let pacingTimer: number | null = null;
     let disposed = false;
+
+    const afterDraw = (cb: () => void) => {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (typeof gl.fenceSync !== 'function') {
+        pacingTimer = window.setTimeout(cb, 80);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          pacingTimer = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          pacingTimer = window.setTimeout(cb, 80);
+        }
+      };
+      pacingTimer = window.setTimeout(poll, 5);
+    };
 
     const animate = () => {
       if (disposed) return;
@@ -880,6 +1068,57 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
         }
       }
 
+      // Update 3D Aerial Fireworks when Victory Active
+      const fw = fireworksRef.current;
+      if (fw) {
+        if (fw.active) {
+          fw.launchTimer -= dt;
+          if (fw.launchTimer <= 0) {
+            triggerFireworkShell(fw.nextShellIdx);
+            fw.nextShellIdx = (fw.nextShellIdx + 1) % fw.shells.length;
+            fw.launchTimer = 0.58 + Math.random() * 0.28;
+          }
+        }
+        for (const sh of fw.shells) {
+          if (sh.age >= sh.maxAge) {
+            if (sh.points.visible) {
+              sh.points.visible = false;
+              sh.flashRing.visible = false;
+            }
+            continue;
+          }
+          sh.age += dt;
+          const progress = Math.min(1, sh.age / sh.maxAge);
+          const drag = Math.exp(-dt * 1.45);
+          for (let i = 0; i < SPARKS_PER_SHELL; i++) {
+            const idx = i * 3;
+            sh.velocities[idx] *= drag;
+            sh.velocities[idx + 1] = sh.velocities[idx + 1] * drag - 6.8 * dt;
+            sh.velocities[idx + 2] *= drag;
+
+            sh.positions[idx] += sh.velocities[idx] * dt;
+            sh.positions[idx + 1] += sh.velocities[idx + 1] * dt;
+            sh.positions[idx + 2] += sh.velocities[idx + 2] * dt;
+          }
+          (sh.points.geometry.attributes.position as THREE.BufferAttribute).needsUpdate = true;
+          // Sparkle twinkle + smooth fade-out
+          const twinkle = 0.85 + 0.15 * Math.sin(elapsed * 24 + sh.centerX);
+          sh.mat.opacity = Math.max(0, (1 - progress * progress) * twinkle);
+          sh.mat.size = 1.65 * (1 - progress * 0.35);
+
+          // Expanding shockwave glow ring right after burst
+          if (progress < 0.45) {
+            const rp = progress / 0.45;
+            const sc = 0.8 + rp * 7.5;
+            sh.flashRing.scale.set(sc, sc, sc);
+            sh.flashRing.lookAt(camera.position);
+            sh.flashMat.opacity = (1 - rp) * 0.65;
+          } else {
+            sh.flashRing.visible = false;
+          }
+        }
+      }
+
       // Smooth Cinematic Camera Tracking
       const p1z = p1 ? p1.state.z : START_Z;
       const p2z = p2 ? p2.state.z : START_Z;
@@ -912,9 +1151,7 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
       renderer.render(scene, camera);
 
       if (softGl) {
-        pacingTimer = window.setTimeout(() => {
-          rafId = requestAnimationFrame(animate);
-        }, 32);
+        afterDraw(animate);
       } else {
         rafId = requestAnimationFrame(animate);
       }
@@ -950,6 +1187,7 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
 
       envTarget.dispose();
       skyTex.dispose();
+      sparkTex.dispose();
       startBannerTex.dispose();
       finishBannerTex.dispose();
       p1Rig.badgeTexture.dispose();
@@ -973,6 +1211,7 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
       ringsRef.current = [];
       startLampsRef.current = [];
       confettiRef.current = null;
+      fireworksRef.current = null;
     };
   }, [targetCorrect]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -1182,6 +1421,10 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
           p.vy = 5 + Math.random() * 8;
         }
       }
+      if (fireworksRef.current) {
+        fireworksRef.current.active = true;
+        fireworksRef.current.launchTimer = 0.05;
+      }
       const winnerRig =
         winnerRole === 'challenger'
           ? p1RigRef.current
@@ -1191,16 +1434,22 @@ export const ClubVocabRaceScene3D: React.FC<ClubVocabRaceScene3DProps> = ({
       if (winnerRig) {
         gsap.to(winnerRig.state, {
           z: Math.min(winnerRig.state.z, FINISH_Z - 4),
-          yOffset: 2.1,
-          pitch: 0.22,
-          flameScale: 2.6,
-          duration: 1.15,
+          yOffset: 2.4,
+          pitch: 0.24,
+          roll: winnerRig.state.roll + Math.PI * 2,
+          flameScale: 2.8,
+          duration: 1.25,
           ease: 'power2.out',
         });
       }
-    } else if (confettiRef.current) {
-      confettiRef.current.group.visible = false;
-      confettiRef.current.active = false;
+    } else {
+      if (confettiRef.current) {
+        confettiRef.current.group.visible = false;
+        confettiRef.current.active = false;
+      }
+      if (fireworksRef.current) {
+        fireworksRef.current.active = false;
+      }
     }
   }, [phase, winnerRole]);
 
