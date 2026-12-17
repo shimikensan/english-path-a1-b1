@@ -3540,5 +3540,71 @@ service cloud.firestore {
         );
       }
     }
+
+    // --- Collection: junior_pilot_profiles (Separate Kids 3D English Profiles & Kids Leaderboard) ---
+    match /junior_pilot_profiles/{userId} {
+      function isValidJuniorPilot(data) {
+        return data.keys().hasOnly([
+            'uid', 'kidName', 'avatarId', 'planeColor', 'stars',
+            'unlockedWordIds', 'quizCorrectCount', 'spellCompletedCount',
+            'bestStreak', 'isPublic', 'createdAt', 'updatedAt'
+          ])
+          && isValidId(data.uid)
+          && isStr(data.kidName, 2, 40)
+          && data.avatarId in ['bear', 'cat', 'dog', 'fox', 'bunny', 'astronaut']
+          && data.planeColor in ['orange', 'sky', 'emerald', 'violet', 'rose', 'gold']
+          && data.stars is int && data.stars >= 0 && data.stars <= 1000000
+          && data.unlockedWordIds is list && data.unlockedWordIds.size() <= 250
+          && (data.unlockedWordIds.size() == 0 || data.unlockedWordIds[0] is string)
+          && data.quizCorrectCount is int && data.quizCorrectCount >= 0 && data.quizCorrectCount <= 1000000
+          && data.spellCompletedCount is int && data.spellCompletedCount >= 0 && data.spellCompletedCount <= 1000000
+          && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 10000
+          && data.isPublic is bool
+          && data.createdAt is timestamp
+          && data.updatedAt is timestamp;
+      }
+
+      allow get: if isValidId(userId) && (
+        resource == null
+        || existing().isPublic == true
+        || isOwner(userId)
+        || isAdmin()
+      );
+      allow list: if existing().isPublic == true || isAdmin();
+      allow create: if isActive()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidJuniorPilot(incoming())
+        && incoming().uid == userId
+        && incoming().stars == 0
+        && incoming().unlockedWordIds.size() == 0
+        && incoming().quizCorrectCount == 0
+        && incoming().spellCompletedCount == 0
+        && incoming().bestStreak == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isActive()
+        && isValidId(userId)
+        && (isOwner(userId) || isAdmin())
+        && isValidJuniorPilot(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'kidName', 'avatarId', 'planeColor', 'stars', 'unlockedWordIds',
+              'quizCorrectCount', 'spellCompletedCount', 'bestStreak', 'isPublic', 'updatedAt'
+            ])
+            && incoming().stars >= existing().stars
+            && incoming().stars <= existing().stars + 50
+            && incoming().quizCorrectCount >= existing().quizCorrectCount
+            && incoming().spellCompletedCount >= existing().spellCompletedCount
+            && incoming().bestStreak >= existing().bestStreak
+          )
+        );
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
   }
 }

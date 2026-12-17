@@ -71,6 +71,7 @@ import { IeltsHubPage } from './pages/IeltsHubPage';
 import { VocabGamesPage } from './pages/VocabGamesPage';
 import { VocabularyHubPage } from './pages/VocabularyHubPage';
 import { IpaChartPage } from './pages/IpaChartPage';
+import { JuniorPilotPage } from './pages/JuniorPilotPage';
 import type { AppRoute, LessonTab } from './types';
 import {
   buildStudyReminderCopy,
@@ -85,6 +86,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   dashboard: 'Buồng lái · Trang chủ',
   'pilot-hangar': 'Hangar Phi công 3D & Kho Ngọc',
   roadmap: 'Đường bay CEFR A1–C1 & Chuyên ngành',
+  'junior-pilot': 'Tiếng Anh cho Phi Công Nhí 3D',
   specialized: 'Tiếng Anh Chuyên ngành (ESP)',
   toeic: 'Luyện thi Tiếng Anh TOEIC',
   ielts: 'Luyện thi Tiếng Anh IELTS',
@@ -122,6 +124,7 @@ const ROUTE_NAV_ORDER: readonly AppRoute[] = [
   'dashboard',
   'pilot-hangar',
   'roadmap',
+  'junior-pilot',
   'ipa-chart',
   'specialized',
   'toeic',
@@ -604,6 +607,7 @@ function AppShell() {
             {route === 'vocabulary' && (
               <VocabularyHubPage onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')} />
             )}
+            {route === 'junior-pilot' && <JuniorPilotPage />}
             {route === 'ipa-chart' && <IpaChartPage />}
             {route === 'patterns' && (
               <PatternsHubPage onOpenLesson={(id) => handleOpenLesson(id, 'patterns')} />

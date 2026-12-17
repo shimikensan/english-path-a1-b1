@@ -1012,6 +1012,7 @@ export type AppRoute =
   | 'eden-garden'
   | 'dice-quiz'
   | 'aviation-adventure'
+  | 'junior-pilot'
   | 'vocabulary'
   | 'ipa-chart'
   | 'patterns'
@@ -1156,3 +1157,35 @@ export interface ClubVocabDuelDoc {
   createdAt?: Timestamp | Date;
   updatedAt?: Timestamp | Date;
 }
+
+export type JuniorPilotAvatarId =
+  | 'bear'
+  | 'cat'
+  | 'dog'
+  | 'fox'
+  | 'bunny'
+  | 'astronaut';
+
+export type JuniorPilotPlaneColor =
+  | 'orange'
+  | 'sky'
+  | 'emerald'
+  | 'violet'
+  | 'rose'
+  | 'gold';
+
+export interface JuniorPilotProfileDoc {
+  uid: string;
+  kidName: string;
+  avatarId: JuniorPilotAvatarId;
+  planeColor: JuniorPilotPlaneColor;
+  stars: number;
+  unlockedWordIds: string[];
+  quizCorrectCount: number;
+  spellCompletedCount: number;
+  bestStreak: number;
+  isPublic: boolean;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+

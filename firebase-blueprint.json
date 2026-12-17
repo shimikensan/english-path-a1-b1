@@ -2961,6 +2961,73 @@
         "updatedByName",
         "updatedAt"
       ]
+    },
+    "JuniorPilotProfile": {
+      "title": "JuniorPilotProfile",
+      "description": "Separate PII-free Junior Pilot (Phi Cong Nhi) kids English learning profile and dedicated kids leaderboard record.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "kidName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 40
+        },
+        "avatarId": {
+          "type": "string",
+          "enum": ["bear", "cat", "dog", "fox", "bunny", "astronaut"]
+        },
+        "planeColor": {
+          "type": "string",
+          "enum": ["orange", "sky", "emerald", "violet", "rose", "gold"]
+        },
+        "stars": {
+          "type": "number"
+        },
+        "unlockedWordIds": {
+          "type": "array",
+          "description": "Bounded list of up to 250 unlocked Junior Pilot 3D alphabet, number, and vocabulary sticker IDs."
+        },
+        "quizCorrectCount": {
+          "type": "number"
+        },
+        "spellCompletedCount": {
+          "type": "number"
+        },
+        "bestStreak": {
+          "type": "number"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "kidName",
+        "avatarId",
+        "planeColor",
+        "stars",
+        "unlockedWordIds",
+        "quizCorrectCount",
+        "spellCompletedCount",
+        "bestStreak",
+        "isPublic",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -3111,6 +3178,10 @@
     "/app_settings/{configId}": {
       "schema": { "$ref": "#/entities/AiFeatureSettings" },
       "description": "Global Admin-managed application feature configuration including granular AI feature on/off toggles."
+    },
+    "/junior_pilot_profiles/{userId}": {
+      "schema": { "$ref": "#/entities/JuniorPilotProfile" },
+      "description": "Separate PII-free Junior Pilot (Phi Cong Nhi) kids English profiles and dedicated kids leaderboard isolated from the main learner leaderboard."
     }
   }
 }

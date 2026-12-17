@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { TAB_INDICATOR_SPRING, TAB_PANEL_EASE } from './MotionTabTransition';
 import {
+  Baby,
   BarChart3,
   BookMarked,
   BookOpen,
@@ -173,6 +174,12 @@ const NAV_GROUPS: NavGroup[] = [
     icon: Compass,
     items: [
       { id: 'roadmap', label: 'Lộ trình học', icon: Compass, keywords: 'cefr a1 a2 b1 b2 c1 bai hoc' },
+      {
+        id: 'junior-pilot',
+        label: 'Tiếng Anh Phi Công Nhí',
+        icon: Baby,
+        keywords: 'tre em phi cong nhi kids 3d do choi sticker bang xep hang rieng be hoc tieng anh',
+      },
       { id: 'ipa-chart', label: 'Bảng phiên âm IPA', icon: Volume2, keywords: 'phat am ipa 44 am' },
       { id: 'specialized', label: 'Chuyên ngành', icon: Radar, keywords: 'esp nghe nghiep chuyen nganh' },
       { id: 'toeic', label: 'Tiếng Anh TOEIC', icon: Briefcase, keywords: 'luyen thi toeic' },
