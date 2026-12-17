@@ -301,7 +301,7 @@ export function QuickFlashcardWidget({
         </div>
 
         {/* Deck Mode Segmented Controls */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl overflow-x-auto no-scrollbar shrink-0">
+        <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap sm:items-center gap-1.5 sm:gap-1 p-1.5 sm:p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl w-full sm:w-auto shrink-0">
           {modeTabs.map((tab) => {
             const active = deckMode === tab.id;
             return (
@@ -309,13 +309,13 @@ export function QuickFlashcardWidget({
                 key={tab.id}
                 type="button"
                 onClick={() => setDeckMode(tab.id)}
-                className={`shrink-0 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums ${
+                className={`min-w-0 inline-flex items-center justify-center text-center min-h-[38px] sm:min-h-0 px-2.5 py-2 sm:py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap truncate cursor-pointer tabular-nums ${
                   active
                     ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {tab.label}
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}

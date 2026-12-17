@@ -1205,7 +1205,8 @@ export function Layout({
       >
         {/* Top Bar: Minimal Focus Header vs Standard Workspace Header */}
         {focusMode ? (
-          <header className="sticky top-0 z-20 h-14 bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30 px-2.5 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-4">
+          <header className="sticky top-0 z-20 pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-slate-950/95 backdrop-blur-sm border-b border-[#FF6B00]/30">
+            <div className="h-14 px-2.5 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-4">
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               <Focus className="w-4 h-4 text-[#FF6B00] dark:text-[#FF8524] shrink-0" />
               <span className="text-xs font-semibold text-[#D94E00] dark:text-[#FF8524] whitespace-nowrap shrink-0">
@@ -1303,9 +1304,11 @@ export function Layout({
                 </button>
               )}
             </div>
+            </div>
           </header>
         ) : (
-          <header className="sticky top-0 z-20 h-14 sm:h-16 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2 sm:gap-3 overflow-x-clip">
+          <header className="sticky top-0 z-20 pt-[env(safe-area-inset-top)] bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800">
+            <div className="h-14 sm:h-16 px-2.5 sm:px-4 lg:px-5 flex items-center justify-between gap-2 sm:gap-3 overflow-x-clip">
             <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
               <button
                 type="button"
@@ -1605,6 +1608,7 @@ export function Layout({
                   )}
                 </button>
               </div>
+            </div>
             </div>
           </header>
         )}

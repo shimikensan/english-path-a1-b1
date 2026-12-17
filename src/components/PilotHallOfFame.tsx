@@ -416,19 +416,19 @@ export function PilotHallOfFame({
         </div>
       </div>
 
-      {/* Board Filter Switcher (swipeable on small phones) */}
-      <div className="flex items-center gap-1.5 p-1 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 rounded-xl w-full lg:w-fit max-w-full overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap">
+      {/* Board Filter Switcher (2x2 balanced grid on mobile, inline bar on sm+) */}
+      <div className="grid grid-cols-2 sm:inline-flex sm:flex-wrap sm:items-center gap-1.5 p-1.5 sm:p-1 bg-slate-100/90 dark:bg-slate-800/80 border border-slate-200/70 dark:border-slate-700/70 rounded-xl w-full sm:w-fit max-w-full">
         <button
           type="button"
           onClick={() => setActiveFilter('all')}
-          className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+          className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
             activeFilter === 'all'
               ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
               : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
           }`}
         >
           <Trophy className="w-3.5 h-3.5 shrink-0" />
-          <span>Tất cả 3 bảng</span>
+          <span className="truncate">Tất cả 3 bảng</span>
         </button>
         {HONOR_BOARDS.map((board) => {
           const BoardIcon = board.icon;
@@ -438,14 +438,14 @@ export function PilotHallOfFame({
               key={board.id}
               type="button"
               onClick={() => setActiveFilter(board.id)}
-              className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+              className={`min-w-0 inline-flex items-center justify-center gap-1.5 min-h-[40px] sm:min-h-0 px-2.5 sm:px-3 py-2 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
                 active
                   ? 'bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-xs ring-1 ring-slate-300/70 dark:ring-slate-600'
                   : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <BoardIcon className={`w-3.5 h-3.5 shrink-0 ${active ? board.headerAccentClass : ''}`} />
-              <span>{board.title}</span>
+              <span className="truncate">{board.title}</span>
             </button>
           );
         })}

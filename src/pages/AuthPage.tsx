@@ -150,7 +150,8 @@ export function AuthPage() {
       <HudOverlay variant="fullscreen" />
 
       {/* Minimal 3-zone top bar */}
-      <header className="relative z-30 h-14 sm:h-16 border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-6 overflow-x-clip">
+      <header className="relative z-30 pt-[env(safe-area-inset-top)] border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
+        <div className="h-14 sm:h-16 px-3 sm:px-6 lg:px-10 flex items-center justify-between gap-2 sm:gap-6 overflow-x-clip">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <div className="w-8 h-8 rounded-lg bg-gradient-to-br from-[#FF6B00] to-[#D94E00] text-white flex items-center justify-center shrink-0 ring-1 ring-[#FF8C2E]/50 shadow-[0_0_14px_rgba(255,107,0,0.3)]">
             <Plane className="w-4 h-4" />
@@ -200,6 +201,7 @@ export function AuthPage() {
             <span className="sm:hidden">BXH</span>
             <span className="hidden sm:inline">Bảng xếp hạng</span>
           </button>
+        </div>
         </div>
       </header>
 

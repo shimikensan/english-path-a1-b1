@@ -740,7 +740,7 @@ export function DashboardPage({
           </div>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 min-w-0">
-            <div className="w-full sm:w-auto flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl overflow-x-auto no-scrollbar flex-nowrap sm:flex-wrap">
+            <div className="w-full sm:w-auto grid grid-cols-4 sm:inline-flex sm:flex-wrap sm:items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800/90 border border-slate-200/80 dark:border-slate-700/70 rounded-xl">
               {(['A1', 'A2', 'B1', 'B2', 'C1', 'ESP', 'TOEIC', 'IELTS'] as const).map((lvl) => {
                 const isSelected = activeLevelFilter === lvl;
                 return (
@@ -748,7 +748,7 @@ export function DashboardPage({
                     key={lvl}
                     type="button"
                     onClick={() => setSelectedCardLevel(lvl)}
-                    className={`shrink-0 px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                    className={`min-w-0 inline-flex items-center justify-center min-h-[34px] sm:min-h-0 px-2 sm:px-2.5 py-1.5 sm:py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                       isSelected
                         ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs ring-1 ring-[#FF6B00]/30'
                         : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
