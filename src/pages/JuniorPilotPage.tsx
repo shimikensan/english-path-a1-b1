@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
+  ArrowLeft,
   Award,
   BookOpen,
   ChevronLeft,
@@ -51,6 +53,7 @@ import {
 } from '../components/juniorPilot/JuniorPilotWorld3D';
 import { JuniorPilotSetupGate } from '../components/juniorPilot/JuniorPilotSetupGate';
 import { JuniorPilotLeaderboard } from '../components/juniorPilot/JuniorPilotLeaderboard';
+import { JuniorPilotPlayfulBackdrop } from '../components/juniorPilot/JuniorPilotPlayfulBackdrop';
 import {
   playKidBoing,
   playKidOops,
@@ -62,6 +65,10 @@ import {
   speakKidSlow,
   stopKidSpeech,
 } from '../utils/juniorPilotAudio';
+
+interface JuniorPilotPageProps {
+  onExitKidsMode?: () => void;
+}
 
 type JuniorTabMode = 'lessons' | 'explore' | 'quiz' | 'spell' | 'stickers' | 'leaderboard';
 type TrackFilter = 'all' | JuniorLessonTrack;
@@ -133,7 +140,7 @@ function getQuizPromptSpeech(item: JuniorPilotWordItem): string {
   return `Find ${item.displayLabel || item.word}!`;
 }
 
-export const JuniorPilotPage: React.FC = () => {
+export const JuniorPilotPage: React.FC<JuniorPilotPageProps> = ({ onExitKidsMode }) => {
   const { firebaseUser, profile, addToast } = useApp();
   const uid = firebaseUser?.uid ?? '';
   const isVerifiedUser = Boolean(firebaseUser?.emailVerified && uid);
@@ -663,18 +670,77 @@ export const JuniorPilotPage: React.FC = () => {
     }
   };
 
+  // Shared sunny top utility bar so parents can always return to the adult app
+  const renderKidsTopBar = (showSoundControl = false) => (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      {onExitKidsMode ? (
+        <button
+          type="button"
+          onClick={() => {
+            stopKidSpeech();
+            onExitKidsMode();
+          }}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/95 hover:bg-white border-2 border-b-4 border-sky-300 text-sky-900 text-xs sm:text-sm font-extrabold shadow-xs transition-all active:translate-y-0.5 cursor-pointer whitespace-nowrap"
+        >
+          <ArrowLeft className="w-4 h-4 text-sky-600" />
+          <span>Về góc người lớn</span>
+        </button>
+      ) : (
+        <div />
+      )}
+
+      <div className="flex items-center gap-2.5">
+        <div className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-2xl bg-white/90 border-2 border-amber-300 text-amber-900 shadow-xs">
+          <span className="text-lg leading-none" aria-hidden="true">
+            🌈
+          </span>
+          <span className="kids-display-font text-sm font-extrabold tracking-tight">
+            Đảo Tiếng Anh Phi Công Nhí 3D
+          </span>
+        </div>
+
+        {showSoundControl && (
+          <button
+            type="button"
+            onClick={handleToggleMute}
+            aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl border-2 border-b-4 text-xs sm:text-sm font-extrabold shadow-xs transition-all active:translate-y-0.5 cursor-pointer whitespace-nowrap ${
+              muted
+                ? 'bg-rose-50 border-rose-300 text-rose-700 hover:bg-rose-100'
+                : 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+            }`}
+          >
+            {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
+            <span>{muted ? 'Đang tắt tiếng' : 'Âm thanh vui'}</span>
+          </button>
+        )}
+      </div>
+    </div>
+  );
+
+  // Wrapper ensuring 100% sunny storybook canvas for all gates and screens
+  const renderWonderlandShell = (content: React.ReactNode, showSound = false) => (
+    <div className="kids-wonderland-theme relative min-h-screen w-full overflow-x-clip">
+      <JuniorPilotPlayfulBackdrop />
+      <div className="relative z-10 max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 pt-10 sm:pt-14 pb-28 space-y-5">
+        {renderKidsTopBar(showSound)}
+        {content}
+      </div>
+    </div>
+  );
+
   // Gate 1: Must be signed-in verified user
   if (!isVerifiedUser) {
-    return (
-      <div className="max-w-xl mx-auto my-8 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-4 shadow-sm">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-sky-400 to-blue-600 text-3xl flex items-center justify-center mx-auto shadow-md">
+    return renderWonderlandShell(
+      <div className="max-w-xl mx-auto my-8 rounded-[32px] bg-[#FFFDF8] border-2 border-b-[6px] border-sky-300 p-8 text-center space-y-4 shadow-lg">
+        <div className="w-20 h-20 rounded-[24px] bg-gradient-to-br from-amber-300 to-orange-400 border-4 border-white text-4xl flex items-center justify-center mx-auto shadow-md">
           ✈️
         </div>
-        <h2 className="text-xl font-black text-slate-900 dark:text-white">
+        <h2 className="kids-display-font text-2xl font-extrabold text-sky-950">
           Tiếng Anh cho Phi Công Nhí 3D
         </h2>
-        <p className="text-sm text-slate-600 dark:text-slate-300">
-          Vui lòng đăng nhập và xác thực tài khoản để tạo hồ sơ Phi Công Nhí riêng cho bé và lưu sao, sticker lên Bảng Xếp Hạng Phi Công Nhí.
+        <p className="text-sm font-semibold text-slate-600 leading-relaxed">
+          Vui lòng đăng nhập và xác thực tài khoản để tạo hồ sơ Phi Công Nhí riêng cho bé và lưu sao, sticker lên Bảng Vàng Phi Công Nhí.
         </p>
       </div>
     );
@@ -682,11 +748,14 @@ export const JuniorPilotPage: React.FC = () => {
 
   // Gate 2: Loading Junior Pilot profile from Firestore
   if (juniorProfile === undefined) {
-    return (
-      <div className="max-w-2xl mx-auto my-10 rounded-3xl bg-white dark:bg-slate-900 border border-sky-200 dark:border-slate-800 p-10 text-center space-y-3">
-        <div className="text-4xl animate-bounce">🛩️</div>
-        <p className="text-sm font-bold text-slate-600 dark:text-slate-300">
+    return renderWonderlandShell(
+      <div className="max-w-xl mx-auto my-12 rounded-[32px] bg-[#FFFDF8] border-2 border-b-[6px] border-amber-300 p-10 text-center space-y-3 shadow-lg">
+        <div className="text-5xl animate-bounce">🛩️</div>
+        <p className="kids-display-font text-lg font-extrabold text-sky-900">
           Đang mở đường băng Đảo Phi Công Nhí 3D...
+        </p>
+        <p className="text-xs font-bold text-amber-700">
+          Chuẩn bị cầu vồng, máy bay và 112 đồ chơi 3D cho bé!
         </p>
       </div>
     );
@@ -694,8 +763,8 @@ export const JuniorPilotPage: React.FC = () => {
 
   // Gate 3: Mandatory distinct Junior Pilot Name Registration
   if (juniorProfile === null) {
-    return (
-      <div className="py-2 sm:py-4">
+    return renderWonderlandShell(
+      <div className="py-1 sm:py-3">
         <JuniorPilotSetupGate
           mode="create"
           mainAccountName={mainAccountName}
@@ -729,13 +798,51 @@ export const JuniorPilotPage: React.FC = () => {
     id: JuniorTabMode;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
+    activeClass: string;
+    idleClass: string;
   }[] = [
-    { id: 'lessons', label: `Bài học (${JUNIOR_PILOT_TOPICS.length})`, icon: Layers },
-    { id: 'explore', label: 'Khám Phá 3D', icon: BookOpen },
-    { id: 'quiz', label: 'Chạm 3D', icon: Gamepad2 },
-    { id: 'spell', label: 'Ghép Chữ', icon: SpellCheck },
-    { id: 'stickers', label: `Sticker (${juniorProfile.unlockedWordIds.length}/${totalStickers})`, icon: Award },
-    { id: 'leaderboard', label: 'BXH Phi Công Nhí', icon: Trophy },
+    {
+      id: 'lessons',
+      label: `Bài học (${JUNIOR_PILOT_TOPICS.length})`,
+      icon: Layers,
+      activeClass: 'bg-[#0EA5E9] border-[#0369A1] text-white shadow-md',
+      idleClass: 'bg-[#E0F2FE] border-[#7DD3FC] text-[#0369A1] hover:bg-[#BAE6FD]',
+    },
+    {
+      id: 'explore',
+      label: 'Khám Phá 3D',
+      icon: BookOpen,
+      activeClass: 'bg-[#F97316] border-[#C2410C] text-white shadow-md',
+      idleClass: 'bg-[#FFEDD5] border-[#FDBA74] text-[#9A3412] hover:bg-[#FED7AA]',
+    },
+    {
+      id: 'quiz',
+      label: 'Chạm 3D',
+      icon: Gamepad2,
+      activeClass: 'bg-[#F43F5E] border-[#BE123C] text-white shadow-md',
+      idleClass: 'bg-[#FFE4E6] border-[#FDA4AF] text-[#9F1239] hover:bg-[#FECDD3]',
+    },
+    {
+      id: 'spell',
+      label: 'Ghép Chữ',
+      icon: SpellCheck,
+      activeClass: 'bg-[#10B981] border-[#047857] text-white shadow-md',
+      idleClass: 'bg-[#D1FAE5] border-[#6EE7B7] text-[#065F46] hover:bg-[#A7F3D0]',
+    },
+    {
+      id: 'stickers',
+      label: `Sticker (${juniorProfile.unlockedWordIds.length}/${totalStickers})`,
+      icon: Award,
+      activeClass: 'bg-[#F59E0B] border-[#B45309] text-white shadow-md',
+      idleClass: 'bg-[#FEF3C7] border-[#FCD34D] text-[#92400E] hover:bg-[#FDE68A]',
+    },
+    {
+      id: 'leaderboard',
+      label: 'BXH Phi Công Nhí',
+      icon: Trophy,
+      activeClass: 'bg-[#8B5CF6] border-[#6D28D9] text-white shadow-md',
+      idleClass: 'bg-[#EDE9FE] border-[#C4B5FD] text-[#5B21B6] hover:bg-[#DDD6FE]',
+    },
   ];
 
   const isWorldVisible = activeTab === 'explore' || activeTab === 'quiz' || activeTab === 'spell';
@@ -749,223 +856,220 @@ export const JuniorPilotPage: React.FC = () => {
     return (
       <div
         key={topic.id}
-        className={`rounded-2xl bg-white dark:bg-slate-900 border p-4 sm:p-5 flex flex-col justify-between gap-4 transition-colors ${
-          isSelected
-            ? 'border-sky-400 dark:border-sky-500 shadow-md'
-            : 'border-slate-200 dark:border-slate-800 hover:border-sky-300 dark:hover:border-slate-700'
+        className={`rounded-[26px] bg-white/95 border-2 border-b-[5px] overflow-hidden flex flex-col justify-between transition-all hover:-translate-y-0.5 shadow-sm ${
+          isSelected ? 'border-sky-400 ring-4 ring-sky-200/70' : 'border-amber-200 hover:border-sky-300'
         }`}
       >
-        <div className="space-y-2.5">
-          <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div
-                style={{ backgroundColor: `${topic.color}20`, color: topic.color }}
-                className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shrink-0"
-              >
-                {topic.icon}
-              </div>
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-400 tabular-nums">
-                  Bài {String(topic.lessonNumber).padStart(2, '0')} · {topic.levelTagVi}
-                </div>
-                <h3 className="text-base font-black text-slate-900 dark:text-white truncate">
-                  {topic.name}
-                </h3>
-              </div>
-            </div>
-            <div className="text-right shrink-0 tabular-nums">
-              <div className="text-sm font-black text-slate-900 dark:text-white">
-                {doneCount}/{total}
-              </div>
-              <div className="text-[11px] font-semibold text-slate-500">{pct}%</div>
-            </div>
-          </div>
-
-          <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-            {topic.descriptionVi}
-          </p>
-
-          {/* Compact preview of lesson items */}
-          <div className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-            {topic.words
-              .slice(0, 7)
-              .map((w) => (w.kind === 'letter' ? w.word : w.kind === 'number' ? String(w.countValue) : w.displayLabel || w.word))
-              .join(' · ')}
-            {topic.words.length > 7 ? ` · +${topic.words.length - 7} mục` : ''}
-          </div>
-
-          {/* Progress bar */}
-          <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+        {/* Soft colored top ribbon */}
+        <div
+          style={{ backgroundColor: `${topic.color}1A` }}
+          className="px-4 sm:px-5 pt-4 pb-3 border-b border-black/5 flex items-start justify-between gap-3"
+        >
+          <div className="flex items-center gap-3 min-w-0">
             <div
-              className="h-full rounded-full transition-all duration-500"
-              style={{ width: `${pct}%`, backgroundColor: topic.color }}
-            />
+              style={{ backgroundColor: topic.color }}
+              className="w-13 h-13 rounded-2xl border-2 border-white flex items-center justify-center text-2xl shrink-0 shadow-sm"
+            >
+              {topic.icon}
+            </div>
+            <div className="min-w-0">
+              <div className="text-xs font-extrabold text-slate-600 tabular-nums">
+                Bài {String(topic.lessonNumber).padStart(2, '0')} · {topic.levelTagVi}
+              </div>
+              <h3 className="kids-display-font text-lg font-extrabold text-slate-900 truncate">
+                {topic.name}
+              </h3>
+            </div>
+          </div>
+          <div className="text-right shrink-0 tabular-nums bg-white/90 rounded-xl px-2.5 py-1 border border-black/5">
+            <div className="text-sm font-extrabold text-slate-900">
+              {doneCount}/{total}
+            </div>
+            <div className="text-[11px] font-bold text-slate-500">{pct}%</div>
           </div>
         </div>
 
-        {/* Action buttons */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button
-            type="button"
-            onClick={() => openLessonInMode(idx, 'explore', 0)}
-            className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer"
-          >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            Học 3D
-          </button>
-          <button
-            type="button"
-            onClick={() => openLessonInMode(idx, 'quiz', 0)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer"
-          >
-            <Gamepad2 className="w-3.5 h-3.5" />
-            Chạm 3D
-          </button>
-          <button
-            type="button"
-            onClick={() => openLessonInMode(idx, 'spell', 0)}
-            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer"
-          >
-            <SpellCheck className="w-3.5 h-3.5" />
-            Ghép chữ
-          </button>
+        <div className="p-4 sm:p-5 space-y-3.5 flex-1 flex flex-col justify-between">
+          <div className="space-y-2.5">
+            <p className="text-xs sm:text-sm text-slate-700 font-semibold leading-relaxed">
+              {topic.descriptionVi}
+            </p>
+
+            {/* Compact preview of lesson items */}
+            <div className="text-xs font-bold text-slate-500 leading-relaxed">
+              {topic.words
+                .slice(0, 7)
+                .map((w) =>
+                  w.kind === 'letter'
+                    ? w.word
+                    : w.kind === 'number'
+                      ? String(w.countValue)
+                      : w.displayLabel || w.word
+                )
+                .join(' · ')}
+              {topic.words.length > 7 ? ` · +${topic.words.length - 7} mục` : ''}
+            </div>
+
+            {/* Playful Progress bar */}
+            <div className="h-3 w-full rounded-full bg-amber-100/80 border border-amber-200/70 overflow-hidden p-0.5">
+              <div
+                className="h-full rounded-full transition-all duration-500"
+                style={{ width: `${Math.max(pct, pct > 0 ? 8 : 0)}%`, backgroundColor: topic.color }}
+              />
+            </div>
+          </div>
+
+          {/* Chunky Toy Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <button
+              type="button"
+              onClick={() => openLessonInMode(idx, 'explore', 0)}
+              className="flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#0EA5E9] hover:bg-[#0284C7] border-2 border-b-4 border-[#0369A1] text-white text-xs font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              Học 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => openLessonInMode(idx, 'quiz', 0)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-[#FFE4E6] hover:bg-[#FECDD3] border-2 border-b-4 border-[#FDA4AF] text-[#9F1239] text-xs font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 cursor-pointer"
+            >
+              <Gamepad2 className="w-3.5 h-3.5" />
+              Chạm 3D
+            </button>
+            <button
+              type="button"
+              onClick={() => openLessonInMode(idx, 'spell', 0)}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-2xl bg-[#D1FAE5] hover:bg-[#A7F3D0] border-2 border-b-4 border-[#6EE7B7] text-[#065F46] text-xs font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 cursor-pointer"
+            >
+              <SpellCheck className="w-3.5 h-3.5" />
+              Ghép chữ
+            </button>
+          </div>
         </div>
       </div>
     );
   };
 
-  return (
-    <div className="space-y-4 sm:space-y-5 pb-6">
-      {/* Top Junior Pilot Header Bar */}
-      <div className="rounded-3xl bg-gradient-to-r from-sky-500 via-blue-600 to-indigo-600 p-4 sm:p-5 text-white shadow-lg">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-3.5 min-w-0">
-            <div
-              className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${avatarMeta.bgClass} flex items-center justify-center text-3xl shadow-md border-2 border-white/70 shrink-0`}
-            >
-              {avatarMeta.emoji}
+  return renderWonderlandShell(
+    <>
+      {/* Sunny Storybook Kid Profile & Rainbow Mode Tabs Card */}
+      <div className="rounded-[30px] bg-white/95 border-2 border-b-[6px] border-sky-300 shadow-[0_14px_34px_-14px_rgba(14,165,233,0.3)] overflow-hidden">
+        {/* Festive Rainbow Top Accent Strip */}
+        <div className="h-2.5 w-full bg-gradient-to-r from-[#FF6B8B] via-[#FFD166] via-50% to-[#34D399]" />
+
+        <div className="p-4 sm:p-5 space-y-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5 min-w-0">
+              <div
+                className={`w-15 h-15 sm:w-16 sm:h-16 rounded-[22px] bg-gradient-to-br ${avatarMeta.bgClass} flex items-center justify-center text-3xl sm:text-4xl shadow-md border-4 border-amber-200 shrink-0`}
+              >
+                {avatarMeta.emoji}
+              </div>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="kids-display-font text-xl sm:text-2xl font-extrabold text-sky-950 tracking-tight truncate">
+                    Xin chào, {juniorProfile.kidName}!
+                  </h1>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playKidPop();
+                      setShowEditModal(true);
+                    }}
+                    title="Đổi tên / nhân vật / màu máy bay Phi Công Nhí"
+                    className="inline-flex items-center gap-1 px-3 py-1 rounded-xl bg-[#FEF3C7] hover:bg-[#FDE68A] border-2 border-amber-300 text-xs font-extrabold text-amber-900 whitespace-nowrap transition-colors cursor-pointer"
+                  >
+                    <Pencil className="w-3.5 h-3.5" />
+                    Đổi tên bé
+                  </button>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-600 font-bold mt-0.5">
+                  {rankMeta.badgeEmoji} {rankMeta.titleVi} · {JUNIOR_PILOT_TOPICS.length} bài học · {totalStickers} đồ chơi & chữ số 3D
+                </p>
+              </div>
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-xl font-black tracking-tight truncate">
-                  {juniorProfile.kidName}
-                </h1>
+
+            {/* Bright Candy Score Counters */}
+            <div className="flex flex-wrap items-center gap-2 sm:gap-2.5 tabular-nums">
+              <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#FFF6CC] border-2 border-b-4 border-amber-400 text-amber-950 font-extrabold text-sm shadow-xs">
+                <Star className="w-4 h-4 fill-amber-400 text-amber-500" />
+                <span>{juniorProfile.stars}</span>
+                <span className="text-xs font-bold text-amber-700">Sao</span>
+              </div>
+              <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#D1FAE5] border-2 border-b-4 border-emerald-400 text-emerald-950 font-extrabold text-sm shadow-xs">
+                <Award className="w-4 h-4 text-emerald-600" />
+                <span>
+                  {juniorProfile.unlockedWordIds.length}/{totalStickers}
+                </span>
+              </div>
+              {quizStreak >= 2 && (
+                <div className="flex items-center gap-1 px-3 py-2 rounded-2xl bg-[#FFE4E6] border-2 border-b-4 border-rose-400 text-rose-800 font-extrabold text-sm shadow-xs">
+                  <Flame className="w-4 h-4 text-rose-500" />
+                  <span>x{quizStreak}</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Rainbow Toy-Block Mode Tabs — wrap cleanly with NO horizontal scrollbar */}
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {modeTabs.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
                 <button
+                  key={tab.id}
                   type="button"
                   onClick={() => {
                     playKidPop();
-                    setShowEditModal(true);
+                    setActiveTab(tab.id);
                   }}
-                  title="Đổi tên / nhân vật / màu máy bay Phi Công Nhí"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold text-white whitespace-nowrap transition-colors cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-3.5 sm:px-4 py-2 rounded-2xl border-2 border-b-4 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 cursor-pointer ${
+                    active ? tab.activeClass : tab.idleClass
+                  }`}
                 >
-                  <Pencil className="w-3.5 h-3.5" />
-                  Đổi tên bé
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{tab.label}</span>
                 </button>
-              </div>
-              <p className="text-xs sm:text-sm text-sky-100 font-semibold mt-0.5">
-                {rankMeta.badgeEmoji} {rankMeta.titleVi} · {JUNIOR_PILOT_TOPICS.length} bài học · {totalStickers} mục 3D cơ bản & chuyên sâu
-              </p>
-            </div>
+              );
+            })}
           </div>
-
-          {/* Right counters & audio */}
-          <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
-            <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-amber-400/25 border border-amber-200/40 font-black text-sm tabular-nums">
-              <Star className="w-4 h-4 fill-amber-300 text-amber-200" />
-              <span>{juniorProfile.stars}</span>
-              <span className="text-xs font-bold text-amber-100">Sao</span>
-            </div>
-            <div className="flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-white/15 border border-white/25 font-black text-sm tabular-nums">
-              <Award className="w-4 h-4 text-emerald-200" />
-              <span>
-                {juniorProfile.unlockedWordIds.length}/{totalStickers}
-              </span>
-            </div>
-            {quizStreak >= 2 && (
-              <div className="flex items-center gap-1 px-3 py-2 rounded-2xl bg-orange-500/35 border border-orange-200/40 font-black text-sm tabular-nums">
-                <Flame className="w-4 h-4 text-orange-200" />
-                <span>x{quizStreak}</span>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={handleToggleMute}
-              aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-              className="p-2.5 rounded-2xl bg-white/15 hover:bg-white/25 border border-white/25 text-white transition-colors cursor-pointer"
-            >
-              {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-            </button>
-          </div>
-        </div>
-
-        {/* Mode Tabs — wrap cleanly so all tabs display fully with no horizontal scrollbar */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {modeTabs.map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => {
-                  playKidPop();
-                  setActiveTab(tab.id);
-                }}
-                className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 sm:px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all cursor-pointer ${
-                  active
-                    ? 'bg-white text-blue-700 shadow-md'
-                    : 'bg-white/15 hover:bg-white/25 text-white'
-                }`}
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
         </div>
       </div>
 
       {/* TAB 0: FULL LESSON ROADMAP (14 LESSONS: FOUNDATION + DEEP VOCAB) */}
       {activeTab === 'lessons' && (
         <div className="space-y-6">
-          {/* Overview Strip */}
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Sunny Overview Banner */}
+          <div className="rounded-[28px] bg-gradient-to-r from-[#FFF8D6] via-white to-[#E0F2FE] border-2 border-b-[5px] border-amber-300 p-5 sm:p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-sm">
             <div className="space-y-1">
-              <div className="text-xs font-bold text-sky-600 dark:text-sky-400">
+              <div className="text-xs font-extrabold text-sky-700">
                 Lộ trình Tiếng Anh Phi Công Nhí 3D
               </div>
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+              <h2 className="kids-display-font text-2xl sm:text-3xl font-extrabold text-slate-900">
                 14 Bài Học Từ Cơ Bản Đến Chuyên Sâu
               </h2>
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
-                Bé bắt đầu từ bảng chữ cái A–Z và chữ số 0–20, sau đó chinh phục 10 chủ đề từ vựng 3D phong phú.
+              <p className="text-xs sm:text-sm text-slate-700 font-semibold">
+                Bé bắt đầu từ bảng chữ cái A–Z và chữ số 0–20, sau đó khám phá 10 chủ đề từ vựng 3D đầy màu sắc!
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-4 sm:gap-6 text-sm tabular-nums shrink-0">
-              <div>
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Cơ bản (A–Z, 0–20)
-                </div>
-                <div className="text-lg font-black text-sky-600 dark:text-sky-400">
+            <div className="flex flex-wrap items-center gap-3 tabular-nums shrink-0">
+              <div className="rounded-2xl bg-sky-50 border-2 border-sky-200 px-3.5 py-2">
+                <div className="text-[11px] font-bold text-sky-700">Chữ cái & Số</div>
+                <div className="kids-display-font text-lg font-extrabold text-sky-800">
                   {foundationUnlocked} / {foundationCount}
                 </div>
               </div>
-              <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" />
-              <div>
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Từ vựng chuyên sâu
-                </div>
-                <div className="text-lg font-black text-orange-600 dark:text-orange-400">
+              <div className="rounded-2xl bg-orange-50 border-2 border-orange-200 px-3.5 py-2">
+                <div className="text-[11px] font-bold text-orange-700">Chuyên sâu</div>
+                <div className="kids-display-font text-lg font-extrabold text-orange-700">
                   {deepUnlocked} / {deepCount}
                 </div>
               </div>
-              <div className="h-8 w-px bg-slate-200 dark:bg-slate-800" />
-              <div>
-                <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Tổng tiến độ
-                </div>
-                <div className="text-lg font-black text-emerald-600 dark:text-emerald-400">
+              <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-200 px-3.5 py-2">
+                <div className="text-[11px] font-bold text-emerald-700">Hoàn thành</div>
+                <div className="kids-display-font text-lg font-extrabold text-emerald-700">
                   {stickerPercent}%
                 </div>
               </div>
@@ -974,16 +1078,14 @@ export const JuniorPilotPage: React.FC = () => {
 
           {/* Section 1: Foundation Track */}
           <section className="space-y-3.5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                  <GraduationCap className="w-5 h-5 text-sky-500" />
-                  Phần 1 · Nền Tảng Cơ Bản (Chữ Cái & Chữ Số)
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                  4 bài học · 26 chữ cái A–Z kèm từ khóa Phonics và 21 chữ số 0–20 với khối đếm 3D
-                </p>
-              </div>
+            <div>
+              <h3 className="kids-display-font text-xl font-extrabold text-sky-950 flex items-center gap-2">
+                <GraduationCap className="w-6 h-6 text-sky-500" />
+                Phần 1 · Nền Tảng Cơ Bản (Chữ Cái A–Z & Chữ Số 0–20)
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 font-semibold">
+                4 bài học · 26 chữ cái A–Z kèm từ khóa Phonics và 21 chữ số 0–20 với khối đếm 3D sinh động
+              </p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {foundationTopics.map(renderLessonCard)}
@@ -993,11 +1095,11 @@ export const JuniorPilotPage: React.FC = () => {
           {/* Section 2: Deep Vocabulary Track */}
           <section className="space-y-3.5">
             <div>
-              <h3 className="text-lg font-black text-slate-900 dark:text-white flex items-center gap-2">
-                <Sparkles className="w-5 h-5 text-orange-500" />
+              <h3 className="kids-display-font text-xl font-extrabold text-sky-950 flex items-center gap-2">
+                <Sparkles className="w-6 h-6 text-orange-500" />
                 Phần 2 · Từ Vựng Chuyên Sâu Theo Chủ Đề
               </h3>
-              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              <p className="text-xs sm:text-sm text-slate-600 font-semibold">
                 10 bài học · 65 mô hình 3D xoay 360° về Màu sắc, Hình khối, Động vật, Ẩm thực, Trường lớp, Gia đình và Hàng không
               </p>
             </div>
@@ -1008,11 +1110,11 @@ export const JuniorPilotPage: React.FC = () => {
         </div>
       )}
 
-      {/* Track Filter + Topic Selector Strip (Explore / Quiz / Spell) */}
+      {/* Track Filter + Topic Selector Strip (Explore / Quiz / Spell) — NO horizontal scrollbars */}
       {isWorldVisible && (
-        <div className="space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
+        <div className="rounded-[26px] bg-white/90 border-2 border-b-[5px] border-amber-200 p-4 space-y-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#FFF6D8] border-2 border-amber-200">
               {(
                 [
                   { id: 'all', label: `Tất cả (${JUNIOR_PILOT_TOPICS.length})` },
@@ -1036,10 +1138,10 @@ export const JuniorPilotPage: React.FC = () => {
                       handleSelectTopic(nextList[0].idx);
                     }
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-all cursor-pointer ${
                     trackFilter === f.id
-                      ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                      ? 'bg-sky-500 text-white shadow-xs'
+                      : 'text-amber-950 hover:bg-white/80'
                   }`}
                 >
                   {f.label}
@@ -1053,7 +1155,7 @@ export const JuniorPilotPage: React.FC = () => {
                 playKidPop();
                 setActiveTab('lessons');
               }}
-              className="text-xs font-extrabold text-sky-600 dark:text-sky-400 hover:underline cursor-pointer"
+              className="text-xs sm:text-sm font-extrabold text-sky-700 hover:text-sky-900 hover:underline cursor-pointer"
             >
               Xem toàn bộ lộ trình 14 bài học →
             </button>
@@ -1068,11 +1170,15 @@ export const JuniorPilotPage: React.FC = () => {
                   key={topic.id}
                   type="button"
                   onClick={() => handleSelectTopic(idx)}
-                  style={active ? { backgroundColor: topic.color } : undefined}
-                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 sm:py-2.5 rounded-2xl border-2 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all cursor-pointer ${
+                  style={
                     active
-                      ? 'border-transparent text-white shadow-md'
-                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 hover:border-sky-300 dark:hover:border-sky-700'
+                      ? { backgroundColor: topic.color, borderColor: topic.color }
+                      : undefined
+                  }
+                  className={`inline-flex items-center gap-1.5 sm:gap-2 px-3 py-2 sm:px-3.5 rounded-2xl border-2 border-b-4 text-xs sm:text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 cursor-pointer ${
+                    active
+                      ? 'text-white shadow-md'
+                      : 'bg-[#FFFDF8] border-sky-200 text-slate-800 hover:border-sky-400 hover:bg-sky-50/70'
                   }`}
                 >
                   <span className="text-lg leading-none">{topic.icon}</span>
@@ -1080,10 +1186,8 @@ export const JuniorPilotPage: React.FC = () => {
                     {String(topic.lessonNumber).padStart(2, '0')}. {topic.name}
                   </span>
                   <span
-                    className={`text-[11px] font-bold px-1.5 py-0.5 rounded-lg tabular-nums ${
-                      active
-                        ? 'bg-black/20 text-white'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+                    className={`text-[11px] font-extrabold px-1.5 py-0.5 rounded-lg tabular-nums ${
+                      active ? 'bg-black/20 text-white' : 'bg-amber-100 text-amber-900'
                     }`}
                   >
                     {topicUnlocked}/{topic.words.length}
@@ -1098,8 +1202,8 @@ export const JuniorPilotPage: React.FC = () => {
       {/* 3D Interactive Stage + Learning Deck */}
       {isWorldVisible && (
         <div className="space-y-4">
-          {/* 3D Canvas Container */}
-          <div className="relative h-[320px] sm:h-[380px] lg:h-[430px] w-full rounded-3xl overflow-hidden border-2 border-sky-200 dark:border-slate-700 shadow-lg bg-sky-100 dark:bg-slate-900">
+          {/* 3D Canvas Picture-Book Frame */}
+          <div className="relative h-[320px] sm:h-[385px] lg:h-[435px] w-full rounded-[32px] overflow-hidden border-4 border-white ring-2 ring-sky-300 shadow-[0_18px_40px_-14px_rgba(14,165,233,0.4)] bg-sky-100">
             <JuniorPilotWorld3D
               ref={worldRef}
               mode={activeTab}
@@ -1111,15 +1215,15 @@ export const JuniorPilotPage: React.FC = () => {
               onQuizPick={handleQuizPick}
             />
 
-            {/* Solid rgba labels (no backdrop-blur over WebGL canvas) */}
-            <div className="pointer-events-none absolute top-3 left-3 px-3 py-1.5 rounded-xl bg-slate-900/75 text-white text-xs font-bold">
+            {/* Bright Storybook Helper Labels (solid rgba, zero backdrop-blur over WebGL) */}
+            <div className="pointer-events-none absolute top-3.5 left-3.5 px-3.5 py-1.5 rounded-2xl bg-[#FFFDF2]/95 border-2 border-amber-300 text-amber-950 text-xs font-extrabold shadow-sm">
               {activeTab === 'quiz'
-                ? 'Chạm trực tiếp vào đồ chơi 3D đúng!'
-                : 'Kéo xoay 360° · Chạm mô hình 3D để nghe!'}
+                ? '👆 Chạm trực tiếp vào đồ chơi 3D đúng!'
+                : '🎡 Kéo xoay 360° · Chạm mô hình 3D để nghe!'}
             </div>
 
-            <div className="pointer-events-none absolute top-3 right-3 px-3 py-1.5 rounded-xl bg-white/90 dark:bg-slate-900/85 text-slate-800 dark:text-slate-100 text-xs font-extrabold shadow-sm">
-              Bài {String(activeTopic.lessonNumber).padStart(2, '0')} · {activeTopic.name}
+            <div className="pointer-events-none absolute top-3.5 right-3.5 px-3.5 py-1.5 rounded-2xl bg-white/95 border-2 border-sky-300 text-sky-900 text-xs font-extrabold shadow-sm">
+              {activeTopic.icon} Bài {String(activeTopic.lessonNumber).padStart(2, '0')} · {activeTopic.name}
             </div>
 
             {/* Animated Floating Praise Toast */}
@@ -1133,10 +1237,10 @@ export const JuniorPilotPage: React.FC = () => {
                   transition={{ type: 'spring', stiffness: 420, damping: 22 }}
                   className="pointer-events-none absolute inset-x-0 bottom-5 flex justify-center px-4"
                 >
-                  <div className="flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 text-white shadow-xl border-2 border-white/80">
+                  <div className="flex items-center gap-3 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#FF9F1C] via-[#FF5E7E] to-[#FF7A1A] text-white shadow-xl border-4 border-white">
                     <Sparkles className="w-5 h-5 shrink-0" />
                     <div>
-                      <div className="text-base font-black leading-tight">
+                      <div className="kids-display-font text-lg font-extrabold leading-tight">
                         {praise.en} +{praise.starsAdded} ⭐
                       </div>
                       <div className="text-xs font-bold text-amber-50">{praise.vi}</div>
@@ -1149,32 +1253,32 @@ export const JuniorPilotPage: React.FC = () => {
 
           {/* MODE 1: EXPLORE 3D */}
           {activeTab === 'explore' && (
-            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="rounded-[30px] bg-white/95 border-2 border-b-[6px] border-sky-300 p-5 sm:p-6 shadow-sm space-y-5">
               <div className="flex items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={handlePrevWord}
                   aria-label="Mục trước"
-                  className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-slate-700 text-sky-700 dark:text-sky-300 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#E0F2FE] hover:bg-[#BAE6FD] border-2 border-b-4 border-sky-300 text-sky-800 flex items-center justify-center transition-all active:translate-y-0.5 shrink-0 cursor-pointer"
                 >
-                  <ChevronLeft className="w-6 h-6" />
+                  <ChevronLeft className="w-7 h-7" />
                 </button>
 
                 <div className="flex-1 text-center space-y-1.5 min-w-0">
                   <div className="flex items-center justify-center gap-2.5 flex-wrap">
-                    <span className="text-3xl sm:text-4xl">{activeWord.emoji}</span>
-                    <span className="text-3xl sm:text-4xl font-black tracking-wide text-slate-900 dark:text-white">
+                    <span className="text-4xl sm:text-5xl">{activeWord.emoji}</span>
+                    <span className="kids-display-font text-3xl sm:text-5xl font-extrabold tracking-wide text-sky-950">
                       {activeWord.displayLabel || activeWord.word}
                     </span>
                   </div>
-                  <div className="text-sm sm:text-base font-bold text-sky-600 dark:text-sky-400">
+                  <div className="text-sm sm:text-lg font-extrabold text-sky-700">
                     {activeWord.phonetic} ·{' '}
-                    <span className="text-slate-700 dark:text-slate-200">{activeWord.vi}</span>
+                    <span className="text-rose-600">{activeWord.vi}</span>
                     {unlockedSet.has(activeWord.id) && (
-                      <span className="text-amber-600 dark:text-amber-400"> · Đã thu thập ⭐</span>
+                      <span className="text-amber-600"> · Đã thu thập ⭐</span>
                     )}
                   </div>
-                  <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 italic">
+                  <p className="text-xs sm:text-sm text-slate-600 font-semibold italic">
                     “{activeWord.example}”
                   </p>
 
@@ -1182,21 +1286,21 @@ export const JuniorPilotPage: React.FC = () => {
                   {activeWord.kind === 'number' && typeof activeWord.countValue === 'number' && (
                     <div className="pt-2 flex flex-wrap items-center justify-center gap-1.5 max-w-md mx-auto">
                       {activeWord.countValue === 0 ? (
-                        <span className="text-xs font-bold text-slate-400">
+                        <span className="text-xs font-bold text-slate-500">
                           Số 0 · Chưa có ngôi sao nào (Zero stars)
                         </span>
                       ) : activeWord.countValue <= 10 ? (
                         Array.from({ length: activeWord.countValue }).map((_, i) => (
                           <span
                             key={i}
-                            className="inline-flex items-center justify-center w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-sm"
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-xl bg-[#FFF6CC] border-2 border-amber-300 text-base shadow-xs"
                           >
                             ⭐
                           </span>
                         ))
                       ) : (
-                        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                          <span className="px-2.5 py-1 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 text-cyan-700 dark:text-cyan-300 tabular-nums">
+                        <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-extrabold text-slate-800">
+                          <span className="px-3 py-1 rounded-xl bg-sky-50 border-2 border-sky-200 text-sky-800 tabular-nums">
                             {Math.floor(activeWord.countValue / 10)} thanh chục (= {Math.floor(activeWord.countValue / 10) * 10})
                           </span>
                           {activeWord.countValue % 10 > 0 && (
@@ -1220,13 +1324,13 @@ export const JuniorPilotPage: React.FC = () => {
                   type="button"
                   onClick={handleNextWord}
                   aria-label="Mục tiếp theo"
-                  className="w-12 h-12 rounded-2xl bg-sky-50 dark:bg-slate-800 hover:bg-sky-100 dark:hover:bg-slate-700 text-sky-700 dark:text-sky-300 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                  className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-[#E0F2FE] hover:bg-[#BAE6FD] border-2 border-b-4 border-sky-300 text-sky-800 flex items-center justify-center transition-all active:translate-y-0.5 shrink-0 cursor-pointer"
                 >
-                  <ChevronRight className="w-6 h-6" />
+                  <ChevronRight className="w-7 h-7" />
                 </button>
               </div>
 
-              {/* Action buttons */}
+              {/* Chunky Tactile Toy Action Buttons */}
               <div className="flex flex-wrap items-center justify-center gap-2.5">
                 <button
                   type="button"
@@ -1235,7 +1339,7 @@ export const JuniorPilotPage: React.FC = () => {
                     speakKidEnglish(activeWord.soundText || activeWord.word);
                     worldRef.current?.triggerHeroBounce(false);
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#0EA5E9] hover:bg-[#0284C7] border-2 border-b-[5px] border-[#0369A1] text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-all active:translate-y-0.5 cursor-pointer"
                 >
                   <Volume2 className="w-4 h-4" />
                   Đọc chuẩn
@@ -1248,7 +1352,7 @@ export const JuniorPilotPage: React.FC = () => {
                       speakKidLetter(activeWord.letterChar || activeWord.word);
                       worldRef.current?.triggerHeroBounce(false);
                     }}
-                    className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-indigo-500 hover:bg-indigo-600 text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#8B5CF6] hover:bg-[#7C3AED] border-2 border-b-[5px] border-[#5B21B6] text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-all active:translate-y-0.5 cursor-pointer"
                   >
                     🔤 Đọc chữ cái
                   </button>
@@ -1259,7 +1363,7 @@ export const JuniorPilotPage: React.FC = () => {
                     playKidPop();
                     speakKidSlow(activeWord.phonicsKeyword || activeWord.displayLabel || activeWord.word);
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-[#F59E0B] hover:bg-[#D97706] border-2 border-b-[5px] border-[#B45309] text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-all active:translate-y-0.5 cursor-pointer"
                 >
                   🐢 Đọc chậm
                 </button>
@@ -1278,15 +1382,15 @@ export const JuniorPilotPage: React.FC = () => {
                       showPraiseToast(1);
                     }
                   }}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-orange-500 to-rose-500 hover:from-orange-600 hover:to-rose-600 text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-all cursor-pointer"
+                  className="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-gradient-to-r from-[#FF6B8B] to-[#FF8A00] hover:brightness-105 border-2 border-b-[5px] border-[#BE123C] text-white font-extrabold text-sm whitespace-nowrap shadow-sm transition-all active:translate-y-0.5 cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
                   Nhảy múa!
                 </button>
               </div>
 
-              {/* Direct Item Selector Grid (super handy for Alphabet A-Z & Numbers 0-20!) */}
-              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+              {/* Direct Item Selector Grid (Alphabet A-Z, Numbers 0-20, Vocab) */}
+              <div className="flex flex-wrap items-center justify-center gap-1.5 pt-2 border-t-2 border-dashed border-sky-100">
                 {activeTopic.words.map((w, idx) => {
                   const isCurrent = idx === wordIdx;
                   const done = unlockedSet.has(w.id);
@@ -1305,12 +1409,12 @@ export const JuniorPilotPage: React.FC = () => {
                         setWordIdx(idx);
                         speakKidEnglish(w.soundText || w.word);
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all tabular-nums cursor-pointer ${
+                      className={`px-3 py-1.5 rounded-xl border-2 text-xs font-extrabold transition-all tabular-nums cursor-pointer ${
                         isCurrent
-                          ? 'bg-sky-500 text-white shadow-sm'
+                          ? 'bg-[#0EA5E9] border-[#0369A1] text-white shadow-sm'
                           : done
-                            ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:border-amber-400'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-sky-50 dark:hover:bg-slate-700'
+                            ? 'bg-[#FFF6CC] border-amber-300 text-amber-900 hover:bg-amber-100'
+                            : 'bg-sky-50/70 border-sky-200 text-slate-700 hover:bg-sky-100'
                       }`}
                     >
                       {chipLabel}
@@ -1323,18 +1427,18 @@ export const JuniorPilotPage: React.FC = () => {
 
           {/* MODE 2: TOUCH 3D QUIZ */}
           {activeTab === 'quiz' && quizTarget && (
-            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="rounded-[30px] bg-white/95 border-2 border-b-[6px] border-rose-300 p-5 sm:p-6 shadow-sm space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
-                  <div className="text-xs font-bold text-sky-600 dark:text-sky-400">
+                  <div className="text-xs font-extrabold text-rose-600">
                     Thử thách Chạm 3D · +1 ⭐ mỗi câu đúng
                   </div>
-                  <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white mt-0.5">
+                  <h2 className="kids-display-font text-2xl sm:text-3xl font-extrabold text-slate-900 mt-0.5">
                     Bé hãy tìm:{' '}
-                    <span className="text-orange-600 dark:text-orange-400">
+                    <span className="text-[#F97316]">
                       {quizTarget.displayLabel || quizTarget.word}
                     </span>{' '}
-                    <span className="text-base font-bold text-slate-500 dark:text-slate-400">
+                    <span className="text-base sm:text-lg font-bold text-slate-500">
                       ({quizTarget.vi})
                     </span>
                   </h2>
@@ -1346,7 +1450,7 @@ export const JuniorPilotPage: React.FC = () => {
                       playKidPop();
                       speakKidEnglish(getQuizPromptSpeech(quizTarget));
                     }}
-                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-extrabold whitespace-nowrap shadow-sm transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-[#0EA5E9] hover:bg-[#0284C7] border-2 border-b-4 border-[#0369A1] text-white text-sm font-extrabold whitespace-nowrap shadow-xs transition-all active:translate-y-0.5 cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
                     Nghe lại
@@ -1357,7 +1461,7 @@ export const JuniorPilotPage: React.FC = () => {
                       playKidPop();
                       startQuizRound(activeTopic.words, quizTarget.id, true);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-sm font-bold whitespace-nowrap transition-colors cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-2xl bg-[#FEF3C7] hover:bg-[#FDE68A] border-2 border-b-4 border-amber-300 text-amber-950 text-sm font-extrabold whitespace-nowrap transition-all active:translate-y-0.5 cursor-pointer"
                   >
                     <RotateCcw className="w-4 h-4" />
                     Câu khác
@@ -1365,15 +1469,15 @@ export const JuniorPilotPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* 3 Accessible Choice Buttons synchronized with 3D islands */}
+              {/* 3 Tactile Pastel Choice Buttons synchronized with 3D islands */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 {quizChoices.map((choice) => {
                   const isPicked = quizFeedbackId?.id === choice.id;
                   const stateClass = isPicked
                     ? quizFeedbackId.ok
-                      ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300'
-                      : 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:border-sky-400 text-slate-800 dark:text-slate-100';
+                      ? 'border-emerald-500 bg-emerald-50 text-emerald-900'
+                      : 'border-rose-400 bg-rose-50 text-rose-800'
+                    : 'border-sky-200 bg-[#FFFDF7] hover:border-sky-400 hover:bg-sky-50/70 text-slate-900';
 
                   return (
                     <button
@@ -1381,12 +1485,14 @@ export const JuniorPilotPage: React.FC = () => {
                       type="button"
                       disabled={quizLocked}
                       onClick={() => handleQuizPick(choice.id)}
-                      className={`flex items-center justify-center gap-3 p-3.5 rounded-2xl border-2 font-extrabold transition-all cursor-pointer disabled:cursor-default ${stateClass}`}
+                      className={`flex items-center justify-center gap-3 p-4 rounded-2xl border-2 border-b-[5px] font-extrabold transition-all active:translate-y-0.5 cursor-pointer disabled:cursor-default ${stateClass}`}
                     >
-                      <span className="text-3xl shrink-0">{choice.emoji}</span>
+                      <span className="text-4xl shrink-0">{choice.emoji}</span>
                       <div className="text-left min-w-0">
-                        <div className="text-sm font-black truncate">{choice.vi}</div>
-                        <div className="text-xs font-semibold opacity-75">
+                        <div className="kids-display-font text-base font-extrabold truncate">
+                          {choice.vi}
+                        </div>
+                        <div className="text-xs font-bold text-slate-500">
                           Chạm chọn hoặc bấm hình 3D
                         </div>
                       </div>
@@ -1397,23 +1503,25 @@ export const JuniorPilotPage: React.FC = () => {
             </div>
           )}
 
-          {/* MODE 3: SPELL (GHÉP CHỮ) */}
+          {/* MODE 3: SPELL (GHÉP CHỮ) — WOODEN ABC BLOCKS */}
           {activeTab === 'spell' && (
-            <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-5">
+            <div className="rounded-[30px] bg-white/95 border-2 border-b-[6px] border-emerald-300 p-5 sm:p-6 shadow-sm space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <span className="text-4xl">{activeWord.emoji}</span>
+                  <div className="w-14 h-14 rounded-2xl bg-[#FFF6CC] border-2 border-amber-300 flex items-center justify-center text-4xl shrink-0">
+                    {activeWord.emoji}
+                  </div>
                   <div>
-                    <div className="text-xs font-bold text-orange-600 dark:text-orange-400">
+                    <div className="text-xs font-extrabold text-emerald-700">
                       {activeWord.kind === 'letter'
                         ? `Ghép từ Phonics của chữ ${activeWord.letterChar} · +2 ⭐`
                         : activeWord.kind === 'number'
                           ? `Ghép chữ tiếng Anh của số ${activeWord.countValue} · +2 ⭐`
                           : 'Ghép Chữ Tiếng Anh · +2 ⭐ mỗi từ đúng'}
                     </div>
-                    <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                    <h2 className="kids-display-font text-xl sm:text-2xl font-extrabold text-slate-900">
                       {activeWord.vi}{' '}
-                      <span className="text-sm font-bold text-slate-400">
+                      <span className="text-sm font-bold text-slate-500">
                         ({activeWord.phonetic})
                       </span>
                     </h2>
@@ -1429,7 +1537,7 @@ export const JuniorPilotPage: React.FC = () => {
                         activeWord.phonicsKeyword || activeWord.displayLabel || activeWord.word
                       );
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#0EA5E9] hover:bg-[#0284C7] border-2 border-b-4 border-[#0369A1] text-white text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer"
                   >
                     <Volume2 className="w-4 h-4" />
                     Nghe từ
@@ -1440,7 +1548,7 @@ export const JuniorPilotPage: React.FC = () => {
                       playKidPop();
                       setSpellShowHint((prev) => !prev);
                     }}
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl bg-[#FEF3C7] hover:bg-[#FDE68A] border-2 border-b-4 border-amber-300 text-amber-950 text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer"
                   >
                     {spellShowHint ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                     {spellShowHint ? 'Ẩn gợi ý' : 'Hiện gợi ý'}
@@ -1448,7 +1556,7 @@ export const JuniorPilotPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={handleNextWord}
-                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1 px-3.5 py-2 rounded-2xl bg-sky-50 hover:bg-sky-100 border-2 border-b-4 border-sky-200 text-sky-900 text-xs sm:text-sm font-extrabold whitespace-nowrap cursor-pointer"
                   >
                     Đổi từ
                     <ChevronRight className="w-4 h-4" />
@@ -1457,7 +1565,7 @@ export const JuniorPilotPage: React.FC = () => {
               </div>
 
               {/* Answer Slots */}
-              <div className="flex flex-wrap items-center justify-center gap-2">
+              <div className="flex flex-wrap items-center justify-center gap-2.5">
                 {cleanSpellChars.map((expectedChar, idx) => {
                   const filled = spellAnswer[idx];
                   return (
@@ -1466,12 +1574,12 @@ export const JuniorPilotPage: React.FC = () => {
                       type="button"
                       disabled={!filled || spellCompleted}
                       onClick={() => handleUndoSpellSlot(idx)}
-                      className={`w-11 h-13 sm:w-14 sm:h-16 rounded-2xl border-2 text-2xl sm:text-3xl font-black flex items-center justify-center transition-all ${
+                      className={`kids-display-font w-12 h-14 sm:w-15 sm:h-16 rounded-2xl border-2 border-b-[5px] text-2xl sm:text-3xl font-extrabold flex items-center justify-center transition-all ${
                         filled
                           ? spellCompleted
-                            ? 'border-emerald-500 bg-emerald-500 text-white shadow-md scale-105'
-                            : 'border-sky-500 bg-sky-500 text-white shadow-sm hover:bg-sky-600 cursor-pointer'
-                          : 'border-dashed border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800/60 text-slate-300 dark:text-slate-600'
+                            ? 'border-emerald-600 bg-emerald-500 text-white shadow-md scale-105'
+                            : 'border-sky-700 bg-sky-500 text-white shadow-sm hover:bg-sky-600 cursor-pointer'
+                          : 'border-dashed border-b-2 border-sky-300 bg-sky-50/70 text-sky-300'
                       }`}
                     >
                       {filled ? filled.char : spellShowHint ? expectedChar : ''}
@@ -1480,8 +1588,8 @@ export const JuniorPilotPage: React.FC = () => {
                 })}
               </div>
 
-              {/* Scrambled Letter Tiles */}
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              {/* Wooden ABC Toy Letter Tiles */}
+              <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
                 {spellTiles.map((tile) => {
                   const shaking = spellShakeUid === tile.uid;
                   return (
@@ -1492,12 +1600,12 @@ export const JuniorPilotPage: React.FC = () => {
                       animate={shaking ? { x: [-6, 6, -5, 5, 0] } : { x: 0 }}
                       transition={{ duration: 0.32 }}
                       onClick={() => handleSpellTilePick(tile)}
-                      className={`w-11 h-13 sm:w-14 sm:h-16 rounded-2xl border-2 text-2xl sm:text-3xl font-black transition-all ${
+                      className={`kids-display-font w-12 h-14 sm:w-15 sm:h-16 rounded-2xl border-2 border-b-[5px] text-2xl sm:text-3xl font-extrabold transition-all ${
                         tile.used
-                          ? 'opacity-25 scale-90 border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-default'
+                          ? 'opacity-25 scale-90 border-slate-300 bg-slate-100 text-slate-400 cursor-default'
                           : shaking
-                            ? 'border-rose-500 bg-rose-100 dark:bg-rose-950/60 text-rose-600'
-                            : 'border-amber-300 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-800 dark:text-amber-200 shadow-sm hover:-translate-y-0.5 cursor-pointer'
+                            ? 'border-rose-500 bg-rose-100 text-rose-700'
+                            : 'border-amber-400 bg-[#FFF3B8] hover:bg-[#FFE885] text-amber-950 shadow-sm hover:-translate-y-0.5 active:translate-y-0.5 cursor-pointer'
                       }`}
                     >
                       {tile.char}
@@ -1510,36 +1618,36 @@ export const JuniorPilotPage: React.FC = () => {
         </div>
       )}
 
-      {/* MODE 4: STICKER BOOK */}
+      {/* MODE 4: STICKER SCRAPBOOK */}
       {activeTab === 'stickers' && (
         <div className="space-y-5">
-          <div className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="rounded-[28px] bg-white/95 border-2 border-b-[6px] border-amber-300 p-5 sm:p-6 shadow-sm space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white">
+                <h2 className="kids-display-font text-2xl font-extrabold text-sky-950">
                   Sổ Sticker Bé Ngoan của {juniorProfile.kidName}
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-                  Thu thập đủ {totalStickers} sticker chữ cái, chữ số và đồ chơi từ vựng 3D. Nhấn vào bất kỳ sticker nào để học ngay!
+                <p className="text-xs sm:text-sm text-slate-600 font-semibold mt-0.5">
+                  Thu thập đủ {totalStickers} sticker chữ cái, chữ số và đồ chơi 3D. Chạm vào bất kỳ sticker nào để học ngay!
                 </p>
               </div>
-              <div className="text-right tabular-nums">
-                <div className="text-2xl font-black text-amber-500">
+              <div className="text-right tabular-nums bg-[#FFF6CC] border-2 border-amber-300 rounded-2xl px-4 py-2 shrink-0">
+                <div className="kids-display-font text-2xl font-extrabold text-amber-700">
                   {juniorProfile.unlockedWordIds.length} / {totalStickers}
                 </div>
-                <div className="text-xs font-bold text-slate-500">{stickerPercent}% bộ sưu tập</div>
+                <div className="text-xs font-bold text-amber-800">{stickerPercent}% bộ sưu tập</div>
               </div>
             </div>
 
-            <div className="h-3 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+            <div className="h-4 w-full rounded-full bg-amber-100 border border-amber-200 overflow-hidden p-0.5">
               <div
-                className="h-full rounded-full bg-gradient-to-r from-amber-400 via-orange-500 to-rose-500 transition-all duration-500"
-                style={{ width: `${stickerPercent}%` }}
+                className="h-full rounded-full bg-gradient-to-r from-[#FF6B8B] via-[#FBBF24] to-[#34D399] transition-all duration-500"
+                style={{ width: `${Math.max(stickerPercent, stickerPercent > 0 ? 5 : 0)}%` }}
               />
             </div>
 
             {/* Filter tabs */}
-            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700">
+            <div className="inline-flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-[#FFF6D8] border-2 border-amber-200">
               {(
                 [
                   { id: 'all', label: `Tất cả (${totalStickers})` },
@@ -1554,10 +1662,10 @@ export const JuniorPilotPage: React.FC = () => {
                     playKidPop();
                     setStickerFilter(f.id);
                   }}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
+                  className={`px-3.5 py-1.5 rounded-xl text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer ${
                     stickerFilter === f.id
-                      ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
-                      : 'text-slate-600 dark:text-slate-300'
+                      ? 'bg-amber-500 text-white shadow-xs'
+                      : 'text-amber-950 hover:bg-white/80'
                   }`}
                 >
                   {f.label}
@@ -1572,15 +1680,15 @@ export const JuniorPilotPage: React.FC = () => {
             ).map((topic) => (
               <div
                 key={topic.id}
-                className="rounded-3xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-sm"
+                className="rounded-[28px] bg-white/95 border-2 border-b-[5px] border-sky-200 p-4 sm:p-5 shadow-sm"
               >
-                <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-base font-black text-slate-800 dark:text-white flex items-center gap-2">
-                    <span className="text-xl">{topic.icon}</span>
+                <div className="flex items-center justify-between mb-3.5">
+                  <h3 className="kids-display-font text-lg font-extrabold text-slate-900 flex items-center gap-2">
+                    <span className="text-2xl">{topic.icon}</span>
                     Bài {String(topic.lessonNumber).padStart(2, '0')} · {topic.name}{' '}
-                    <span className="text-xs font-bold text-slate-400">({topic.enName})</span>
+                    <span className="text-xs font-bold text-slate-500">({topic.enName})</span>
                   </h3>
-                  <span className="text-xs font-extrabold text-slate-500 tabular-nums">
+                  <span className="text-xs font-extrabold text-sky-800 bg-sky-50 border border-sky-200 px-2.5 py-1 rounded-xl tabular-nums">
                     {topic.words.filter((w) => unlockedSet.has(w.id)).length}/{topic.words.length}
                   </span>
                 </div>
@@ -1593,27 +1701,27 @@ export const JuniorPilotPage: React.FC = () => {
                         key={w.id}
                         type="button"
                         onClick={() => handleJumpToStickerWord(w.id)}
-                        className={`p-3 rounded-2xl border-2 text-center transition-all cursor-pointer ${
+                        className={`p-3 rounded-2xl border-2 border-b-4 text-center transition-all cursor-pointer active:translate-y-0.5 ${
                           unlocked
-                            ? 'border-amber-300 dark:border-amber-600/70 bg-gradient-to-b from-amber-50 to-white dark:from-amber-950/30 dark:to-slate-900 shadow-sm hover:-translate-y-0.5'
-                            : 'border-dashed border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:border-sky-300'
+                            ? 'border-amber-400 bg-gradient-to-b from-[#FFF8D6] to-white shadow-xs hover:-translate-y-0.5'
+                            : 'border-dashed border-b-2 border-sky-200 bg-sky-50/40 hover:border-sky-400 hover:bg-sky-50'
                         }`}
                       >
                         <div
-                          className={`text-3xl mb-1.5 ${unlocked ? '' : 'opacity-30 grayscale'}`}
+                          className={`text-3xl mb-1.5 ${unlocked ? '' : 'opacity-45'}`}
                         >
                           {unlocked ? w.emoji : '🎁'}
                         </div>
-                        <div className="text-xs sm:text-sm font-black text-slate-800 dark:text-white truncate">
+                        <div className="kids-display-font text-sm font-extrabold text-slate-900 truncate">
                           {w.displayLabel || w.word}
                         </div>
-                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center justify-center gap-1 mt-0.5 truncate">
+                        <div className="text-[11px] font-bold text-slate-600 flex items-center justify-center gap-1 mt-0.5 truncate">
                           {unlocked ? (
-                            <span className="truncate">{w.vi}</span>
+                            <span className="truncate text-amber-800">{w.vi}</span>
                           ) : (
                             <>
-                              <Lock className="w-3 h-3 shrink-0" />
-                              <span>Chưa mở</span>
+                              <Lock className="w-3 h-3 shrink-0 text-sky-500" />
+                              <span className="text-slate-500">Chưa mở</span>
                             </>
                           )}
                         </div>
@@ -1636,29 +1744,36 @@ export const JuniorPilotPage: React.FC = () => {
         />
       )}
 
-      {/* Edit Junior Pilot Identity Modal */}
-      {showEditModal && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto"
-          onClick={() => {
-            if (!submittingIdentity) setShowEditModal(false);
-          }}
-        >
-          <div className="w-full max-w-2xl my-auto" onClick={(e) => e.stopPropagation()}>
-            <JuniorPilotSetupGate
-              mode="edit"
-              mainAccountName={mainAccountName}
-              blockedMainNames={blockedMainNames}
-              initialKidName={juniorProfile.kidName}
-              initialAvatarId={juniorProfile.avatarId}
-              initialPlaneColor={juniorProfile.planeColor}
-              submitting={submittingIdentity}
-              onSubmit={handleUpdateJuniorPilot}
-              onCancel={() => setShowEditModal(false)}
-            />
-          </div>
-        </div>
-      )}
-    </div>
+      {/* Edit Junior Pilot Identity Modal (Portaled above everything with clean internal scroll) */}
+      {showEditModal &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[9999] bg-sky-950/55 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-hidden"
+            onClick={() => {
+              if (!submittingIdentity) setShowEditModal(false);
+            }}
+          >
+            <div
+              className="w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain rounded-[32px]"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <JuniorPilotSetupGate
+                mode="edit"
+                mainAccountName={mainAccountName}
+                blockedMainNames={blockedMainNames}
+                initialKidName={juniorProfile.kidName}
+                initialAvatarId={juniorProfile.avatarId}
+                initialPlaneColor={juniorProfile.planeColor}
+                submitting={submittingIdentity}
+                onSubmit={handleUpdateJuniorPilot}
+                onCancel={() => setShowEditModal(false)}
+              />
+            </div>
+          </div>,
+          document.body
+        )}
+    </>,
+    true
   );
 };

@@ -501,6 +501,20 @@ function AppShell() {
 
   const effectiveLessonId = selectedLessonId || lessons[0]?.lessonId || '';
 
+  // Dedicated full-screen sunny Kids Wonderland shell — completely separate from the adult cockpit UI
+  if (route === 'junior-pilot') {
+    return (
+      <>
+        <JuniorPilotPage onExitKidsMode={() => handleNavigate('dashboard')} />
+        <OfflineIndicator
+          showSavedShortcut={false}
+          onOpenSavedWords={() => handleNavigate('saved')}
+        />
+        <ToastContainer />
+      </>
+    );
+  }
+
   return (
     <>
       <Layout
@@ -607,7 +621,6 @@ function AppShell() {
             {route === 'vocabulary' && (
               <VocabularyHubPage onOpenLesson={(id) => handleOpenLesson(id, 'vocabulary')} />
             )}
-            {route === 'junior-pilot' && <JuniorPilotPage />}
             {route === 'ipa-chart' && <IpaChartPage />}
             {route === 'patterns' && (
               <PatternsHubPage onOpenLesson={(id) => handleOpenLesson(id, 'patterns')} />
