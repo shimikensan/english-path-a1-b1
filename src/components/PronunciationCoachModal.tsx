@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   Award,
@@ -142,7 +143,9 @@ export function PronunciationCoachModal({
   }, []);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !vocab) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         stopCapture();
@@ -150,10 +153,13 @@ export function PronunciationCoachModal({
       }
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose, stopCapture]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isOpen, vocab, onClose, stopCapture]);
 
-  if (!isOpen || !vocab) return null;
+  if (!isOpen || !vocab || typeof document === 'undefined') return null;
 
   const hasExample = Boolean(vocab.exampleEn && vocab.exampleEn.trim().length > 0);
   const targetText = practiceMode === 'example' && hasExample ? vocab.exampleEn : vocab.word;
@@ -272,9 +278,9 @@ export function PronunciationCoachModal({
   const circumference = 2 * Math.PI * 36;
   const dashOffset = evaluation ? circumference * (1 - evaluation.score / 100) : circumference;
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto"
+      className="fixed inset-0 z-[9999] bg-slate-950/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-hidden"
       onClick={() => {
         stopCapture();
         onClose();
@@ -284,11 +290,11 @@ export function PronunciationCoachModal({
         role="dialog"
         aria-modal="true"
         aria-label={`Luyện phát âm từ ${vocab.word}`}
-        className="w-full max-w-xl bg-white dark:bg-slate-900 cockpit-radar-panel overflow-hidden my-auto"
+        className="w-full max-w-xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[calc(100dvh-2rem)] bg-white dark:bg-slate-900 cockpit-radar-panel overflow-hidden flex flex-col shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
+        <div className="shrink-0 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-4">
           <div className="space-y-0.5 min-w-0">
             <h3 className="text-base font-bold text-slate-900 dark:text-white">
               Chấm điểm phát âm bằng giọng nói
@@ -312,7 +318,7 @@ export function PronunciationCoachModal({
         </div>
 
         {/* Body */}
-        <div className="p-5 sm:p-6 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-5 sm:p-6 space-y-5">
           {/* Controls bar: Word vs Example & US vs UK */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             {hasExample ? (
@@ -659,6 +665,7 @@ export function PronunciationCoachModal({
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

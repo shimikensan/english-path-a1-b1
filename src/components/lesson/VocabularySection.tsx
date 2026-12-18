@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -662,55 +663,60 @@ export function VocabularySection({ lesson, onNextSection }: VocabularySectionPr
       </div>
 
       {/* Lightbox Modal for Enlarged Visual Illustration */}
-      {previewMedia && (
-        <div
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
-          onClick={() => setPreviewMedia(null)}
-        >
+      {previewMedia &&
+        typeof document !== 'undefined' &&
+        createPortal(
           <div
-            className="w-full max-w-xl bg-white dark:bg-slate-900 cockpit-radar-panel overflow-hidden"
-            onClick={(e) => e.stopPropagation()}
+            className="fixed inset-0 z-[9999] bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-hidden"
+            onClick={() => setPreviewMedia(null)}
           >
-            <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-              <div>
-                <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {previewMedia.word}
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {previewMedia.meaningVi}
-                </p>
+            <div
+              className="w-full max-w-xl max-h-[calc(100dvh-2rem)] bg-white dark:bg-slate-900 cockpit-radar-panel overflow-hidden flex flex-col shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="shrink-0 px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+                <div>
+                  <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
+                    {previewMedia.word}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {previewMedia.meaningVi}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setPreviewMedia(null)}
+                  className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Đóng ảnh minh họa"
+                >
+                  <X className="w-4 h-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setPreviewMedia(null)}
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
-                aria-label="Đóng ảnh minh họa"
-              >
-                <X className="w-4 h-4" />
-              </button>
+              <div className="flex-1 min-h-0 overflow-y-auto">
+                <div className="aspect-[4/3] w-full bg-slate-950">
+                  <img
+                    src={previewMedia.imageUrl}
+                    alt={previewMedia.captionVi}
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+                <div className="px-5 py-3.5 text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-3">
+                  <span>{previewMedia.captionVi}</span>
+                  <button
+                    type="button"
+                    onClick={() => speakEnglish(previewMedia.word, { accent })}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF6B00] text-white font-semibold whitespace-nowrap cursor-pointer"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" />
+                    Nghe phát âm
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="aspect-[4/3] w-full bg-slate-950">
-              <img
-                src={previewMedia.imageUrl}
-                alt={previewMedia.captionVi}
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
-            </div>
-            <div className="px-5 py-3.5 text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-3">
-              <span>{previewMedia.captionVi}</span>
-              <button
-                type="button"
-                onClick={() => speakEnglish(previewMedia.word, { accent })}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF6B00] text-white font-semibold whitespace-nowrap"
-              >
-                <Volume2 className="w-3.5 h-3.5" />
-                Nghe phát âm
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+          </div>,
+          document.body
+        )}
       <PronunciationCoachModal
         isOpen={Boolean(coachVocab)}
         onClose={() => setCoachVocab(null)}
