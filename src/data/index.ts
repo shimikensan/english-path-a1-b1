@@ -69,6 +69,24 @@ export type {
   GuardDutyQuizDomainMeta,
   GuardDutySituationalQuestion,
 } from './guardDutyQuiz';
+export {
+  EMERGENCY_RADIO_COMMANDS,
+  ESCORT_MANEUVERS,
+  FORMATION_SPACING_GUIDES,
+  MOTORCADE_FORMATIONS,
+  UNIT_VOCABULARY,
+} from './motorcadeData';
+export type {
+  EmergencyRadioCommand,
+  EscortManeuverItem,
+  FormationSpacingGuide,
+  MotorcadeFormationId,
+  MotorcadeFormationMeta,
+  MotorcadeUnitKind,
+  MotorcadeUnitNode,
+  MotorcadeVocabTerm,
+  RadioCommandCategory,
+} from './motorcadeData';
 export { DEFAULT_READING_PASSAGES, READING_CATEGORIES } from './readingPassages';
 
 export const ALL_DEFAULT_LESSONS: LessonDoc[] = [

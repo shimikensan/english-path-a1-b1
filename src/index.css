@@ -838,4 +838,107 @@
   }
 }
 
+/* ============================================================================
+   INTERACTIVE MOTORCADE FORMATION CSS/SVG TACTICAL ANIMATIONS
+   ============================================================================ */
+@keyframes mc-road-scroll {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -60;
+  }
+}
+
+@keyframes mc-light-red {
+  0%, 49% {
+    opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.95));
+  }
+  50%, 100% {
+    opacity: 0.25;
+    filter: none;
+  }
+}
+
+@keyframes mc-light-blue {
+  0%, 49% {
+    opacity: 0.25;
+    filter: none;
+  }
+  50%, 100% {
+    opacity: 1;
+    filter: drop-shadow(0 0 4px rgba(56, 189, 248, 0.95));
+  }
+}
+
+@keyframes mc-radar-expand {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+}
+
+@keyframes mc-halo-pulse {
+  0%, 100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.mc-road-flow {
+  animation: mc-road-scroll 0.95s linear infinite;
+}
+
+.mc-road-flow-fast {
+  animation: mc-road-scroll 0.5s linear infinite;
+}
+
+.mc-strobe-red {
+  animation: mc-light-red 0.72s steps(1, end) infinite;
+}
+
+.mc-strobe-blue {
+  animation: mc-light-blue 0.72s steps(1, end) infinite;
+}
+
+.mc-radar-ring {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mc-radar-expand 2.2s ease-out infinite;
+}
+
+.mc-radar-ring-delay {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mc-radar-expand 2.2s ease-out 1.1s infinite;
+}
+
+.mc-selected-halo {
+  animation: mc-halo-pulse 1.5s ease-in-out infinite;
+}
+
+.mc-paused {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mc-road-flow,
+  .mc-road-flow-fast,
+  .mc-strobe-red,
+  .mc-strobe-blue,
+  .mc-radar-ring,
+  .mc-radar-ring-delay,
+  .mc-selected-halo {
+    animation: none;
+  }
+}
+
+
 

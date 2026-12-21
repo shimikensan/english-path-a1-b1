@@ -11,6 +11,7 @@ import {
   Headphones,
   Image as ImageIcon,
   MessageSquareQuote,
+  Navigation,
   Radar,
   RotateCcw,
   Search,
@@ -31,6 +32,7 @@ import {
   loadGuardDutyQuizStats,
   type GuardDutyQuizSavedStats,
 } from '../components/specialized/GuardDutyFinalQuiz';
+import { MotorcadeFormationLab } from '../components/specialized/MotorcadeFormationLab';
 import { VisualVocabDeck } from '../components/specialized/VisualVocabDeck';
 import { useApp } from '../context/AppContext';
 import {
@@ -39,6 +41,7 @@ import {
   ESP_TRACKS,
   ESP_VISUAL_CARDS,
   GUARD_DUTY_FINAL_QUIZ,
+  MOTORCADE_FORMATIONS,
   type EspTrackId,
 } from '../data';
 import type { LessonTab, VocabularyItem } from '../types';
@@ -55,7 +58,14 @@ interface SpecializedHubPageProps {
   onOpenLesson: (lessonId: string, tab?: LessonTab) => void;
 }
 
-type WorkspaceTab = 'lessons' | 'visual_cards' | 'acronyms' | 'scenarios' | 'listening' | 'final_quiz';
+type WorkspaceTab =
+  | 'lessons'
+  | 'visual_cards'
+  | 'acronyms'
+  | 'scenarios'
+  | 'listening'
+  | 'motorcade_lab'
+  | 'final_quiz';
 
 const TRACK_ICONS: Record<EspTrackId, React.ComponentType<{ className?: string }>> = {
   guard_duty: ShieldCheck,
@@ -81,6 +91,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
     'acronyms',
     'scenarios',
     'listening',
+    'motorcade_lab',
     'final_quiz',
   ] as const);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
@@ -210,7 +221,9 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
     setDrillScore(0);
     setDrillFinished(false);
     if (selectedTrackId !== 'guard_duty') {
-      setWorkspaceTab((prev) => (prev === 'final_quiz' ? 'lessons' : prev));
+      setWorkspaceTab((prev) =>
+        prev === 'final_quiz' || prev === 'motorcade_lab' ? 'lessons' : prev
+      );
     }
   }, [selectedTrackId]);
 
@@ -458,6 +471,11 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
                 ...(selectedTrackId === 'guard_duty'
                   ? [
                       {
+                        id: 'motorcade_lab' as const,
+                        label: `Đội hình xe hộ tống (${MOTORCADE_FORMATIONS.length})`,
+                        icon: Navigation,
+                      },
+                      {
                         id: 'final_quiz' as const,
                         label: `Kiểm tra tổng hợp (${GUARD_DUTY_FINAL_QUIZ.length})`,
                         icon: ClipboardCheck,
@@ -611,33 +629,58 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
             })}
           </div>
           {selectedTrackId === 'guard_duty' && (
-            <div className="mt-5 rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-[#FF6B00]/45 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 text-white">
-              <div className="space-y-1.5 max-w-2xl">
-                <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#FF8524]">
-                  <ClipboardCheck className="w-4 h-4" />
-                  <span>BÀI KIỂM TRA TỔNG HỢP · TÌNH HUỐNG THỰC TẾ</span>
+            <div className="mt-5 grid grid-cols-1 xl:grid-cols-2 gap-4">
+              <div className="rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-sky-500/40 p-5 sm:p-6 flex flex-col justify-between gap-4 text-white">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-sky-400">
+                    <Navigation className="w-4 h-4" />
+                    <span>THỰC HÀNH TƯƠNG TÁC · SƠ ĐỒ &amp; KHẨU LỆNH ĐOÀN XE</span>
+                  </div>
+                  <h4 className="text-base sm:text-lg font-extrabold tracking-tight">
+                    Đội hình xe hộ tống, bọc lót &amp; điều phối khẩn cấp
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    Khám phá 4 sơ đồ đội hình tương tác (chạm xem vai trò từng xe), 6 kỹ thuật bọc lót xe dẫn đoàn và 12 khẩu lệnh bộ đàm khẩn cấp có nghe Lệnh → Đáp.
+                  </p>
                 </div>
-                <h4 className="text-base sm:text-lg font-extrabold tracking-tight">
-                  Quiz tổng hợp kiến thức Công tác Cảnh vệ ({GUARD_DUTY_FINAL_QUIZ.length} câu tiếng Anh)
-                </h4>
-                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                  Luyện phản xạ qua 15 tình huống thực tế (có nghe giọng Mỹ/Anh): bảo vệ yếu nhân, kiểm soát 3 vành đai an ninh, rà quét TSCM, drone lạ và sơ tán khẩn cấp.
-                </p>
-              </div>
-              <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-2 shrink-0">
-                {guardQuizStats && (
-                  <span className="text-xs font-semibold text-emerald-300 tabular-nums">
-                    Điểm cao nhất: {guardQuizStats.bestScore}% ({guardQuizStats.bestCorrect}/{guardQuizStats.bestTotal}) · {guardQuizStats.attempts} lần
-                  </span>
-                )}
                 <button
                   type="button"
-                  onClick={() => setWorkspaceTab('final_quiz')}
-                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs sm:text-sm font-bold transition-colors shadow-[0_0_18px_rgba(255,107,0,0.28)] cursor-pointer whitespace-nowrap"
+                  onClick={() => setWorkspaceTab('motorcade_lab')}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs sm:text-sm font-bold transition-colors cursor-pointer whitespace-nowrap self-start"
                 >
-                  <span>{guardQuizStats ? 'Làm lại bài kiểm tra' : 'Bắt đầu kiểm tra tổng hợp'}</span>
+                  <span>Mở sơ đồ đội hình</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
+              </div>
+
+              <div className="rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-[#FF6B00]/45 p-5 sm:p-6 flex flex-col justify-between gap-4 text-white">
+                <div className="space-y-1.5">
+                  <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#FF8524]">
+                    <ClipboardCheck className="w-4 h-4" />
+                    <span>BÀI KIỂM TRA TỔNG HỢP · TÌNH HUỐNG THỰC TẾ</span>
+                  </div>
+                  <h4 className="text-base sm:text-lg font-extrabold tracking-tight">
+                    Quiz tổng hợp kiến thức Công tác Cảnh vệ ({GUARD_DUTY_FINAL_QUIZ.length} câu tiếng Anh)
+                  </h4>
+                  <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                    Luyện phản xạ qua 15 tình huống thực tế (có nghe giọng Mỹ/Anh): bảo vệ yếu nhân, kiểm soát 3 vành đai an ninh, rà quét TSCM, drone lạ và sơ tán khẩn cấp.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setWorkspaceTab('final_quiz')}
+                    className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs sm:text-sm font-bold transition-colors shadow-[0_0_18px_rgba(255,107,0,0.28)] cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{guardQuizStats ? 'Làm lại bài kiểm tra' : 'Bắt đầu kiểm tra tổng hợp'}</span>
+                    <ArrowRight className="w-4 h-4" />
+                  </button>
+                  {guardQuizStats && (
+                    <span className="text-xs font-semibold text-emerald-300 tabular-nums">
+                      Cao nhất: {guardQuizStats.bestScore}% ({guardQuizStats.bestCorrect}/{guardQuizStats.bestTotal})
+                    </span>
+                  )}
+                </div>
               </div>
             </div>
           )}
@@ -1113,7 +1156,14 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
             ) : null}
           </div>
         )}
-        {/* TAB 6: GUARD DUTY COMPREHENSIVE SITUATIONAL QUIZ */}
+        {/* TAB 6: MOTORCADE FORMATION & ESCORT MANEUVERS LAB */}
+        {workspaceTab === 'motorcade_lab' && selectedTrackId === 'guard_duty' && (
+          <MotorcadeFormationLab
+            accent={accent}
+            onOpenLesson={(lessonId) => onOpenLesson(lessonId, 'vocabulary')}
+          />
+        )}
+        {/* TAB 7: GUARD DUTY COMPREHENSIVE SITUATIONAL QUIZ */}
         {workspaceTab === 'final_quiz' && selectedTrackId === 'guard_duty' && (
           <GuardDutyFinalQuiz
             uid={currentUid}

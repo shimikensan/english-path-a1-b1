@@ -11,6 +11,11 @@ import {
   GUARD_EXTRA_BLUEPRINTS,
   GUARD_EXTRA_SCENARIOS,
 } from './lessonsGuardDutyExpanded';
+import {
+  GUARD_GEAR_ACRONYMS,
+  GUARD_GEAR_BLUEPRINT,
+  GUARD_GEAR_SCENARIOS,
+} from './lessonsGuardDutyGear';
 
 export type EspTrackId = 'guard_duty' | 'ew_uav' | 'security' | 'food_testing';
 
@@ -71,6 +76,7 @@ export const ESP_TRACKS: EspTrackMeta[] = [
       'esp_guard_04',
       'esp_guard_05',
       'esp_guard_06',
+      'esp_guard_07',
     ],
   },
   {
@@ -1105,6 +1111,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
     ],
   },
   ...GUARD_EXTRA_BLUEPRINTS,
+  GUARD_GEAR_BLUEPRINT,
   // =========================================================================
   // CHUYÊN NGÀNH 2: CHẾ ÁP THÔNG TIN VÔ TUYẾN ĐIỆN & PHÁT HIỆN, CHẾ ÁP UAV
   // =========================================================================
@@ -4012,6 +4019,7 @@ export const ESP_ACRONYMS: EspAcronymItem[] = [
     usageVi: 'Quy chuẩn bắt buộc áp dụng thống nhất tại chốt gác, đoàn xe và sự kiện cấp nhà nước.',
   },
   ...GUARD_EXTRA_ACRONYMS,
+  ...GUARD_GEAR_ACRONYMS,
 
   // EW & UAV (9)
   {
@@ -4305,6 +4313,7 @@ export const ESP_SCENARIOS: EspScenarioItem[] = [
     keyPhraseVi: 'Phong tỏa ngay lập tức, kích hoạt phương án khẩn cấp và sẵn sàng sơ tán qua tuyến dự phòng.',
   },
   ...GUARD_EXTRA_SCENARIOS,
+  ...GUARD_GEAR_SCENARIOS,
 
   // EW & UAV (3 scenarios)
   {

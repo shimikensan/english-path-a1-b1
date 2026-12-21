@@ -874,7 +874,7 @@ export function DashboardPage({
               4 Chuyên ngành thực chiến: Công tác Cảnh vệ · Chế áp vô tuyến & UAV · Kiểm tra an ninh · Kiểm nghiệm thực phẩm
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              302 thuật ngữ chuyên sâu, 96 mẫu câu nghiệp vụ, 48 từ viết tắt, mô phỏng tình huống bảo vệ yếu nhân/bộ đàm/chốt an ninh/phòng Lab, luyện nghe và quiz tổng hợp.
+              347 thuật ngữ chuyên sâu, 108 mẫu câu nghiệp vụ, 58 từ viết tắt, mô phỏng tình huống bảo vệ yếu nhân/bộ đàm/chốt an ninh/phòng Lab, luyện nghe và quiz tổng hợp.
             </p>
           </div>
         </div>
