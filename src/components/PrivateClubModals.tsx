@@ -2,18 +2,30 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
+  Check,
+  Copy,
   KeyRound,
   Loader2,
   Megaphone,
   Pin,
   Plus,
+  Search,
+  Send,
   Settings2,
   Shield,
+  UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import type { PrivateClubAnnouncementPriority, PrivateClubDoc } from '../types';
+import type {
+  LeaderboardEntryDoc,
+  PrivateClubAnnouncementPriority,
+  PrivateClubDoc,
+  PrivateClubInvitationDoc,
+} from '../types';
 import { normalizePrivateClubCode } from '../services/privateClubService';
+import { sanitizeAvatarUrl } from '../utils/avatarImage';
+import { resolveLeaderboardExp } from '../utils/experiencePoints';
 
 interface ModalShellProps {
   title: string;
@@ -612,6 +624,369 @@ export function ConfirmClubActionModal({
           >
             {busy && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>{busy ? 'Đang xử lý...' : confirmLabel}</span>
+          </button>
+        </div>
+      </div>
+    </ModalShell>
+  );
+}
+
+function normalizeSearchVi(text: string): string {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .trim();
+}
+
+function getShortInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'P';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+export function InviteClubMemberModal({
+  club,
+  allLearners,
+  outgoingInvitations,
+  currentUid,
+  onClose,
+  onSendInvite,
+  onCancelInvite,
+  onCopyInviteMessage,
+}: {
+  club: PrivateClubDoc;
+  allLearners: LeaderboardEntryDoc[];
+  outgoingInvitations: PrivateClubInvitationDoc[];
+  currentUid: string;
+  onClose: () => void;
+  onSendInvite: (learner: { uid: string; displayName: string }, message: string) => Promise<void>;
+  onCancelInvite: (invitationId: string, inviteeName: string) => Promise<void>;
+  onCopyInviteMessage: () => Promise<void>;
+}) {
+  const [tab, setTab] = useState<'directory' | 'pending'>('directory');
+  const [search, setSearch] = useState('');
+  const [levelFilter, setLevelFilter] = useState<'ALL' | 'A1' | 'A2' | 'B1' | 'B2' | 'C1'>('ALL');
+  const [message, setMessage] = useState('');
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [copiedMsg, setCopiedMsg] = useState(false);
+
+  const memberSet = new Set(club.memberUids);
+  const isFull = club.memberUids.length >= club.maxMembers;
+
+  const inviteByInviteeUid = new Map<string, PrivateClubInvitationDoc>();
+  for (const inv of outgoingInvitations) {
+    inviteByInviteeUid.set(inv.inviteeUid, inv);
+  }
+
+  const pendingInvitations = outgoingInvitations.filter(
+    (inv) => inv.status === 'pending' && !memberSet.has(inv.inviteeUid)
+  );
+
+  const normalizedQuery = normalizeSearchVi(search);
+  const candidates = allLearners
+    .filter((entry) => entry.uid && entry.uid !== currentUid && !memberSet.has(entry.uid))
+    .filter((entry) => levelFilter === 'ALL' || entry.currentLevel === levelFilter)
+    .filter((entry) => {
+      if (!normalizedQuery) return true;
+      return normalizeSearchVi(entry.displayName || '').includes(normalizedQuery);
+    })
+    .slice(0, 60);
+
+  const handleSend = async (uid: string, displayName: string) => {
+    setBusyUid(uid);
+    try {
+      await onSendInvite({ uid, displayName }, message.trim());
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleCancel = async (invitationId: string, inviteeUid: string, inviteeName: string) => {
+    setBusyUid(inviteeUid);
+    try {
+      await onCancelInvite(invitationId, inviteeName);
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const handleCopyShare = async () => {
+    await onCopyInviteMessage();
+    setCopiedMsg(true);
+    window.setTimeout(() => setCopiedMsg(false), 2000);
+  };
+
+  return (
+    <ModalShell
+      title={`Mời thành viên vào "${club.name}"`}
+      subtitle={`Hiện có ${club.memberUids.length}/${club.maxMembers} thành viên. Gửi lời mời trực tiếp hoặc chia sẻ mã số vào nhóm.`}
+      icon={<UserPlus className="w-5 h-5" />}
+      onClose={onClose}
+      maxWidthClass="max-w-2xl"
+    >
+      <div className="space-y-4">
+        {isFull && (
+          <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs font-semibold text-amber-800 dark:text-amber-200">
+            Club đã đạt giới hạn tối đa ({club.maxMembers}/{club.maxMembers} thành viên). Trưởng nhóm có thể tăng giới hạn trong mục Cài đặt để mời thêm.
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80">
+            <button
+              type="button"
+              onClick={() => setTab('directory')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                tab === 'directory'
+                  ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Tìm học viên ({candidates.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab('pending')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer tabular-nums ${
+                tab === 'pending'
+                  ? 'bg-white dark:bg-slate-900 text-[#D94E00] dark:text-[#FF8524] shadow-xs'
+                  : 'text-slate-500 dark:text-slate-400'
+              }`}
+            >
+              Lời mời đang chờ ({pendingInvitations.length})
+            </button>
+          </div>
+        </div>
+
+        {tab === 'directory' ? (
+          <>
+            {/* Personal Message */}
+            <div>
+              <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                Lời nhắn mời kèm (tùy chọn)
+              </label>
+              <input
+                type="text"
+                value={message}
+                onChange={(e) => setMessage(e.target.value)}
+                maxLength={160}
+                placeholder="VD: Vào học tiếng Anh và đua Exp tuần cùng nhóm mình nhé!"
+                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+              />
+            </div>
+
+            {/* Search & Level filter */}
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Tìm tên học viên trong hệ thống..."
+                  autoFocus
+                  className="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF6B00]/40 focus:border-[#FF6B00]"
+                />
+              </div>
+              <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                {(['ALL', 'A1', 'A2', 'B1', 'B2', 'C1'] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    onClick={() => setLevelFilter(lvl)}
+                    className={`px-2.5 py-1.5 rounded-lg text-[11px] font-bold whitespace-nowrap border transition-colors cursor-pointer ${
+                      levelFilter === lvl
+                        ? 'bg-[#FF6B00] text-white border-[#FF6B00]'
+                        : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                    }`}
+                  >
+                    {lvl === 'ALL' ? 'Tất cả' : lvl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Learner List */}
+            <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30">
+              {candidates.length === 0 ? (
+                <div className="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                  Không tìm thấy học viên phù hợp ngoài các thành viên hiện tại của Club.
+                </div>
+              ) : (
+                candidates.map((learner) => {
+                  const inv = inviteByInviteeUid.get(learner.uid);
+                  const isPending = inv?.status === 'pending';
+                  const isStaleCode = isPending && inv.inviteCode !== club.inviteCode;
+                  const isDeclined = inv?.status === 'declined';
+                  const isBusy = busyUid === learner.uid;
+                  const avatar = sanitizeAvatarUrl(learner.avatarUrl);
+                  const exp = resolveLeaderboardExp(learner);
+
+                  return (
+                    <div
+                      key={learner.uid}
+                      className="flex items-center justify-between gap-3 px-3.5 py-2.5 hover:bg-white dark:hover:bg-slate-800/60 transition-colors"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-9 h-9 rounded-full bg-[#FF6B00]/15 text-[#D94E00] dark:text-[#FF8524] font-extrabold text-xs flex items-center justify-center shrink-0 overflow-hidden">
+                          {avatar ? (
+                            <img
+                              src={avatar}
+                              alt={learner.displayName}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            getShortInitials(learner.displayName || 'P')
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                            {learner.displayName}
+                          </div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums flex items-center gap-2">
+                            <span>Level {learner.currentLevel}</span>
+                            <span>·</span>
+                            <span>{exp.toLocaleString('vi-VN')} Exp</span>
+                            {isDeclined && (
+                              <span className="text-rose-500 font-semibold">· Đã từ chối trước đó</span>
+                            )}
+                            {isStaleCode && (
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">· Mã cũ</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {isPending && inv ? (
+                          <>
+                            {isStaleCode && (
+                              <button
+                                type="button"
+                                disabled={isBusy || isFull}
+                                onClick={() => void handleSend(learner.uid, learner.displayName)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#E55E00] text-white text-[11px] font-bold transition-colors disabled:opacity-50 cursor-pointer"
+                              >
+                                {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Send className="w-3 h-3" />}
+                                <span>Gửi lại</span>
+                              </button>
+                            )}
+                            <span className="px-2 py-1 rounded-lg bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
+                              Đã mời
+                            </span>
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => void handleCancel(inv.invitationId, learner.uid, learner.displayName)}
+                              className="px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-500 hover:text-rose-600 hover:border-rose-300 dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+                            >
+                              {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Thu hồi'}
+                            </button>
+                          </>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={isBusy || isFull}
+                            onClick={() => void handleSend(learner.uid, learner.displayName)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#E55E00] text-white text-[11px] font-extrabold transition-colors disabled:opacity-50 cursor-pointer"
+                          >
+                            {isBusy ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <UserPlus className="w-3.5 h-3.5" />
+                            )}
+                            <span>{isDeclined ? 'Mời lại' : 'Mời vào nhóm'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="max-h-80 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-950/30">
+            {pendingInvitations.length === 0 ? (
+              <div className="py-10 px-4 text-center text-xs text-slate-500 dark:text-slate-400">
+                Hiện chưa có lời mời nào đang chờ phản hồi.
+              </div>
+            ) : (
+              pendingInvitations.map((inv) => {
+                const isBusy = busyUid === inv.inviteeUid;
+                const isStaleCode = inv.inviteCode !== club.inviteCode;
+                return (
+                  <div
+                    key={inv.invitationId}
+                    className="flex items-center justify-between gap-3 px-3.5 py-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {inv.inviteeName}
+                        </span>
+                        {isStaleCode && (
+                          <span className="text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                            Mã cũ — cần gửi lại
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                        Mời bởi {inv.inviterName} ({inv.inviterRole === 'leader' ? 'Trưởng nhóm' : 'Phó nhóm'})
+                        {inv.message ? ` · "${inv.message}"` : ''}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      {isStaleCode && (
+                        <button
+                          type="button"
+                          disabled={isBusy || isFull}
+                          onClick={() => void handleSend(inv.inviteeUid, inv.inviteeName)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#E55E00] text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          <Send className="w-3 h-3" />
+                          <span>Gửi lại</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => void handleCancel(inv.invitationId, inv.inviteeUid, inv.inviteeName)}
+                        className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 dark:hover:text-rose-400 transition-colors cursor-pointer disabled:opacity-50"
+                      >
+                        {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : 'Thu hồi'}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
+
+        {/* Quick external share bar */}
+        <div className="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+            Mời bạn bè ngoài ứng dụng bằng mã số:{' '}
+            <strong className="font-mono tracking-wider text-slate-900 dark:text-white">
+              {club.inviteCode}
+            </strong>
+          </div>
+          <button
+            type="button"
+            onClick={() => void handleCopyShare()}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-[#FF6B00] text-xs font-bold text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
+          >
+            {copiedMsg ? (
+              <Check className="w-3.5 h-3.5 text-emerald-500" />
+            ) : (
+              <Copy className="w-3.5 h-3.5 text-[#FF6B00]" />
+            )}
+            <span>{copiedMsg ? 'Đã chép tin nhắn mời' : 'Chép tin nhắn mời'}</span>
           </button>
         </div>
       </div>

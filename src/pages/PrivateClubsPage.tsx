@@ -37,7 +37,9 @@ import {
   Trash2,
   Trophy,
   UserMinus,
+  UserPlus,
   Users,
+  X,
   Zap,
 } from 'lucide-react';
 import {
@@ -49,7 +51,10 @@ import { useApp } from '../context/AppContext';
 import { PILOT_RANKS } from '../data';
 import { resolveLeaderboardCurrentGems } from '../data/pilotGearCatalog';
 import {
+  acceptPrivateClubInvitation,
+  cancelPrivateClubInvitation,
   createPrivateClub,
+  declinePrivateClubInvitation,
   deleteClubAnnouncement,
   deletePrivateClub,
   joinPrivateClubByCode,
@@ -57,8 +62,11 @@ import {
   leavePrivateClub,
   postClubAnnouncement,
   regeneratePrivateClubInviteCode,
+  sendPrivateClubInvitation,
   setClubDeputyRole,
   subscribeClubAnnouncements,
+  subscribeClubOutgoingInvitations,
+  subscribeIncomingClubInvitations,
   subscribeMyPrivateClubs,
   togglePinClubAnnouncement,
   transferClubLeadership,
@@ -72,6 +80,7 @@ import type {
   LeaderboardEntryDoc,
   PrivateClubAnnouncementDoc,
   PrivateClubDoc,
+  PrivateClubInvitationDoc,
   PrivateClubRole,
 } from '../types';
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
@@ -109,6 +118,7 @@ import {
   ConfirmClubActionModal,
   CreateClubModal,
   EditClubSettingsModal,
+  InviteClubMemberModal,
   JoinClubModal,
 } from '../components/PrivateClubModals';
 import { PrivateClubReportModal } from '../components/PrivateClubReportModal';
@@ -229,6 +239,10 @@ export function PrivateClubsPage() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [announcementOpen, setAnnouncementOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [incomingInvites, setIncomingInvites] = useState<PrivateClubInvitationDoc[]>([]);
+  const [outgoingInvites, setOutgoingInvites] = useState<PrivateClubInvitationDoc[]>([]);
+  const [busyInviteId, setBusyInviteId] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
     message: string;
@@ -323,6 +337,42 @@ export function PrivateClubsPage() {
 
   const isLeader = myRole === 'leader';
   const isOfficer = myRole === 'leader' || myRole === 'deputy';
+
+  // Subscribe to incoming direct club invitations for current user
+  useEffect(() => {
+    if (!myUid) {
+      setIncomingInvites([]);
+      return;
+    }
+    const unsub = subscribeIncomingClubInvitations(
+      myUid,
+      (items) => setIncomingInvites(items),
+      (err) => console.error('Failed to subscribe incoming club invitations:', err)
+    );
+    return unsub;
+  }, [myUid]);
+
+  // Subscribe to outgoing club invitations (only officers manage invites)
+  useEffect(() => {
+    if (!isOfficer || !activeClub?.clubId) {
+      setOutgoingInvites([]);
+      return;
+    }
+    const unsub = subscribeClubOutgoingInvitations(
+      activeClub.clubId,
+      (items) => setOutgoingInvites(items),
+      (err) => console.error('Failed to subscribe outgoing club invitations:', err)
+    );
+    return unsub;
+  }, [isOfficer, activeClub?.clubId]);
+
+  const pendingOutgoingCount = useMemo(() => {
+    if (!activeClub) return 0;
+    const memberSet = new Set(activeClub.memberUids);
+    return outgoingInvites.filter(
+      (inv) => inv.status === 'pending' && !memberSet.has(inv.inviteeUid)
+    ).length;
+  }, [activeClub, outgoingInvites]);
 
   // Lookup maps from AppContext (zero extra Firestore reads)
   const leaderboardByUid = useMemo(() => {
@@ -614,6 +664,83 @@ export function PrivateClubsPage() {
       addToast('info', `Bạn đã là thành viên của Club "${result.clubName}".`);
     } else {
       addToast('success', `Chào mừng bạn gia nhập Club "${result.clubName}"!`);
+    }
+  };
+
+  const handleSendClubInvite = async (
+    learner: { uid: string; displayName: string },
+    message: string
+  ) => {
+    if (!activeClub || !myUid || !isOfficer) return;
+    try {
+      await sendPrivateClubInvitation({
+        clubId: activeClub.clubId,
+        clubName: activeClub.name,
+        inviteCode: activeClub.inviteCode,
+        inviterUid: myUid,
+        inviterName: myName,
+        inviterRole: isLeader ? 'leader' : 'deputy',
+        inviteeUid: learner.uid,
+        inviteeName: learner.displayName,
+        message,
+      });
+      addToast('success', `Đã gửi lời mời tới ${learner.displayName}.`);
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Không thể gửi lời mời lúc này.');
+    }
+  };
+
+  const handleCancelClubInvite = async (invitationId: string, inviteeName: string) => {
+    try {
+      await cancelPrivateClubInvitation(invitationId);
+      addToast('info', `Đã thu hồi lời mời gửi tới ${inviteeName}.`);
+    } catch {
+      addToast('error', 'Không thể thu hồi lời mời lúc này.');
+    }
+  };
+
+  const handleAcceptClubInvite = async (invitation: PrivateClubInvitationDoc) => {
+    if (!myUid) return;
+    setBusyInviteId(invitation.invitationId);
+    try {
+      const result = await acceptPrivateClubInvitation({
+        invitation,
+        uid: myUid,
+        existingClubIds: myClubs.map((c) => c.clubId),
+      });
+      setSelectedClubId(result.clubId);
+      if (result.alreadyMember) {
+        addToast('info', `Bạn đã là thành viên của Club "${result.clubName}".`);
+      } else {
+        addToast('success', `Chào mừng bạn gia nhập Club "${result.clubName}"!`);
+      }
+    } catch (err) {
+      addToast('error', err instanceof Error ? err.message : 'Không thể chấp nhận lời mời lúc này.');
+    } finally {
+      setBusyInviteId(null);
+    }
+  };
+
+  const handleDeclineClubInvite = async (invitation: PrivateClubInvitationDoc) => {
+    setBusyInviteId(invitation.invitationId);
+    try {
+      await declinePrivateClubInvitation(invitation.invitationId);
+      addToast('info', `Đã từ chối lời mời tham gia Club "${invitation.clubName}".`);
+    } catch {
+      addToast('error', 'Không thể từ chối lời mời lúc này.');
+    } finally {
+      setBusyInviteId(null);
+    }
+  };
+
+  const handleCopyInviteMessage = async () => {
+    if (!activeClub) return;
+    const text = `Mời bạn tham gia Club học tiếng Anh "${activeClub.name}" trên Cậu bé Pilot! Mã số vào nhóm: ${activeClub.inviteCode}`;
+    try {
+      await navigator.clipboard.writeText(text);
+      addToast('success', 'Đã sao chép tin nhắn mời kèm mã số Club.');
+    } catch {
+      addToast('info', text);
     }
   };
 
@@ -918,6 +1045,69 @@ export function PrivateClubsPage() {
         )}
       </div>
 
+      {/* Incoming Direct Club Invitations */}
+      {incomingInvites.length > 0 && (
+        <section className="rounded-2xl bg-amber-50/70 dark:bg-amber-950/25 border border-amber-200 dark:border-amber-800/70 p-4 sm:p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <UserPlus className="w-4 h-4 text-[#FF6B00] shrink-0" />
+            <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Lời mời tham gia Club riêng ({incomingInvites.length})
+            </h3>
+          </div>
+          <div className="space-y-2.5">
+            {incomingInvites.map((inv) => {
+              const isBusy = busyInviteId === inv.invitationId;
+              return (
+                <div
+                  key={inv.invitationId}
+                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 px-4 py-3"
+                >
+                  <div className="min-w-0 space-y-0.5">
+                    <div className="text-sm font-extrabold text-slate-900 dark:text-white truncate">
+                      {inv.clubName}
+                    </div>
+                    <div className="text-xs text-slate-600 dark:text-slate-400">
+                      <strong className="text-slate-800 dark:text-slate-200">{inv.inviterName}</strong> (
+                      {inv.inviterRole === 'leader' ? 'Trưởng nhóm' : 'Phó nhóm'}) mời bạn tham gia
+                      {inv.createdAtMs > 0 ? ` · ${formatTimestampVi(inv.createdAtMs)}` : ''}
+                    </div>
+                    {inv.message && (
+                      <p className="text-xs italic text-slate-700 dark:text-slate-300 pt-0.5">
+                        &ldquo;{inv.message}&rdquo;
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleDeclineClubInvite(inv)}
+                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:border-rose-300 hover:text-rose-600 dark:hover:text-rose-400 text-xs font-bold text-slate-600 dark:text-slate-300 transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                      <span>Từ chối</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => void handleAcceptClubInvite(inv)}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#E55E00] text-white text-xs font-extrabold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                      {isBusy ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Check className="w-3.5 h-3.5" />
+                      )}
+                      <span>Tham gia ngay</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Loading / Empty State */}
       {clubsLoading ? (
         <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-12 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
@@ -1066,6 +1256,20 @@ export function PrivateClubsPage() {
                     <RefreshCw className={`w-3.5 h-3.5 ${refreshingStats ? 'animate-spin' : ''}`} />
                     <span>Làm mới Exp</span>
                   </button>
+                  {isOfficer && (
+                    <button
+                      type="button"
+                      onClick={() => setInviteOpen(true)}
+                      title="Mời học viên khác tham gia Club"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FF6B00] hover:bg-[#E55E00] text-xs font-bold text-white transition-colors cursor-pointer"
+                    >
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>
+                        Mời thành viên
+                        {pendingOutgoingCount > 0 ? ` (${pendingOutgoingCount})` : ''}
+                      </span>
+                    </button>
+                  )}
                   {isOfficer && (
                     <button
                       type="button"
@@ -2441,6 +2645,18 @@ export function PrivateClubsPage() {
           authorRoleLabel={isLeader ? 'Trưởng nhóm' : 'Phó nhóm'}
           onClose={() => setAnnouncementOpen(false)}
           onSubmit={handlePostAnnouncement}
+        />
+      )}
+      {inviteOpen && activeClub && isOfficer && (
+        <InviteClubMemberModal
+          club={activeClub}
+          allLearners={leaderboard}
+          outgoingInvitations={outgoingInvites}
+          currentUid={myUid}
+          onClose={() => setInviteOpen(false)}
+          onSendInvite={handleSendClubInvite}
+          onCancelInvite={handleCancelClubInvite}
+          onCopyInviteMessage={handleCopyInviteMessage}
         />
       )}
       {reportOpen && activeClub && isOfficer && (

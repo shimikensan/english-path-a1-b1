@@ -1412,6 +1412,41 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidPrivateClubInviteId(id) {
+      return id is string && id.matches('^[a-zA-Z0-9_-]{3,196}$');
+    }
+
+    function isValidPrivateClubInvitation(data) {
+      return data.keys().hasOnly([
+          'invitationId', 'clubId', 'clubName', 'inviteCode',
+          'inviterUid', 'inviterName', 'inviterRole',
+          'inviteeUid', 'inviteeName', 'message', 'status',
+          'createdAtMs', 'respondedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasAll([
+          'invitationId', 'clubId', 'clubName', 'inviteCode',
+          'inviterUid', 'inviterName', 'inviterRole',
+          'inviteeUid', 'inviteeName', 'message', 'status',
+          'createdAtMs', 'respondedAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidPrivateClubInviteId(data.invitationId)
+        && isValidId(data.clubId) && data.clubId.size() <= 64
+        && isStr(data.clubName, 2, 80)
+        && isValidPrivateClubCode(data.inviteCode)
+        && isValidId(data.inviterUid)
+        && isStr(data.inviterName, 1, 100)
+        && data.inviterRole in ['leader', 'deputy']
+        && isValidId(data.inviteeUid)
+        && data.inviteeUid != data.inviterUid
+        && isStr(data.inviteeName, 1, 100)
+        && data.message is string && data.message.size() <= 160
+        && data.status in ['pending', 'accepted', 'declined', 'cancelled']
+        && data.createdAtMs is number && data.createdAtMs > 0
+        && data.respondedAtMs is number && data.respondedAtMs >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     function isValidPrivateClubAnnouncement(data) {
       return data.keys().hasOnly([
           'announcementId', 'clubId', 'title', 'content', 'priority', 'pinned',
@@ -3309,6 +3344,99 @@ service cloud.firestore {
       allow delete: if isValidPrivateClubCode(code) && (
         isAdmin()
         || (isActive() && resource != null && existing().leaderUid == request.auth.uid)
+      );
+    }
+
+    // --- Collection: private_club_invitations (Officer-issued Direct In-App Club Invitations) ---
+    match /private_club_invitations/{invitationId} {
+      allow get: if isValidPrivateClubInviteId(invitationId) && (
+        isAdmin()
+        || (isSignedIn() && resource == null)
+        || (
+          isSignedIn()
+          && (
+            existing().inviteeUid == request.auth.uid
+            || existing().inviterUid == request.auth.uid
+            || isPrivateClubOfficer(existing().clubId)
+          )
+        )
+      );
+      allow list: if isAdmin() || (
+        isSignedIn()
+        && (
+          existing().inviteeUid == request.auth.uid
+          || isPrivateClubOfficer(existing().clubId)
+        )
+      );
+      allow create: if isActive()
+        && isValidPrivateClubInviteId(invitationId)
+        && isValidPrivateClubInvitation(incoming())
+        && incoming().invitationId == invitationId
+        && incoming().invitationId == incoming().clubId + '_' + incoming().inviteeUid
+        && incoming().inviterUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().respondedAtMs == 0
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (incoming().inviterRole == 'leader' && isPrivateClubLeader(incoming().clubId))
+          || (incoming().inviterRole == 'deputy' && isPrivateClubDeputy(incoming().clubId))
+        )
+        && incoming().inviteCode == get(/databases/$(database)/documents/private_clubs/$(incoming().clubId)).data.inviteCode
+        && !(incoming().inviteeUid in get(/databases/$(database)/documents/private_clubs/$(incoming().clubId)).data.memberUids);
+      allow update: if isActive()
+        && isValidPrivateClubInviteId(invitationId)
+        && isValidPrivateClubInvitation(incoming())
+        && incoming().invitationId == existing().invitationId
+        && incoming().clubId == existing().clubId
+        && incoming().inviteeUid == existing().inviteeUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          // Tier 1: Invitee accepts pending invitation atomically with joining the club
+          || (
+            existing().inviteeUid == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'accepted'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
+            && request.auth.uid in getAfter(/databases/$(database)/documents/private_clubs/$(existing().clubId)).data.memberUids
+          )
+          // Tier 2: Invitee declines pending invitation
+          || (
+            existing().inviteeUid == request.auth.uid
+            && existing().status == 'pending'
+            && incoming().status == 'declined'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
+          )
+          // Tier 3: Club Officer cancels pending invitation
+          || (
+            isPrivateClubOfficer(existing().clubId)
+            && existing().status == 'pending'
+            && incoming().status == 'cancelled'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'respondedAtMs', 'updatedAt'])
+          )
+          // Tier 4: Club Officer resends / refreshes invitation with current inviteCode
+          || (
+            isPrivateClubOfficer(existing().clubId)
+            && incoming().inviterUid == request.auth.uid
+            && incoming().status == 'pending'
+            && incoming().respondedAtMs == 0
+            && (
+              (incoming().inviterRole == 'leader' && isPrivateClubLeader(existing().clubId))
+              || (incoming().inviterRole == 'deputy' && isPrivateClubDeputy(existing().clubId))
+            )
+            && incoming().inviteCode == get(/databases/$(database)/documents/private_clubs/$(existing().clubId)).data.inviteCode
+            && !(existing().inviteeUid in get(/databases/$(database)/documents/private_clubs/$(existing().clubId)).data.memberUids)
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'clubName', 'inviteCode', 'inviterUid', 'inviterName', 'inviterRole',
+              'inviteeName', 'message', 'status', 'createdAtMs', 'respondedAtMs', 'updatedAt'
+            ])
+          )
+        );
+      allow delete: if isValidPrivateClubInviteId(invitationId) && (
+        isAdmin()
+        || (isActive() && resource != null && isPrivateClubLeader(existing().clubId))
       );
     }
 

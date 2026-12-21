@@ -1079,6 +1079,26 @@ export interface PrivateClubCodeDoc {
   updatedAt?: Timestamp | Date;
 }
 
+export type PrivateClubInvitationStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';
+
+export interface PrivateClubInvitationDoc {
+  invitationId: string;
+  clubId: string;
+  clubName: string;
+  inviteCode: string;
+  inviterUid: string;
+  inviterName: string;
+  inviterRole: 'leader' | 'deputy';
+  inviteeUid: string;
+  inviteeName: string;
+  message: string;
+  status: PrivateClubInvitationStatus;
+  createdAtMs: number;
+  respondedAtMs: number;
+  createdAt?: Timestamp | Date;
+  updatedAt?: Timestamp | Date;
+}
+
 export type PrivateClubAnnouncementPriority = 'normal' | 'important';
 
 export interface PrivateClubAnnouncementDoc {

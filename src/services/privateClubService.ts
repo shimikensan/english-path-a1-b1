@@ -23,12 +23,18 @@ import type {
   PrivateClubAnnouncementPriority,
   PrivateClubCodeDoc,
   PrivateClubDoc,
+  PrivateClubInvitationDoc,
 } from '../types';
 import { toTimestampMillis } from '../utils/helpers';
 
 const INVITE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PRIVATE_CLUBS_COLLECTION = 'private_clubs';
 const PRIVATE_CLUB_CODES_COLLECTION = 'private_club_codes';
+const PRIVATE_CLUB_INVITATIONS_COLLECTION = 'private_club_invitations';
+
+export function getClubInvitationId(clubId: string, inviteeUid: string): string {
+  return `${clubId}_${inviteeUid}`.slice(0, 196);
+}
 
 export function normalizePrivateClubCode(raw: string): string {
   return raw
@@ -441,4 +447,209 @@ export async function deleteClubAnnouncement(params: {
   await deleteDoc(
     doc(db, PRIVATE_CLUBS_COLLECTION, params.clubId, 'announcements', params.announcementId)
   );
+}
+
+// =========================================================================
+// DIRECT IN-APP PRIVATE CLUB INVITATIONS
+// =========================================================================
+
+function mapClubInvitationDoc(id: string, data: PrivateClubInvitationDoc): PrivateClubInvitationDoc {
+  return {
+    ...data,
+    invitationId: data.invitationId || id,
+    inviterRole: data.inviterRole === 'leader' ? 'leader' : 'deputy',
+    message: typeof data.message === 'string' ? data.message : '',
+    createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
+    respondedAtMs: typeof data.respondedAtMs === 'number' ? data.respondedAtMs : 0,
+  };
+}
+
+export function subscribeIncomingClubInvitations(
+  inviteeUid: string,
+  onUpdate: (invitations: PrivateClubInvitationDoc[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, PRIVATE_CLUB_INVITATIONS_COLLECTION),
+    where('inviteeUid', '==', inviteeUid),
+    limit(30)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => mapClubInvitationDoc(d.id, d.data() as PrivateClubInvitationDoc))
+        .filter((inv) => inv.status === 'pending')
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      onUpdate(list);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+      } else {
+        console.error('Incoming club invitations subscription error:', err);
+      }
+    }
+  );
+}
+
+export function subscribeClubOutgoingInvitations(
+  clubId: string,
+  onUpdate: (invitations: PrivateClubInvitationDoc[]) => void,
+  onError?: (err: unknown) => void
+): Unsubscribe {
+  const q = query(
+    collection(db, PRIVATE_CLUB_INVITATIONS_COLLECTION),
+    where('clubId', '==', clubId),
+    limit(60)
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list = snapshot.docs
+        .map((d) => mapClubInvitationDoc(d.id, d.data() as PrivateClubInvitationDoc))
+        .sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+      onUpdate(list);
+    },
+    (err) => {
+      if (onError) {
+        onError(err);
+      } else {
+        console.error('Outgoing club invitations subscription error:', err);
+      }
+    }
+  );
+}
+
+export async function sendPrivateClubInvitation(params: {
+  clubId: string;
+  clubName: string;
+  inviteCode: string;
+  inviterUid: string;
+  inviterName: string;
+  inviterRole: 'leader' | 'deputy';
+  inviteeUid: string;
+  inviteeName: string;
+  message?: string;
+}): Promise<string> {
+  if (!params.inviteeUid || params.inviteeUid === params.inviterUid) {
+    throw new Error('Không thể gửi lời mời cho chính bạn.');
+  }
+  const safeClubName = truncateSafe(params.clubName, 80);
+  const safeCode = normalizePrivateClubCode(params.inviteCode);
+  if (safeClubName.length < 2 || safeCode.length < 6) {
+    throw new Error('Thông tin Club chưa hợp lệ để gửi lời mời.');
+  }
+  const safeInviterName = truncateSafe(params.inviterName || 'Phi công tập sự', 100) || 'Phi công tập sự';
+  const safeInviteeName = truncateSafe(params.inviteeName || 'Phi công tập sự', 100) || 'Phi công tập sự';
+  const safeMessage = truncateSafe(params.message ?? '', 160);
+  const invitationId = getClubInvitationId(params.clubId, params.inviteeUid);
+  const invRef = doc(db, PRIVATE_CLUB_INVITATIONS_COLLECTION, invitationId);
+
+  const existingSnap = await getDoc(invRef);
+  const nowMs = Date.now();
+
+  if (existingSnap.exists()) {
+    await updateDoc(invRef, {
+      clubName: safeClubName,
+      inviteCode: safeCode,
+      inviterUid: params.inviterUid,
+      inviterName: safeInviterName,
+      inviterRole: params.inviterRole,
+      inviteeName: safeInviteeName,
+      message: safeMessage,
+      status: 'pending',
+      createdAtMs: nowMs,
+      respondedAtMs: 0,
+      updatedAt: serverTimestamp(),
+    });
+  } else {
+    await setDoc(invRef, {
+      invitationId,
+      clubId: params.clubId,
+      clubName: safeClubName,
+      inviteCode: safeCode,
+      inviterUid: params.inviterUid,
+      inviterName: safeInviterName,
+      inviterRole: params.inviterRole,
+      inviteeUid: params.inviteeUid,
+      inviteeName: safeInviteeName,
+      message: safeMessage,
+      status: 'pending',
+      createdAtMs: nowMs,
+      respondedAtMs: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  return invitationId;
+}
+
+export async function acceptPrivateClubInvitation(params: {
+  invitation: PrivateClubInvitationDoc;
+  uid: string;
+  existingClubIds?: string[];
+}): Promise<{ clubId: string; clubName: string; alreadyMember: boolean }> {
+  const { invitation, uid } = params;
+  const invRef = doc(db, PRIVATE_CLUB_INVITATIONS_COLLECTION, invitation.invitationId);
+
+  if (params.existingClubIds?.includes(invitation.clubId)) {
+    await updateDoc(invRef, {
+      status: 'accepted',
+      respondedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+    return {
+      clubId: invitation.clubId,
+      clubName: invitation.clubName,
+      alreadyMember: true,
+    };
+  }
+
+  const normalizedCode = normalizePrivateClubCode(invitation.inviteCode);
+  const clubRef = doc(db, PRIVATE_CLUBS_COLLECTION, invitation.clubId);
+
+  try {
+    const batch = writeBatch(db);
+    batch.update(clubRef, {
+      memberUids: arrayUnion(uid),
+      lastJoinProof: `${normalizedCode}_${uid}`,
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(invRef, {
+      status: 'accepted',
+      respondedAtMs: Date.now(),
+      updatedAt: serverTimestamp(),
+    });
+    await batch.commit();
+    return {
+      clubId: invitation.clubId,
+      clubName: invitation.clubName,
+      alreadyMember: false,
+    };
+  } catch (err) {
+    if (isFirestoreQuotaError(err)) {
+      throw err;
+    }
+    throw new Error(
+      'Không thể chấp nhận lời mời này (có thể Club đã đủ thành viên tối đa, nhóm đã giải tán, hoặc Trưởng nhóm vừa đổi mã mời mới).'
+    );
+  }
+}
+
+export async function declinePrivateClubInvitation(invitationId: string): Promise<void> {
+  await updateDoc(doc(db, PRIVATE_CLUB_INVITATIONS_COLLECTION, invitationId), {
+    status: 'declined',
+    respondedAtMs: Date.now(),
+    updatedAt: serverTimestamp(),
+  });
+}
+
+export async function cancelPrivateClubInvitation(invitationId: string): Promise<void> {
+  await updateDoc(doc(db, PRIVATE_CLUB_INVITATIONS_COLLECTION, invitationId), {
+    status: 'cancelled',
+    respondedAtMs: Date.now(),
+    updatedAt: serverTimestamp(),
+  });
 }

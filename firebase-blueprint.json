@@ -2756,6 +2756,101 @@
       },
       "required": ["code", "clubId", "clubName", "leaderUid", "createdAt", "updatedAt"]
     },
+    "PrivateClubInvitation": {
+      "title": "PrivateClubInvitation",
+      "description": "Direct in-app invitation sent by a Private Club Leader or Deputy to another learner, verified against the club inviteCode and synced atomically upon acceptance.",
+      "type": "object",
+      "properties": {
+        "invitationId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 196,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clubName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "inviteCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 10,
+          "pattern": "^[A-Z0-9]+$"
+        },
+        "inviterUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "inviterRole": {
+          "type": "string",
+          "enum": ["leader", "deputy"]
+        },
+        "inviteeUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "inviteeName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "message": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "accepted", "declined", "cancelled"]
+        },
+        "createdAtMs": {
+          "type": "number"
+        },
+        "respondedAtMs": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "invitationId",
+        "clubId",
+        "clubName",
+        "inviteCode",
+        "inviterUid",
+        "inviterName",
+        "inviterRole",
+        "inviteeUid",
+        "inviteeName",
+        "message",
+        "status",
+        "createdAtMs",
+        "respondedAtMs",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
     "PrivateClubAnnouncement": {
       "title": "PrivateClubAnnouncement",
       "description": "Group announcements posted by a Private Club Leader or Deputy and readable only by current club members.",
@@ -3170,6 +3265,10 @@
     "/private_club_codes/{code}": {
       "schema": { "$ref": "#/entities/PrivateClubCode" },
       "description": "Non-listable exact-match invite code directory for joining Private Clubs securely."
+    },
+    "/private_club_invitations/{invitationId}": {
+      "schema": { "$ref": "#/entities/PrivateClubInvitation" },
+      "description": "Direct in-app Private Club invitations scoped strictly to the invited learner, the club's Leader/Deputies, and admins."
     },
     "/private_clubs/{clubId}/announcements/{announcementId}": {
       "schema": { "$ref": "#/entities/PrivateClubAnnouncement" },
