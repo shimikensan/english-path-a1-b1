@@ -107,9 +107,12 @@ import {
 import { sanitizeAvatarUrl } from '../utils/avatarImage';
 import {
   calculateMonthlyExpHistoryMap,
+  calculateWeeklyExpHistoryMap,
   computeExpBreakdown,
   mergeMonthlyExpHistory,
+  mergeWeeklyExpHistory,
   sanitizeMonthlyExpHistory,
+  sanitizeWeeklyExpHistory,
 } from '../utils/experiencePoints';
 import {
   calculateUpdatedStreak,
@@ -1203,6 +1206,7 @@ export async function syncUserLeaderboardEntry(entry: {
   expPoints?: number;
   weeklyActivityExp?: number;
   weeklyExpWeekKey?: string;
+  weeklyExpHistorySeed?: Record<string, number>;
   monthlyActivityExp?: number;
   monthlyExpMonthKey?: string;
   monthlyExpHistorySeed?: Record<string, number>;
@@ -1220,6 +1224,7 @@ export async function syncUserLeaderboardEntry(entry: {
   weeklyExp?: number;
   weeklyExpWeekKey?: string;
   weeklyExpBaseline?: number;
+  weeklyExpHistory?: Record<string, number>;
   monthlyExp?: number;
   monthlyExpMonthKey?: string;
   monthlyExpBaseline?: number;
@@ -1317,6 +1322,7 @@ export async function syncUserLeaderboardEntry(entry: {
       weeklyExp?: number;
       weeklyExpWeekKey?: string;
       weeklyExpBaseline?: number;
+      weeklyExpHistory?: Record<string, number>;
       monthlyExp?: number;
       monthlyExpMonthKey?: string;
       monthlyExpBaseline?: number;
@@ -1404,6 +1410,30 @@ export async function syncUserLeaderboardEntry(entry: {
         resolvedMetrics.weeklyExp = nextWeeklyExp;
         resolvedMetrics.weeklyExpWeekKey = entry.weeklyExpWeekKey;
         resolvedMetrics.weeklyExpBaseline = existingExpBaseline;
+
+        const priorWeeklySnapshotMap: Record<string, number> = {};
+        if (
+          typeof existingData.weeklyExpWeekKey === 'string' &&
+          /^[0-9]{4}-W[0-5][0-9]$/.test(existingData.weeklyExpWeekKey) &&
+          typeof existingData.weeklyExp === 'number' &&
+          Number.isFinite(existingData.weeklyExp) &&
+          existingData.weeklyExp >= 0
+        ) {
+          priorWeeklySnapshotMap[existingData.weeklyExpWeekKey] = Math.min(
+            100000000,
+            Math.floor(existingData.weeklyExp)
+          );
+        }
+        const mergedWeeklyHistory = mergeWeeklyExpHistory(
+          existingData.weeklyExpHistory,
+          priorWeeklySnapshotMap,
+          entry.weeklyExpHistorySeed,
+          { [entry.weeklyExpWeekKey]: nextWeeklyExp }
+        );
+        if (Object.keys(mergedWeeklyHistory).length > 0) {
+          updatePayload.weeklyExpHistory = mergedWeeklyHistory;
+          resolvedMetrics.weeklyExpHistory = mergedWeeklyHistory;
+        }
       }
 
       if (safeExpPoints !== undefined && expMonthKeyValid && entry.monthlyExpMonthKey) {
@@ -1501,6 +1531,14 @@ export async function syncUserLeaderboardEntry(entry: {
         resolvedMetrics.weeklyExp = nextWeeklyExp;
         resolvedMetrics.weeklyExpWeekKey = entry.weeklyExpWeekKey;
         resolvedMetrics.weeklyExpBaseline = expWeekBase;
+
+        const mergedWeeklyHistory = mergeWeeklyExpHistory(entry.weeklyExpHistorySeed, {
+          [entry.weeklyExpWeekKey]: nextWeeklyExp,
+        });
+        if (Object.keys(mergedWeeklyHistory).length > 0) {
+          createPayload.weeklyExpHistory = mergedWeeklyHistory;
+          resolvedMetrics.weeklyExpHistory = mergedWeeklyHistory;
+        }
       }
       if (safeExpPoints !== undefined && expMonthKeyValid && entry.monthlyExpMonthKey) {
         const expMonthBase = Math.max(0, safeExpPoints - safeActivityMonthlyExp);
@@ -1600,6 +1638,7 @@ export async function adminSyncAllUsersLeaderboard(
         lessonCompleted: Boolean(p.lessonCompleted),
         quizBestScore: typeof p.quizBestScore === 'number' ? p.quizBestScore : 0,
         quizAttempts: typeof p.quizAttempts === 'number' ? p.quizAttempts : 0,
+        ...(p.lastStudyAt ? { lastStudyAt: p.lastStudyAt } : {}),
       };
       if (!p.lessonCompleted) return;
       if (validLessonIds.size > 0 && !validLessonIds.has(p.lessonId)) return;
@@ -1638,6 +1677,7 @@ export async function adminSyncAllUsersLeaderboard(
         exampleVi: v.exampleVi ?? '',
         isFavorite: Boolean(v.isFavorite),
         isLearned: Boolean(v.isLearned),
+        ...(v.updatedAt ? { updatedAt: v.updatedAt } : {}),
       };
     });
 
@@ -1670,6 +1710,7 @@ export async function adminSyncAllUsersLeaderboard(
         wrongAnswers: typeof q.wrongAnswers === 'number' ? q.wrongAnswers : 0,
         rating: q.rating ?? 'Good',
         durationSeconds: typeof q.durationSeconds === 'number' ? q.durationSeconds : 0,
+        ...(q.completedAt ? { completedAt: q.completedAt } : {}),
       });
     });
 
@@ -1855,6 +1896,25 @@ export async function adminSyncAllUsersLeaderboard(
           );
         }
       }
+      const computedWeeklyHistory = calculateWeeklyExpHistoryMap({
+        lessons: effectiveLessons,
+        progressMap: progressMapByUid.get(uid) ?? {},
+        vocabMap: vocabMapByUid.get(uid) ?? {},
+        quizResults: quizResultsByUid.get(uid) ?? [],
+        toMillis: toTimestampMillis,
+      });
+      const existingCurrentWeekPair: Record<string, number> =
+        typeof payload.weeklyExpWeekKey === 'string' && typeof payload.weeklyExp === 'number'
+          ? { [payload.weeklyExpWeekKey]: payload.weeklyExp }
+          : {};
+      const mergedWeeklyHistory = mergeWeeklyExpHistory(
+        sanitizeWeeklyExpHistory(existingEntry?.weeklyExpHistory),
+        existingCurrentWeekPair,
+        computedWeeklyHistory
+      );
+      if (Object.keys(mergedWeeklyHistory).length > 0) {
+        payload.weeklyExpHistory = mergedWeeklyHistory;
+      }
       const computedMonthlyHistory = calculateMonthlyExpHistoryMap({
         lessons: effectiveLessons,
         progressMap: progressMapByUid.get(uid) ?? {},
@@ -1917,6 +1977,12 @@ export async function adminSyncAllUsersLeaderboard(
       const nextHistoryKey = next.monthlyExpHistory
         ? JSON.stringify(next.monthlyExpHistory)
         : '';
+      const existingWeeklyHistoryKey = existing.weeklyExpHistory
+        ? JSON.stringify(sanitizeWeeklyExpHistory(existing.weeklyExpHistory))
+        : '';
+      const nextWeeklyHistoryKey = next.weeklyExpHistory
+        ? JSON.stringify(next.weeklyExpHistory)
+        : '';
       return (
         existing.displayName !== next.displayName ||
         existing.currentLevel !== next.currentLevel ||
@@ -1934,6 +2000,7 @@ export async function adminSyncAllUsersLeaderboard(
         (nextLastMs !== null && existingLastMs !== nextLastMs) ||
         existingPilotKey !== nextPilotKey ||
         existingHistoryKey !== nextHistoryKey ||
+        existingWeeklyHistoryKey !== nextWeeklyHistoryKey ||
         existing.isPublic !== true
       );
     });

@@ -23,10 +23,12 @@ import {
 } from '../data/dailyCheckIn';
 import {
   calculateMonthlyExpHistoryMap,
+  calculateWeeklyExpHistoryMap,
   calculateWindowActivityExp,
   computeExpBreakdown,
   getPilotExpLevel,
   mergeMonthlyExpHistory,
+  mergeWeeklyExpHistory,
   type ExpBreakdown,
   type PilotExpLevelInfo,
 } from '../utils/experiencePoints';
@@ -1582,6 +1584,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       windowEndMs: monthInfo.monthEndMs,
       toMillis: toTimestampMillis,
     });
+    const weeklyExpHistorySeed = calculateWeeklyExpHistoryMap({
+      lessons: publishedLessons,
+      progressMap,
+      vocabMap,
+      quizResults,
+      toMillis: toTimestampMillis,
+    });
+    const weeklyHistorySig = Object.entries(weeklyExpHistorySeed)
+      .slice(0, 6)
+      .map(([k, v]) => `${k}:${v}`)
+      .join(',');
     const monthlyExpHistorySeed = calculateMonthlyExpHistoryMap({
       lessons: publishedLessons,
       progressMap,
@@ -1637,6 +1650,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyActivityGems,
       weekInfo.weekKey,
       weeklyActivityExp,
+      weeklyHistorySig,
       monthlyActivityExp,
       monthInfo.monthKey,
       monthlyHistorySig,
@@ -1670,6 +1684,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       weeklyGemsWeekKey: weekInfo.weekKey,
       weeklyActivityExp,
       weeklyExpWeekKey: weekInfo.weekKey,
+      weeklyExpHistorySeed,
       monthlyActivityExp,
       monthlyExpMonthKey: monthInfo.monthKey,
       monthlyExpHistorySeed,
@@ -1704,6 +1719,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
             weeklyExp: resolvedMetrics?.weeklyExp ?? weeklyActivityExp,
             weeklyExpWeekKey: resolvedMetrics?.weeklyExpWeekKey ?? weekInfo.weekKey,
             weeklyExpBaseline: resolvedMetrics?.weeklyExpBaseline,
+            weeklyExpHistory:
+              resolvedMetrics?.weeklyExpHistory ??
+              mergeWeeklyExpHistory(weeklyExpHistorySeed, {
+                [weekInfo.weekKey]: resolvedMetrics?.weeklyExp ?? weeklyActivityExp,
+              }),
             monthlyExp: resolvedMetrics?.monthlyExp ?? monthlyActivityExp,
             monthlyExpMonthKey: resolvedMetrics?.monthlyExpMonthKey ?? monthInfo.monthKey,
             monthlyExpBaseline: resolvedMetrics?.monthlyExpBaseline,
@@ -1737,6 +1757,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
                       weeklyExp: resolvedMetrics?.weeklyExp ?? Math.max(e.weeklyExp ?? 0, weeklyActivityExp),
                       weeklyExpWeekKey: resolvedMetrics?.weeklyExpWeekKey ?? weekInfo.weekKey,
                       weeklyExpBaseline: resolvedMetrics?.weeklyExpBaseline ?? e.weeklyExpBaseline,
+                      weeklyExpHistory:
+                        resolvedMetrics?.weeklyExpHistory ??
+                        mergeWeeklyExpHistory(e.weeklyExpHistory, weeklyExpHistorySeed, {
+                          [weekInfo.weekKey]:
+                            resolvedMetrics?.weeklyExp ??
+                            Math.max(e.weeklyExp ?? 0, weeklyActivityExp),
+                        }),
                       monthlyExp: resolvedMetrics?.monthlyExp ?? Math.max(e.monthlyExp ?? 0, monthlyActivityExp),
                       monthlyExpMonthKey: resolvedMetrics?.monthlyExpMonthKey ?? monthInfo.monthKey,
                       monthlyExpBaseline: resolvedMetrics?.monthlyExpBaseline ?? e.monthlyExpBaseline,

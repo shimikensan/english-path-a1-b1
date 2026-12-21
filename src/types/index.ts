@@ -253,6 +253,7 @@ export interface LeaderboardEntryDoc {
   weeklyExp?: number;
   weeklyExpWeekKey?: string;
   weeklyExpBaseline?: number;
+  weeklyExpHistory?: Record<string, number>;
   monthlyExp?: number;
   monthlyExpMonthKey?: string;
   monthlyExpBaseline?: number;

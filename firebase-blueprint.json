@@ -585,6 +585,10 @@
           "type": "number",
           "description": "Snapshot of cumulative expPoints at the start of weeklyExpWeekKey to track incremental weekly Exp gains accurately."
         },
+        "weeklyExpHistory": {
+          "type": "object",
+          "description": "Compact map (max 24 entries) mapping YYYY-Www ISO week keys to active learning Exp earned during each week for Private Club weekly Hall of Fame filtering and statistics."
+        },
         "monthlyExp": {
           "type": "number",
           "description": "Active learning Experience Points (Exp) earned during the calendar month specified by monthlyExpMonthKey."

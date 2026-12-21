@@ -179,6 +179,54 @@ export function getCurrentIsoWeekInfo(now = new Date()): IsoWeekInfo {
   };
 }
 
+export function getIsoWeekInfoFromKey(weekKey: string, fallbackNow = new Date()): IsoWeekInfo {
+  const match = /^([0-9]{4})-W([0-5][0-9])$/.exec(weekKey.trim());
+  if (!match) {
+    return getCurrentIsoWeekInfo(fallbackNow);
+  }
+  const isoYear = Number(match[1]);
+  const weekNum = Number(match[2]);
+  if (weekNum < 1 || weekNum > 53) {
+    return getCurrentIsoWeekInfo(fallbackNow);
+  }
+  const jan4 = new Date(isoYear, 0, 4);
+  const jan4Day = jan4.getDay() === 0 ? 7 : jan4.getDay();
+  const week1Monday = new Date(isoYear, 0, 4 - (jan4Day - 1));
+  const targetMonday = new Date(
+    week1Monday.getFullYear(),
+    week1Monday.getMonth(),
+    week1Monday.getDate() + (weekNum - 1) * 7
+  );
+  return getCurrentIsoWeekInfo(targetMonday);
+}
+
+export function getRecentIsoWeekKeys(count = 16, now = new Date()): string[] {
+  const safeCount = Math.max(1, Math.min(26, Math.floor(count)));
+  const currentInfo = getCurrentIsoWeekInfo(now);
+  const baseMonday = new Date(currentInfo.weekStartMs);
+  const out: string[] = [];
+  for (let i = 0; i < safeCount; i += 1) {
+    const d = new Date(baseMonday.getFullYear(), baseMonday.getMonth(), baseMonday.getDate() - i * 7);
+    const key = getCurrentIsoWeekInfo(d).weekKey;
+    if (!out.includes(key)) {
+      out.push(key);
+    }
+  }
+  return out;
+}
+
+export function getPreviousIsoWeekKey(weekKey: string): string {
+  const info = getIsoWeekInfoFromKey(weekKey);
+  const monday = new Date(info.weekStartMs);
+  const prevMonday = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() - 7);
+  return getCurrentIsoWeekInfo(prevMonday).weekKey;
+}
+
+export function formatIsoWeekKeyShortVi(weekKey: string): string {
+  const info = getIsoWeekInfoFromKey(weekKey);
+  return `Tuần ${info.weekNumber}`;
+}
+
 export interface MonthWindowInfo {
   monthKey: string;
   year: number;

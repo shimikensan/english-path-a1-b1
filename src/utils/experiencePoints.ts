@@ -4,6 +4,7 @@ import type {
   UserProgressDoc,
   UserVocabularyDoc,
 } from '../types';
+import { getCurrentIsoWeekInfo } from './helpers';
 
 export interface ExpBreakdown {
   fromLessons: number;
@@ -232,21 +233,154 @@ export function calculateWindowActivityExp(params: {
 
 /**
  * Resolves a learner's Weekly Exp for the specified ISO week key (e.g. "2026-W50").
- * Returns 0 if the learner has not synced activity during this week yet.
+ * Checks both the active `weeklyExp` / `weeklyExpWeekKey` pair and `weeklyExpHistory`.
  */
 export function resolveLeaderboardWeeklyExp(
-  entry: { weeklyExp?: number; weeklyExpWeekKey?: string },
+  entry: {
+    weeklyExp?: number;
+    weeklyExpWeekKey?: string;
+    weeklyExpHistory?: Record<string, number>;
+  },
   currentWeekKey: string
 ): number {
+  return resolveLeaderboardWeeklyExpForWeek(entry, currentWeekKey);
+}
+
+export const WEEKLY_EXP_HISTORY_MAX_KEYS = 24;
+const WEEK_KEY_PATTERN = /^[0-9]{4}-W[0-5][0-9]$/;
+
+/**
+ * Sanitizes a YYYY-Www -> Exp history map, keeping only valid ISO week keys with
+ * non-negative integer values capped to the newest 24 weeks.
+ */
+export function sanitizeWeeklyExpHistory(
+  raw: unknown,
+  maxEntries = WEEKLY_EXP_HISTORY_MAX_KEYS
+): Record<string, number> {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return {};
+  }
+  const entries: Array<[string, number]> = [];
+  for (const [key, val] of Object.entries(raw as Record<string, unknown>)) {
+    if (!WEEK_KEY_PATTERN.test(key)) continue;
+    const weekNum = Number(key.slice(-2));
+    if (weekNum < 1 || weekNum > 53) continue;
+    const num = typeof val === 'number' ? val : Number(val);
+    if (!Number.isFinite(num) || num < 0) continue;
+    const safeVal = Math.max(0, Math.min(100000000, Math.floor(num)));
+    entries.push([key, safeVal]);
+  }
+  entries.sort((a, b) => b[0].localeCompare(a[0]));
+  const out: Record<string, number> = {};
+  for (const [k, v] of entries.slice(0, Math.max(1, Math.min(24, maxEntries)))) {
+    out[k] = v;
+  }
+  return out;
+}
+
+/**
+ * Merges multiple weekly EXP history maps monotonically (taking Math.max per week)
+ * and trims to the newest 24 weeks.
+ */
+export function mergeWeeklyExpHistory(
+  ...maps: Array<Record<string, number> | undefined | null>
+): Record<string, number> {
+  const acc: Record<string, number> = {};
+  for (const map of maps) {
+    const clean = sanitizeWeeklyExpHistory(map);
+    for (const [key, val] of Object.entries(clean)) {
+      acc[key] = Math.max(acc[key] ?? 0, val);
+    }
+  }
+  return sanitizeWeeklyExpHistory(acc);
+}
+
+/**
+ * Computes genuine active learning Experience Points (Exp) bucketed by ISO week
+ * (YYYY-Www) from lesson progress, learned vocabulary, and quiz attempt timestamps.
+ */
+export function calculateWeeklyExpHistoryMap(params: {
+  lessons: LessonDoc[];
+  progressMap: Record<string, UserProgressDoc>;
+  vocabMap: Record<string, UserVocabularyDoc>;
+  quizResults: QuizResultDoc[];
+  toMillis: (value: unknown) => number | null;
+  maxWeeks?: number;
+}): Record<string, number> {
+  const { lessons, progressMap, vocabMap, quizResults, toMillis, maxWeeks = 18 } = params;
+
+  const lessonById = new Map<string, LessonDoc>();
+  for (const l of lessons) {
+    lessonById.set(l.lessonId, l);
+  }
+
+  const totals: Record<string, number> = {};
+  const addToWeek = (ts: unknown, delta: number) => {
+    if (delta <= 0) return;
+    const ms = toMillis(ts);
+    if (ms === null) return;
+    const d = new Date(ms);
+    if (Number.isNaN(d.getTime())) return;
+    const key = getCurrentIsoWeekInfo(d).weekKey;
+    if (!WEEK_KEY_PATTERN.test(key)) return;
+    totals[key] = Math.min(100000000, (totals[key] ?? 0) + Math.floor(delta));
+  };
+
+  for (const prog of Object.values(progressMap)) {
+    const lesson = lessonById.get(prog.lessonId);
+    if (prog.lessonCompleted) {
+      addToWeek(
+        prog.lastStudyAt,
+        lesson ? getLessonExpReward(lesson) : (LEVEL_BASE_EXP[prog.levelId] ?? 60) + 25
+      );
+    } else if ((prog.vocabularyLearned?.length ?? 0) >= 3) {
+      addToWeek(prog.lastStudyAt, 15);
+    }
+  }
+
+  for (const v of Object.values(vocabMap)) {
+    if (v.isLearned) {
+      addToWeek(v.updatedAt, 10);
+    }
+  }
+
+  for (const r of quizResults) {
+    const clampedScore = Math.max(0, Math.min(100, Number(r.score) || 0));
+    const accuracyExp = Math.round((clampedScore / 100) * 40);
+    const perfectBonus = clampedScore >= 100 ? 20 : 0;
+    addToWeek(r.completedAt, 20 + accuracyExp + perfectBonus);
+  }
+
+  return sanitizeWeeklyExpHistory(totals, maxWeeks);
+}
+
+/**
+ * Resolves a learner's Weekly Exp for any specified ISO week key (e.g. "2026-W50").
+ * Checks both the active `weeklyExp` / `weeklyExpWeekKey` pair and the `weeklyExpHistory` map.
+ */
+export function resolveLeaderboardWeeklyExpForWeek(
+  entry: {
+    weeklyExp?: number;
+    weeklyExpWeekKey?: string;
+    weeklyExpHistory?: Record<string, number>;
+  },
+  weekKey: string
+): number {
+  if (!WEEK_KEY_PATTERN.test(weekKey)) return 0;
+  let best = 0;
   if (
-    entry.weeklyExpWeekKey === currentWeekKey &&
+    entry.weeklyExpWeekKey === weekKey &&
     typeof entry.weeklyExp === 'number' &&
     Number.isFinite(entry.weeklyExp) &&
     entry.weeklyExp >= 0
   ) {
-    return Math.min(100000000, Math.floor(entry.weeklyExp));
+    best = Math.max(best, Math.min(100000000, Math.floor(entry.weeklyExp)));
   }
-  return 0;
+  const histVal = entry.weeklyExpHistory?.[weekKey];
+  if (typeof histVal === 'number' && Number.isFinite(histVal) && histVal >= 0) {
+    best = Math.max(best, Math.min(100000000, Math.floor(histVal)));
+  }
+  return best;
 }
 
 /**

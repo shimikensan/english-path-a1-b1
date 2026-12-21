@@ -234,6 +234,21 @@ service cloud.firestore {
         && p.get('aircraft', '') is string && p.get('aircraft', '').size() <= 64;
     }
 
+    function isValidWeeklyExpHistory(m) {
+      return m is map
+        && m.size() <= 24
+        && (
+          m.size() == 0
+          || (
+            m.keys()[0] is string
+            && m.keys()[0].matches('^[0-9]{4}-W[0-5][0-9]$')
+            && m[m.keys()[0]] is number
+            && m[m.keys()[0]] >= 0
+            && m[m.keys()[0]] <= 100000000
+          )
+        );
+    }
+
     function isValidMonthlyExpHistory(m) {
       return m is map
         && m.size() <= 24
@@ -254,7 +269,7 @@ service cloud.firestore {
           'uid', 'displayName', 'currentLevel', 'completedLessons', 'totalLessons',
           'completionPercent', 'learnedVocabCount', 'averageQuizScore', 'streakDays',
           'gemsEarned', 'availableGems', 'weeklyGems', 'weeklyGemsWeekKey', 'weeklyGemsBaseline',
-          'expPoints', 'weeklyExp', 'weeklyExpWeekKey', 'weeklyExpBaseline',
+          'expPoints', 'weeklyExp', 'weeklyExpWeekKey', 'weeklyExpBaseline', 'weeklyExpHistory',
           'monthlyExp', 'monthlyExpMonthKey', 'monthlyExpBaseline', 'monthlyExpHistory',
           'totalAccessSeconds', 'firstLoginAt', 'lastLoginAt', 'pilotEquipped', 'earnedBadges', 'avatarUrl', 'isPublic', 'updatedAt'
         ])
@@ -276,6 +291,7 @@ service cloud.firestore {
         && data.get('weeklyExp', 0) >= 0 && data.get('weeklyExp', 0) <= 100000000
         && data.get('weeklyExpWeekKey', '2026-W01').matches('^[0-9]{4}-W[0-5][0-9]$')
         && data.get('weeklyExpBaseline', 0) >= 0 && data.get('weeklyExpBaseline', 0) <= 100000000
+        && (!('weeklyExpHistory' in data) || isValidWeeklyExpHistory(data.weeklyExpHistory))
         && data.get('monthlyExp', 0) >= 0 && data.get('monthlyExp', 0) <= 100000000
         && data.get('monthlyExpMonthKey', '2026-01').matches('^[0-9]{4}-(0[1-9]|1[0-2])$')
         && data.get('monthlyExpBaseline', 0) >= 0 && data.get('monthlyExpBaseline', 0) <= 100000000
