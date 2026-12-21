@@ -1,5 +1,16 @@
 import type { LessonDoc } from '../types';
 import { buildLesson, type LessonBlueprint } from './lessonBuilder';
+import {
+  GUARD_01_EXTRA_PATTERNS,
+  GUARD_01_EXTRA_VOCAB,
+  GUARD_02_EXTRA_PATTERNS,
+  GUARD_02_EXTRA_VOCAB,
+  GUARD_03_EXTRA_PATTERNS,
+  GUARD_03_EXTRA_VOCAB,
+  GUARD_EXTRA_ACRONYMS,
+  GUARD_EXTRA_BLUEPRINTS,
+  GUARD_EXTRA_SCENARIOS,
+} from './lessonsGuardDutyExpanded';
 
 export type EspTrackId = 'guard_duty' | 'ew_uav' | 'security' | 'food_testing';
 
@@ -53,7 +64,14 @@ export const ESP_TRACKS: EspTrackMeta[] = [
       'Rà quét sự kiện đặc biệt quan trọng, TSCM & xử lý tình huống khẩn cấp (Contingency)',
     ],
     bannerImage: '/src/assets/images/esp_track_guard_duty_1797835085417.jpg',
-    lessonIds: ['esp_guard_01', 'esp_guard_02', 'esp_guard_03'],
+    lessonIds: [
+      'esp_guard_01',
+      'esp_guard_02',
+      'esp_guard_03',
+      'esp_guard_04',
+      'esp_guard_05',
+      'esp_guard_06',
+    ],
   },
   {
     id: 'ew_uav',
@@ -241,6 +259,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
         'Conduct a tactical radio check on the primary channel before departure.',
         'Thực hiện kiểm tra liên lạc bộ đàm trên kênh chính trước khi xuất phát.',
       ],
+      ...GUARD_01_EXTRA_VOCAB,
     ],
     sentencePatterns: [
       [
@@ -298,6 +317,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
         'Copy Alpha. Motorcade standing by for Principal embussing.',
         'Đã rõ Alpha. Đoàn xe sẵn sàng đón yếu nhân lên xe.',
       ],
+      ...GUARD_01_EXTRA_PATTERNS,
     ],
     grammar: {
       title: 'Câu mệnh lệnh ngắn & Thì hiện tại tiếp diễn trong khẩu lệnh hộ tống bộ đàm',
@@ -563,6 +583,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
         'Motion sensors triggered a perimeter breach alert at Sector North.',
         'Cảm biến chuyển động đã kích hoạt báo động xâm nhập vành đai tại Khu vực Bắc.',
       ],
+      ...GUARD_02_EXTRA_VOCAB,
     ],
     sentencePatterns: [
       [
@@ -620,6 +641,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
         'Visual locked. Alerting all outer perimeter posts to keep eyes on target.',
         'Đã khóa mục tiêu bằng mắt. Đang báo các chốt vành đai ngoài theo dõi chặt.',
       ],
+      ...GUARD_02_EXTRA_PATTERNS,
     ],
     grammar: {
       title: 'Cấu trúc quy định bắt buộc (Only ... may / must be + V3) tại chốt kiểm soát',
@@ -890,6 +912,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
         'Wait for the official all-clear signal before reopening the main lobby.',
         'Chờ tín hiệu xác nhận an toàn chính thức trước khi mở lại sảnh chính.',
       ],
+      ...GUARD_03_EXTRA_VOCAB,
     ],
     sentencePatterns: [
       [
@@ -947,6 +970,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
         'Confirmed. Log final timestamps before releasing the barrier.',
         'Xác nhận. Ghi lại mốc thời gian cuối cùng trước khi mở rào chắn.',
       ],
+      ...GUARD_03_EXTRA_PATTERNS,
     ],
     grammar: {
       title: 'Câu điều kiện khẩn cấp (If / In the event of) & Thì hiện tại hoàn thành báo cáo bàn giao',
@@ -1080,6 +1104,7 @@ const ESP_BLUEPRINTS: LessonBlueprint[] = [
       },
     ],
   },
+  ...GUARD_EXTRA_BLUEPRINTS,
   // =========================================================================
   // CHUYÊN NGÀNH 2: CHẾ ÁP THÔNG TIN VÔ TUYẾN ĐIỆN & PHÁT HIỆN, CHẾ ÁP UAV
   // =========================================================================
@@ -3986,6 +4011,7 @@ export const ESP_ACRONYMS: EspAcronymItem[] = [
     meaningVi: 'Quy trình thao tác chuẩn',
     usageVi: 'Quy chuẩn bắt buộc áp dụng thống nhất tại chốt gác, đoàn xe và sự kiện cấp nhà nước.',
   },
+  ...GUARD_EXTRA_ACRONYMS,
 
   // EW & UAV (9)
   {
@@ -4278,6 +4304,7 @@ export const ESP_SCENARIOS: EspScenarioItem[] = [
     keyPhraseEn: 'Initiate immediate lockdown, activate Contingency Plan, and prepare emergency evacuation via the alternate route.',
     keyPhraseVi: 'Phong tỏa ngay lập tức, kích hoạt phương án khẩn cấp và sẵn sàng sơ tán qua tuyến dự phòng.',
   },
+  ...GUARD_EXTRA_SCENARIOS,
 
   // EW & UAV (3 scenarios)
   {
