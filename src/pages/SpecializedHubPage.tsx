@@ -26,6 +26,11 @@ import {
   TabActiveIndicator,
   useTabDirection,
 } from '../components/MotionTabTransition';
+import {
+  GuardDutyFinalQuiz,
+  loadGuardDutyQuizStats,
+  type GuardDutyQuizSavedStats,
+} from '../components/specialized/GuardDutyFinalQuiz';
 import { VisualVocabDeck } from '../components/specialized/VisualVocabDeck';
 import { useApp } from '../context/AppContext';
 import {
@@ -33,6 +38,7 @@ import {
   ESP_SCENARIOS,
   ESP_TRACKS,
   ESP_VISUAL_CARDS,
+  GUARD_DUTY_FINAL_QUIZ,
   type EspTrackId,
 } from '../data';
 import type { LessonTab, VocabularyItem } from '../types';
@@ -49,7 +55,7 @@ interface SpecializedHubPageProps {
   onOpenLesson: (lessonId: string, tab?: LessonTab) => void;
 }
 
-type WorkspaceTab = 'lessons' | 'visual_cards' | 'acronyms' | 'scenarios' | 'listening';
+type WorkspaceTab = 'lessons' | 'visual_cards' | 'acronyms' | 'scenarios' | 'listening' | 'final_quiz';
 
 const TRACK_ICONS: Record<EspTrackId, React.ComponentType<{ className?: string }>> = {
   guard_duty: ShieldCheck,
@@ -65,7 +71,8 @@ interface ListeningQuestion {
 }
 
 export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
-  const { lessons, progressMap, vocabMap } = useApp();
+  const { profile, firebaseUser, lessons, progressMap, vocabMap } = useApp();
+  const currentUid = profile?.uid ?? firebaseUser?.uid;
   const [selectedTrackId, setSelectedTrackId] = useState<EspTrackId>('guard_duty');
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('lessons');
   const workspaceTabDirection = useTabDirection(workspaceTab, [
@@ -74,9 +81,13 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
     'acronyms',
     'scenarios',
     'listening',
+    'final_quiz',
   ] as const);
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [accent, setAccent] = useState<SpeechAccent>('en-US');
+  const [guardQuizStats, setGuardQuizStats] = useState<GuardDutyQuizSavedStats | null>(() =>
+    loadGuardDutyQuizStats(currentUid)
+  );
 
   // Acronym search & reveal state
   const [acronymSearch, setAcronymSearch] = useState('');
@@ -183,6 +194,10 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [trackVocabulary, drillSeed]);
 
+  useEffect(() => {
+    setGuardQuizStats(loadGuardDutyQuizStats(currentUid));
+  }, [currentUid]);
+
   // Reset interactive sub-states when switching specialization track
   useEffect(() => {
     setAcronymSearch('');
@@ -194,6 +209,9 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
     setDrillSelectedOpt(null);
     setDrillScore(0);
     setDrillFinished(false);
+    if (selectedTrackId !== 'guard_duty') {
+      setWorkspaceTab((prev) => (prev === 'final_quiz' ? 'lessons' : prev));
+    }
   }, [selectedTrackId]);
 
   const activeScenario = trackScenarios[scenarioIdx] || trackScenarios[0];
@@ -437,6 +455,15 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
                   label: 'Luyện nghe thuật ngữ',
                   icon: Headphones,
                 },
+                ...(selectedTrackId === 'guard_duty'
+                  ? [
+                      {
+                        id: 'final_quiz' as const,
+                        label: `Kiểm tra tổng hợp (${GUARD_DUTY_FINAL_QUIZ.length})`,
+                        icon: ClipboardCheck,
+                      },
+                    ]
+                  : []),
               ] as const
             ).map((tab) => {
               const TabIcon = tab.icon;
@@ -470,6 +497,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
         <AnimatedTabPanel activeKey={`${selectedTrackId}-${workspaceTab}`} direction={workspaceTabDirection}>
         {/* TAB 1: SPECIALIZED LESSONS */}
         {workspaceTab === 'lessons' && (
+          <>
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
             {trackLessons.map((lesson, idx) => {
               const prog = progressMap[lesson.lessonId];
@@ -582,6 +610,38 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
               );
             })}
           </div>
+          {selectedTrackId === 'guard_duty' && (
+            <div className="mt-5 rounded-2xl bg-gradient-to-br from-[#07111F] via-[#0D1F38] to-[#132B4D] border border-[#FF6B00]/45 p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 text-white">
+              <div className="space-y-1.5 max-w-2xl">
+                <div className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#FF8524]">
+                  <ClipboardCheck className="w-4 h-4" />
+                  <span>BÀI KIỂM TRA TỔNG HỢP · TÌNH HUỐNG THỰC TẾ</span>
+                </div>
+                <h4 className="text-base sm:text-lg font-extrabold tracking-tight">
+                  Quiz tổng hợp kiến thức Công tác Cảnh vệ ({GUARD_DUTY_FINAL_QUIZ.length} câu tiếng Anh)
+                </h4>
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Luyện phản xạ qua 15 tình huống thực tế (có nghe giọng Mỹ/Anh): bảo vệ yếu nhân, kiểm soát 3 vành đai an ninh, rà quét TSCM, drone lạ và sơ tán khẩn cấp.
+                </p>
+              </div>
+              <div className="flex flex-col sm:flex-row md:flex-col items-stretch sm:items-center md:items-end gap-2 shrink-0">
+                {guardQuizStats && (
+                  <span className="text-xs font-semibold text-emerald-300 tabular-nums">
+                    Điểm cao nhất: {guardQuizStats.bestScore}% ({guardQuizStats.bestCorrect}/{guardQuizStats.bestTotal}) · {guardQuizStats.attempts} lần
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceTab('final_quiz')}
+                  className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#FF6B00] hover:bg-[#FF7E1F] text-white text-xs sm:text-sm font-bold transition-colors shadow-[0_0_18px_rgba(255,107,0,0.28)] cursor-pointer whitespace-nowrap"
+                >
+                  <span>{guardQuizStats ? 'Làm lại bài kiểm tra' : 'Bắt đầu kiểm tra tổng hợp'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+          )}
+          </>
         )}
 
         {/* TAB 2: VISUAL ILLUSTRATED VOCABULARY CARDS */}
@@ -1052,6 +1112,14 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
               </div>
             ) : null}
           </div>
+        )}
+        {/* TAB 6: GUARD DUTY COMPREHENSIVE SITUATIONAL QUIZ */}
+        {workspaceTab === 'final_quiz' && selectedTrackId === 'guard_duty' && (
+          <GuardDutyFinalQuiz
+            uid={currentUid}
+            accent={accent}
+            onStatsUpdated={(stats) => setGuardQuizStats(stats)}
+          />
         )}
         </AnimatedTabPanel>
       </section>

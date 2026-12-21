@@ -62,6 +62,13 @@ export type {
 } from './lessonsTOEIC';
 export { ESP_VISUAL_CARDS, ESP_VOCAB_IMAGE_MAP } from './espVisualCards';
 export type { EspVisualVocabCard } from './espVisualCards';
+export { GUARD_DUTY_FINAL_QUIZ, GUARD_DUTY_QUIZ_DOMAINS } from './guardDutyQuiz';
+export type {
+  GuardDutyQuizDifficulty,
+  GuardDutyQuizDomain,
+  GuardDutyQuizDomainMeta,
+  GuardDutySituationalQuestion,
+} from './guardDutyQuiz';
 export { DEFAULT_READING_PASSAGES, READING_CATEGORIES } from './readingPassages';
 
 export const ALL_DEFAULT_LESSONS: LessonDoc[] = [
