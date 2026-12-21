@@ -15,6 +15,7 @@ import {
   RotateCcw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
   Terminal,
   Volume2,
@@ -51,6 +52,7 @@ interface SpecializedHubPageProps {
 type WorkspaceTab = 'lessons' | 'visual_cards' | 'acronyms' | 'scenarios' | 'listening';
 
 const TRACK_ICONS: Record<EspTrackId, React.ComponentType<{ className?: string }>> = {
+  guard_duty: ShieldCheck,
   ew_uav: Radar,
   security: ShieldAlert,
   food_testing: FlaskConical,
@@ -64,7 +66,7 @@ interface ListeningQuestion {
 
 export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
   const { lessons, progressMap, vocabMap } = useApp();
-  const [selectedTrackId, setSelectedTrackId] = useState<EspTrackId>('ew_uav');
+  const [selectedTrackId, setSelectedTrackId] = useState<EspTrackId>('guard_duty');
   const [workspaceTab, setWorkspaceTab] = useState<WorkspaceTab>('lessons');
   const workspaceTabDirection = useTabDirection(workspaceTab, [
     'lessons',
@@ -216,7 +218,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
               <span>Chặng 6 · Tiếng Anh Chuyên ngành (ESP — Mở rộng sau nền tảng CEFR A1–C1)</span>
             </div>
             <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-balance">
-              Huấn luyện tiếng Anh thực chiến theo 3 chuyên ngành trọng yếu
+              Huấn luyện tiếng Anh thực chiến theo 4 chuyên ngành trọng yếu
             </h2>
             <p className="text-sm text-slate-300 leading-relaxed">
               Thiết kế nối tiếp cùng hệ thống CEFR A1–C1, tập trung vào thuật ngữ kỹ thuật chuẩn quốc tế,
@@ -249,7 +251,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
         </div>
       </section>
 
-      {/* 3 Specialization Track Selector Cards */}
+      {/* 4 Specialization Track Selector Cards */}
       <section className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-2">
           <div>
@@ -289,7 +291,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
           {ESP_TRACKS.map((track, idx) => {
             const Icon = TRACK_ICONS[track.id];
             const isSelected = track.id === selectedTrackId;
@@ -601,7 +603,7 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
                   type="text"
                   value={acronymSearch}
                   onChange={(e) => setAcronymSearch(e.target.value)}
-                  placeholder="Tra cứu ký hiệu viết tắt (ví dụ: C-UAS, GNSS, ETD, HACCP, COA...)"
+                  placeholder="Tra cứu ký hiệu viết tắt (ví dụ: CPO, TSCM, C-UAS, ETD, HACCP...)"
                   className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-[#FF6B00]"
                 />
               </div>

@@ -164,7 +164,7 @@ export function AuthPage() {
         <div className="hidden md:flex items-center gap-4 text-xs font-medium text-slate-500 dark:text-slate-400 whitespace-nowrap">
           <span>Lộ trình CEFR A1–C1 & Chuyên ngành</span>
           <span aria-hidden="true">·</span>
-          <span>51 bài học & 765 từ vựng IPA</span>
+          <span>54 bài học & 810 từ vựng IPA</span>
           <span aria-hidden="true">·</span>
           <span>Đồng bộ Firebase</span>
         </div>

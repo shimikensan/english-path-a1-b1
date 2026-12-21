@@ -604,7 +604,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       quotaToastShownRef.current = true;
       addToast(
         'info',
-        'Firestore đã chạm giới hạn lượt đọc miễn phí hôm nay. Bạn vẫn có thể học toàn bộ 51 bài chuẩn; hạn mức sẽ tự đặt lại vào ngày mai.'
+        'Firestore đã chạm giới hạn lượt đọc miễn phí hôm nay. Bạn vẫn có thể học toàn bộ 54 bài chuẩn; hạn mức sẽ tự đặt lại vào ngày mai.'
       );
     }
   }, [addToast]);

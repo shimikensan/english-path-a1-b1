@@ -19,7 +19,74 @@ export interface EspVisualVocabCard {
 
 export const ESP_VISUAL_CARDS: EspVisualVocabCard[] = [
   // =========================================================================
-  // CHUYÊN NGÀNH 1: CHẾ ÁP VÔ TUYẾN & PHÁT HIỆN, CHẾ ÁP UAV
+  // CHUYÊN NGÀNH 1: CÔNG TÁC CẢNH VỆ (GUARD DUTY & VIP PROTECTION)
+  // =========================================================================
+  {
+    id: 'vis_guard_01',
+    trackId: 'guard_duty',
+    lessonId: 'esp_guard_01',
+    vocabId: 'esp_guard_01_v10',
+    word: 'Embussing/Debussing',
+    ipa: '/ɪmˈbʌsɪŋ / diːˈbʌsɪŋ/',
+    partOfSpeech: 'noun',
+    meaningVi: 'lên xe / xuống xe (đoàn yếu nhân)',
+    visualCueVi:
+      'Sĩ quan cận vệ (CPO) mặc vest tối màu đeo tai nghe liên lạc đứng sát cửa sau xe bọc thép để che chắn tầm nhìn và bảo vệ yếu nhân trong thời điểm nhạy cảm nhất khi lên/xuống xe.',
+    exampleEn: 'Cover all blind spots tightly during embussing and debussing at the curb.',
+    exampleVi: 'Che chắn chặt chẽ mọi điểm mù trong lúc yếu nhân lên xe và xuống xe sát lề đường.',
+    imageUrl: '/src/assets/images/vocab_guard_motorcade_1797835171439.jpg',
+    imageAltVi: 'Đội hình sĩ quan cảnh vệ hộ tống yếu nhân xuống xe tại sảnh hội nghị quốc tế',
+    relatedTerms: [
+      { word: 'Guard Target', meaningVi: 'đối tượng cảnh vệ' },
+      { word: 'Motorcade', meaningVi: 'đoàn xe hộ tống' },
+      { word: 'Body Shield', meaningVi: 'lá chắn thân người' },
+    ],
+  },
+  {
+    id: 'vis_guard_02',
+    trackId: 'guard_duty',
+    lessonId: 'esp_guard_02',
+    vocabId: 'esp_guard_02_v08',
+    word: 'Access Control',
+    ipa: '/ˈækses kənˈtrəʊl/',
+    partOfSpeech: 'noun',
+    meaningVi: 'kiểm soát ra vào khu vực trọng yếu',
+    visualCueVi:
+      'Chốt kiểm soát an ninh nhiều lớp trước trụ sở cơ quan đầu não gồm cột chắn chống đâm, cổng barie inox và sĩ quan đối chiếu thẻ an ninh (Security Badge) của từng người ra vào.',
+    exampleEn: 'Electronic turnstiles support strict access control at the staff entrance.',
+    exampleVi: 'Cổng kiểm soát điện tử hỗ trợ công tác kiểm soát ra vào nghiêm ngặt tại lối vào cán bộ.',
+    imageUrl: '/src/assets/images/vocab_guard_perimeter_1797835055357.jpg',
+    imageAltVi: 'Chốt kiểm soát ra vào và xác minh thẻ an ninh tại trụ sở cơ quan trọng yếu',
+    relatedTerms: [
+      { word: 'Authorized Personnel', meaningVi: 'nhân sự được phép' },
+      { word: 'Restricted Zone', meaningVi: 'khu vực hạn chế' },
+      { word: 'Static Guard Post', meaningVi: 'vọng gác cố định' },
+    ],
+  },
+  {
+    id: 'vis_guard_03',
+    trackId: 'guard_duty',
+    lessonId: 'esp_guard_03',
+    vocabId: 'esp_guard_03_v09',
+    word: 'Command Center',
+    ipa: '/kəˈmɑːnd ˈsentər/',
+    partOfSpeech: 'noun',
+    meaningVi: 'Trung tâm chỉ huy tác chiến / điều hành',
+    visualCueVi:
+      'Phòng điều hành trung tâm với màn hình bản đồ sơ đồ vành đai, tuyến đường chính/dự phòng và cán bộ chỉ huy đeo tai nghe kiểm tra danh mục rà quét an ninh (Security Sweeping) trước sự kiện.',
+    exampleEn: 'All CCTV feeds and radio nets link directly to the unified Command Center.',
+    exampleVi: 'Mọi tín hiệu camera và mạng bộ đàm đều kết nối trực tiếp về Trung tâm chỉ huy thống nhất.',
+    imageUrl: '/src/assets/images/vocab_guard_command_1797835059244.jpg',
+    imageAltVi: 'Trung tâm chỉ huy an ninh giám sát sơ đồ vành đai và tuyến đường hội nghị thượng đỉnh',
+    relatedTerms: [
+      { word: 'Security Sweeping', meaningVi: 'rà quét an ninh' },
+      { word: 'Lockdown', meaningVi: 'phong tỏa toàn diện' },
+      { word: 'Emergency Evacuation', meaningVi: 'sơ tán khẩn cấp' },
+    ],
+  },
+
+  // =========================================================================
+  // CHUYÊN NGÀNH 2: CHẾ ÁP VÔ TUYẾN & PHÁT HIỆN, CHẾ ÁP UAV
   // =========================================================================
   {
     id: 'vis_ew_01',
@@ -222,6 +289,46 @@ export const ESP_VISUAL_CARDS: EspVisualVocabCard[] = [
 
 // Lookup map used inside Lesson VocabularySection so learners see illustrations right on their lesson flashcards & list
 export const ESP_VOCAB_IMAGE_MAP: Record<string, { imageUrl: string; captionVi: string; altVi: string }> = {
+  esp_guard_01_v07: {
+    imageUrl: '/src/assets/images/vocab_guard_motorcade_1797835171439.jpg',
+    captionVi: 'Sĩ quan cảnh vệ bảo vệ tiếp cận (CPO) làm nhiệm vụ hộ tống yếu nhân',
+    altVi: 'Sĩ quan cảnh vệ bảo vệ tiếp cận',
+  },
+  esp_guard_01_v09: {
+    imageUrl: '/src/assets/images/esp_track_guard_duty_1797835085417.jpg',
+    captionVi: 'Đoàn xe hộ tống yếu nhân (Motorcade) trước khu vực trụ sở trọng yếu',
+    altVi: 'Đoàn xe hộ tống yếu nhân',
+  },
+  esp_guard_01_v10: {
+    imageUrl: '/src/assets/images/vocab_guard_motorcade_1797835171439.jpg',
+    captionVi: 'Che chắn an toàn trong thời điểm yếu nhân lên/xuống xe (Embussing/Debussing)',
+    altVi: 'Hộ tống yếu nhân lên xuống xe',
+  },
+  esp_guard_02_v02: {
+    imageUrl: '/src/assets/images/esp_track_guard_duty_1797835085417.jpg',
+    captionVi: 'Bảo vệ an ninh khu vực Phủ Chủ tịch và đoàn xe lễ tân',
+    altVi: 'Khu vực Phủ Chủ tịch được bảo vệ nghiêm ngặt',
+  },
+  esp_guard_02_v07: {
+    imageUrl: '/src/assets/images/vocab_guard_perimeter_1797835055357.jpg',
+    captionVi: 'Hệ thống kiểm soát đa tầng qua vành đai ngoài, giữa và trong',
+    altVi: 'Vành đai an ninh đa lớp',
+  },
+  esp_guard_02_v08: {
+    imageUrl: '/src/assets/images/vocab_guard_perimeter_1797835055357.jpg',
+    captionVi: 'Kiểm soát ra vào (Access Control) và xác minh thẻ an ninh tại chốt',
+    altVi: 'Kiểm soát ra vào tại chốt cảnh vệ',
+  },
+  esp_guard_03_v04: {
+    imageUrl: '/src/assets/images/vocab_guard_command_1797835059244.jpg',
+    captionVi: 'Điều phối kiểm tra danh mục rà quét an ninh (Security Sweeping)',
+    altVi: 'Điều phối rà quét an ninh sự kiện',
+  },
+  esp_guard_03_v09: {
+    imageUrl: '/src/assets/images/vocab_guard_command_1797835059244.jpg',
+    captionVi: 'Trung tâm chỉ huy tác chiến (Command Center) giám sát vành đai và tuyến đường',
+    altVi: 'Trung tâm chỉ huy an ninh',
+  },
   esp_ew_01_v09: {
     imageUrl: '/src/assets/images/vocab_ew_directional_antenna_1795137657163.jpg',
     captionVi: 'Ăng-ten định hướng RF gắn trên tripod',

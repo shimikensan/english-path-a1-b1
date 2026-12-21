@@ -79,9 +79,9 @@ export const DEFAULT_LEVELS: LevelDoc[] = [
   {
     levelId: 'ESP',
     name: 'Tiếng Anh Chuyên ngành — ESP',
-    subtitle: 'Chế áp vô tuyến & UAV · Kiểm tra an ninh · Kiểm nghiệm thực phẩm',
+    subtitle: 'Công tác Cảnh vệ · Chế áp vô tuyến & UAV · Kiểm tra an ninh · Kiểm nghiệm thực phẩm',
     description:
-      'Chặng chuyên sâu giúp học viên làm chủ 135 thuật ngữ kỹ thuật, mẫu câu tác chiến/nghiệp vụ, từ viết tắt chuyên ngành và mô phỏng tình huống thực tế.',
+      'Chặng chuyên sâu giúp học viên làm chủ 180 thuật ngữ nghiệp vụ/kỹ thuật qua 4 chuyên ngành, mẫu câu điều hành – tác chiến, từ viết tắt chuyên ngành và mô phỏng tình huống thực tế.',
     order: 6,
     isPublished: true,
   },

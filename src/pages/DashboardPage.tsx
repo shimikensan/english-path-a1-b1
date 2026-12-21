@@ -871,10 +871,10 @@ export function DashboardPage({
               CHẶNG 6 · TIẾNG ANH CHUYÊN NGÀNH (ESP)
             </div>
             <h3 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
-              3 Chuyên ngành thực chiến: Chế áp vô tuyến & UAV · Kiểm tra an ninh · Kiểm nghiệm thực phẩm
+              4 Chuyên ngành thực chiến: Công tác Cảnh vệ · Chế áp vô tuyến & UAV · Kiểm tra an ninh · Kiểm nghiệm thực phẩm
             </h3>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-              135 thuật ngữ chuyên sâu, 36 mẫu câu nghiệp vụ, 27 từ viết tắt, mô phỏng tình huống bộ đàm/chốt an ninh/phòng Lab và luyện nghe nhận diện thuật ngữ.
+              180 thuật ngữ chuyên sâu, 51 mẫu câu nghiệp vụ, 36 từ viết tắt, mô phỏng tình huống bảo vệ yếu nhân/bộ đàm/chốt an ninh/phòng Lab và luyện nghe nhận diện thuật ngữ.
             </p>
           </div>
         </div>

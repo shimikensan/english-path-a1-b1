@@ -197,7 +197,7 @@ export function VisualVocabDeck({
                   : 'text-slate-600 dark:text-slate-400'
               }`}
             >
-              Tất cả 3 chuyên ngành ({ESP_VISUAL_CARDS.length} thẻ)
+              Tất cả 4 chuyên ngành ({ESP_VISUAL_CARDS.length} thẻ)
             </button>
           </div>
         </div>

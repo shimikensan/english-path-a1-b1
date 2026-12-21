@@ -1776,7 +1776,7 @@ export function LeaderboardPanel({
               {leaderboardError}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              Hệ thống đã tối ưu bộ nhớ đệm cục bộ để giảm tối đa lượt đọc Firestore. Bạn vẫn có thể học toàn bộ 51 bài học bình thường trong thời gian chờ hạn mức tự động đặt lại vào ngày mai.
+              Hệ thống đã tối ưu bộ nhớ đệm cục bộ để giảm tối đa lượt đọc Firestore. Bạn vẫn có thể học toàn bộ 54 bài học bình thường trong thời gian chờ hạn mức tự động đặt lại vào ngày mai.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
               <button

@@ -1115,7 +1115,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
                   Khởi tạo & Đồng bộ dữ liệu giáo trình chuẩn lên Cloud Firestore
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Đẩy toàn bộ 6 cấp độ (A1, A2, B1, B2, C1 và Chuyên ngành ESP) gồm 51 bài học chuẩn (765 từ vựng, mẫu câu, ngữ pháp và trắc nghiệm) vào Firestore để tất cả học viên đồng bộ theo thời gian thực.
+                  Đẩy toàn bộ 6 cấp độ (A1, A2, B1, B2, C1 và Chuyên ngành ESP) gồm 54 bài học chuẩn (810 từ vựng, mẫu câu, ngữ pháp và trắc nghiệm) vào Firestore để tất cả học viên đồng bộ theo thời gian thực.
                 </p>
               </div>
               <button
@@ -1171,7 +1171,7 @@ export function AdminPage({ onBackToDashboard }: AdminPageProps) {
                   {seedingTarget === lvl
                     ? `Đang đồng bộ ${lvl}...`
                     : lvl === 'ESP'
-                      ? 'Seed riêng Chuyên ngành (9 bài)'
+                      ? 'Seed riêng Chuyên ngành (12 bài)'
                       : lvl === 'TOEIC'
                         ? 'Seed riêng TOEIC (44 bài)'
                         : lvl === 'IELTS'
