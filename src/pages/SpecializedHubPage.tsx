@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   ArrowRight,
@@ -99,6 +99,9 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
   const [guardQuizStats, setGuardQuizStats] = useState<GuardDutyQuizSavedStats | null>(() =>
     loadGuardDutyQuizStats(currentUid)
   );
+  const workspaceRef = useRef<HTMLElement | null>(null);
+  const highlightTimerRef = useRef<number | null>(null);
+  const [workspaceHighlighted, setWorkspaceHighlighted] = useState(false);
 
   // Acronym search & reveal state
   const [acronymSearch, setAcronymSearch] = useState('');
@@ -227,6 +230,32 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
     }
   }, [selectedTrackId]);
 
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current !== null) {
+        window.clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleSelectTrack = (trackId: EspTrackId) => {
+    setSelectedTrackId(trackId);
+    setWorkspaceHighlighted(true);
+    if (highlightTimerRef.current !== null) {
+      window.clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = window.setTimeout(() => {
+      setWorkspaceHighlighted(false);
+    }, 1100);
+
+    window.requestAnimationFrame(() => {
+      const target = workspaceRef.current;
+      if (!target) return;
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      target.focus({ preventScroll: true });
+    });
+  };
+
   const activeScenario = trackScenarios[scenarioIdx] || trackScenarios[0];
   const activeDrill = listeningQuestions[drillIdx];
 
@@ -339,8 +368,8 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
               <button
                 key={track.id}
                 type="button"
-                onClick={() => setSelectedTrackId(track.id)}
-                className={`text-left bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive overflow-hidden flex flex-col justify-between transition-all ${
+                onClick={() => handleSelectTrack(track.id)}
+                className={`text-left bg-white dark:bg-slate-900 cockpit-radar-panel cockpit-radar-panel-interactive overflow-hidden flex flex-col justify-between transition-all cursor-pointer ${
                   isSelected
                     ? 'ring-2 ring-[#FF6B00] shadow-[0_0_24px_rgba(255,107,0,0.22)]'
                     : 'opacity-90 hover:opacity-100'
@@ -412,9 +441,19 @@ export function SpecializedHubPage({ onOpenLesson }: SpecializedHubPageProps) {
       </section>
 
       {/* Active Specialization Workspace */}
-      <section className="space-y-5">
+      <section
+        ref={workspaceRef}
+        tabIndex={-1}
+        className="space-y-5 scroll-mt-24 outline-none"
+      >
         {/* Track Summary + 4 Interactive Mode Tabs */}
-        <div className="bg-white dark:bg-slate-900 cockpit-radar-panel p-5 sm:p-6 space-y-5">
+        <div
+          className={`bg-white dark:bg-slate-900 cockpit-radar-panel p-5 sm:p-6 space-y-5 transition-all duration-300 ${
+            workspaceHighlighted
+              ? 'ring-2 ring-[#FF6B00] shadow-[0_0_28px_rgba(255,107,0,0.28)]'
+              : ''
+          }`}
+        >
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
             <div className="space-y-2 max-w-3xl">
               <div className="text-xs font-mono font-bold text-[#D94E00] dark:text-[#FF8524]">
