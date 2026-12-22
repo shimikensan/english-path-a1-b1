@@ -4,6 +4,7 @@ import {
   endAudioSessionRecord,
   getSharedAudioContext,
 } from './mobileAudio';
+import { parseApiJsonResponse } from './safeJsonResponse';
 
 export type PronunciationGrade = 'excellent' | 'good' | 'fair' | 'needs_practice';
 
@@ -721,7 +722,28 @@ function pickPreferredRecordingMimeType(preferMp4: boolean): string {
   return '';
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
+function arrayBufferToBase64(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const chunkSize = 0x8000;
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += chunkSize) {
+    const slice = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+    binary += String.fromCharCode.apply(null, Array.from(slice));
+  }
+  return window.btoa(binary);
+}
+
+async function blobToBase64(blob: Blob): Promise<string> {
+  if (typeof blob.arrayBuffer === 'function') {
+    try {
+      const buffer = await blob.arrayBuffer();
+      if (buffer.byteLength > 0) {
+        return arrayBufferToBase64(buffer);
+      }
+    } catch {
+      // Fall through to FileReader fallback
+    }
+  }
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onloadend = () => {
@@ -733,7 +755,7 @@ function blobToBase64(blob: Blob): Promise<string> {
         resolve(result);
       }
     };
-    reader.onerror = () => reject(new Error('Failed to read audio blob'));
+    reader.onerror = () => reject(new Error('BLOB_READ_FAILED'));
     reader.readAsDataURL(blob);
   });
 }
@@ -991,43 +1013,89 @@ function startMediaRecorderCapture(
 
         options.onProcessingStart?.();
 
+        const postAudioForTranscription = async (
+          audioBase64: string,
+          mimeType: string
+        ): Promise<{ transcript?: string }> => {
+          let lastError: unknown = null;
+          for (let attempt = 0; attempt < 2; attempt += 1) {
+            if (aborted || finished) {
+              throw new DOMException('Aborted', 'AbortError');
+            }
+            const reqController = new AbortController();
+            abortFetchController = reqController;
+            let timedOut = false;
+            const reqTimer = window.setTimeout(() => {
+              timedOut = true;
+              reqController.abort();
+            }, 22000);
+
+            try {
+              const response = await fetch('/api/ai/transcribe-pronunciation', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                  audioBase64,
+                  mimeType,
+                  accent: options.accent,
+                }),
+                signal: reqController.signal,
+              });
+              window.clearTimeout(reqTimer);
+
+              if (
+                !response.ok &&
+                (response.status === 502 || response.status === 503 || response.status === 504) &&
+                attempt === 0 &&
+                !aborted &&
+                !finished
+              ) {
+                await new Promise((r) => window.setTimeout(r, 450));
+                continue;
+              }
+
+              return await parseApiJsonResponse<{ transcript?: string }>(
+                response,
+                getSpeechErrorMessageVi('network')
+              );
+            } catch (err: unknown) {
+              window.clearTimeout(reqTimer);
+              if (aborted || finished) {
+                throw err;
+              }
+              if (timedOut) {
+                lastError = new Error('REQUEST_TIMEOUT');
+                if (attempt === 0) {
+                  await new Promise((r) => window.setTimeout(r, 350));
+                  continue;
+                }
+                throw lastError;
+              }
+              const errName = getErrorName(err);
+              const errMsg = err instanceof Error ? err.message : '';
+              // Retry once on transient network drop (e.g., iOS Safari "Load failed")
+              if (
+                attempt === 0 &&
+                (errName === 'TypeError' ||
+                  /load failed|failed to fetch|network/i.test(errMsg))
+              ) {
+                lastError = err;
+                await new Promise((r) => window.setTimeout(r, 450));
+                continue;
+              }
+              throw err;
+            }
+          }
+          throw lastError ?? new Error('NETWORK_FAILED');
+        };
+
         void blobToBase64(blob)
           .then(async (audioBase64) => {
             if (aborted || finished) return;
-            abortFetchController = new AbortController();
-            const response = await fetch('/api/ai/transcribe-pronunciation', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                audioBase64,
-                mimeType: resolvedMime,
-                accent: options.accent,
-              }),
-              signal: abortFetchController.signal,
-            });
-
+            const payload = await postAudioForTranscription(audioBase64, resolvedMime);
             if (aborted || finished) return;
 
-            if (!response.ok) {
-              let serverMessage = '';
-              try {
-                const errPayload = (await response.json()) as { error?: unknown };
-                if (typeof errPayload?.error === 'string' && errPayload.error.trim()) {
-                  serverMessage = errPayload.error.trim();
-                }
-              } catch {
-                // Ignore JSON parse errors on non-JSON responses
-              }
-              finishOnce(() => {
-                options.onError(
-                  'network',
-                  serverMessage || getSpeechErrorMessageVi('network')
-                );
-              });
-              return;
-            }
-
-            const payload = (await response.json()) as { transcript?: string };
             const transcript = typeof payload.transcript === 'string' ? payload.transcript.trim() : '';
             if (!transcript) {
               finishOnce(() => {
@@ -1043,8 +1111,22 @@ function startMediaRecorderCapture(
           .catch((err: unknown) => {
             if (aborted || finished) return;
             if (getErrorName(err) === 'AbortError') return;
+            const rawMsg = err instanceof Error ? err.message.trim() : '';
+            let friendlyMessage = getSpeechErrorMessageVi('network');
+            if (rawMsg === 'BLOB_READ_FAILED') {
+              friendlyMessage = 'Không thể đọc dữ liệu ghi âm trên thiết bị. Hãy nhấn Micro và đọc lại nhé.';
+            } else if (rawMsg === 'REQUEST_TIMEOUT') {
+              friendlyMessage = 'Kết nối chấm phát âm mất quá lâu. Hãy kiểm tra mạng và thử đọc lại.';
+            } else if (
+              rawMsg &&
+              !/^(load failed|failed to fetch|network request failed|network error)$/i.test(rawMsg)
+            ) {
+              friendlyMessage = rawMsg;
+            } else if (rawMsg) {
+              friendlyMessage = `Không thể kết nối máy chủ chấm phát âm (${rawMsg}). Vui lòng kiểm tra mạng hoặc tải lại trang.`;
+            }
             finishOnce(() => {
-              options.onError('network', getSpeechErrorMessageVi('network'));
+              options.onError('network', friendlyMessage);
             });
           });
       };

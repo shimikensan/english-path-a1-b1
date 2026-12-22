@@ -1968,10 +1968,13 @@ CRITICAL RULES:
     'audio/mpeg',
     'audio/mp3',
     'audio/aac',
+    'audio/x-aac',
     'audio/x-m4a',
     'audio/m4a',
     'audio/x-mp4',
     'audio/mp4a-latm',
+    'audio/3gpp',
+    'audio/flac',
     'video/mp4',
   ]);
   const MAX_PRONUNCIATION_AUDIO_BASE64 = 4_500_000; // ~3.3 MB short clip
@@ -1996,7 +1999,11 @@ CRITICAL RULES:
         rawMime === 'audio/mp4a-latm' ||
         rawMime === 'video/mp4'
           ? 'audio/mp4'
-          : rawMime;
+          : rawMime === 'audio/x-aac'
+            ? 'audio/aac'
+            : rawMime === 'audio/mp3'
+              ? 'audio/mpeg'
+              : rawMime;
       if (!ALLOWED_PRONUNCIATION_AUDIO_MIMES.has(rawMime)) {
         res.status(400).json({ error: `Định dạng âm thanh chưa hỗ trợ (${rawMime || 'unknown'}).` });
         return;
@@ -2024,21 +2031,33 @@ CRITICAL RULES:
 
       const accentLabel = body.accent === 'en-GB' ? 'British English' : 'American English';
       const audioAi = getAudioAIClient();
-      const interaction = await audioAi.interactions.create({
-        model: 'gemini-3.5-transcribe',
-        input: [
-          {
-            type: 'audio',
-            data: cleaned,
-            mime_type: normalizedMime,
-          },
-          {
-            type: 'text',
-            text: `Transcribe the spoken ${accentLabel} word or short sentence verbatim as plain English text only. Do not include commentary, labels, or quotes. If only silence or background noise is present, return an empty string.`,
-          },
-        ],
-        store: false,
-      });
+      const runTranscribe = () =>
+        withTimeout(
+          audioAi.interactions.create({
+            model: 'gemini-3.5-transcribe',
+            input: [
+              {
+                type: 'audio',
+                data: cleaned,
+                mime_type: normalizedMime,
+              },
+              {
+                type: 'text',
+                text: `Transcribe the spoken ${accentLabel} word or short sentence verbatim as plain English text only. Do not include commentary, labels, or quotes. If only silence or background noise is present, return an empty string.`,
+              },
+            ],
+            store: false,
+          }),
+          16000
+        );
+
+      let interaction;
+      try {
+        interaction = await runTranscribe();
+      } catch (firstErr) {
+        if (!isTransientAiError(firstErr)) throw firstErr;
+        interaction = await runTranscribe();
+      }
 
       const transcript = (interaction.output_text ?? '')
         .replace(/^["'“”]+|["'“”]+$/g, '')
