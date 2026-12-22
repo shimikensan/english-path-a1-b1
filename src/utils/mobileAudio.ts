@@ -20,6 +20,7 @@ let htmlAudioElement: HTMLAudioElement | null = null;
 let htmlAudioPrimed = false;
 let listenersAttached = false;
 let speechPrimed = false;
+let activeRecordingSessions = 0;
 
 const managedContexts = new Set<AudioContext>();
 
@@ -35,9 +36,11 @@ function getAudioContextCtor(): typeof AudioContext | null {
 /**
  * Configures iOS 17+ Safari AudioSession to 'playback' so Web Audio, HTML5 Audio,
  * and TTS play through the Media channel even if the physical iPhone mute switch is on.
+ * Skips switching while a microphone recording session is active so iOS does not
+ * block or silence getUserMedia / MediaRecorder.
  */
 export function ensureAudioSessionPlayback(): void {
-  if (typeof navigator === 'undefined') return;
+  if (typeof navigator === 'undefined' || activeRecordingSessions > 0) return;
   try {
     const nav = navigator as NavigatorWithAudioSession;
     if (nav.audioSession && nav.audioSession.type !== 'playback') {
@@ -45,6 +48,39 @@ export function ensureAudioSessionPlayback(): void {
     }
   } catch {
     // Ignore on browsers that restrict or do not implement navigator.audioSession
+  }
+}
+
+/**
+ * Switches iOS 17+ Safari AudioSession to 'play-and-record' (falling back to 'auto')
+ * before starting microphone capture so getUserMedia/MediaRecorder succeeds reliably.
+ */
+export function beginAudioSessionRecord(): void {
+  activeRecordingSessions += 1;
+  if (typeof navigator === 'undefined') return;
+  try {
+    const nav = navigator as NavigatorWithAudioSession;
+    if (!nav.audioSession) return;
+    if (nav.audioSession.type !== 'play-and-record') {
+      try {
+        nav.audioSession.type = 'play-and-record';
+      } catch {
+        nav.audioSession.type = 'auto';
+      }
+    }
+  } catch {
+    // Ignore on browsers that restrict or do not implement navigator.audioSession
+  }
+}
+
+/**
+ * Releases a recording session lock and restores 'playback' routing once all
+ * active microphone captures have finished.
+ */
+export function endAudioSessionRecord(): void {
+  activeRecordingSessions = Math.max(0, activeRecordingSessions - 1);
+  if (activeRecordingSessions === 0) {
+    ensureAudioSessionPlayback();
   }
 }
 
@@ -180,7 +216,7 @@ function primeSpeechSynthesisOnce(): void {
  * inside a user gesture handler. Safe to call repeatedly.
  */
 export function unlockMobileAudio(): void {
-  if (typeof window === 'undefined') return;
+  if (typeof window === 'undefined' || activeRecordingSessions > 0) return;
   ensureAudioSessionPlayback();
 
   const ctx = getSharedAudioContext();
@@ -356,6 +392,7 @@ export function attachGlobalMobileAudioListeners(): void {
   listenersAttached = true;
 
   const handleUserGesture = () => {
+    if (activeRecordingSessions > 0) return;
     if (needsAnyUnlock()) {
       unlockMobileAudio();
     }
@@ -372,6 +409,7 @@ export function attachGlobalMobileAudioListeners(): void {
 
   const handleForeground = () => {
     if (document.visibilityState && document.visibilityState !== 'visible') return;
+    if (activeRecordingSessions > 0) return;
     ensureAudioSessionPlayback();
     if (sharedAudioCtx && isContextInactive(sharedAudioCtx)) {
       void sharedAudioCtx.resume().catch(() => undefined);

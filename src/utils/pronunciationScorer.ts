@@ -1,4 +1,9 @@
 import type { SpeechAccent } from './speech';
+import {
+  beginAudioSessionRecord,
+  endAudioSessionRecord,
+  getSharedAudioContext,
+} from './mobileAudio';
 
 export type PronunciationGrade = 'excellent' | 'good' | 'fair' | 'needs_practice';
 
@@ -322,7 +327,7 @@ export function getSpeechErrorMessageVi(code: SpeechRecognitionErrorCode): strin
     case 'no-speech':
       return 'Chưa nghe thấy giọng nói. Hãy đưa micro lại gần và đọc to, rõ ràng hơn một chút nhé.';
     case 'audio-capture':
-      return 'Không tìm thấy thiết bị micro hoạt động. Vui lòng kiểm tra tai nghe hoặc micro của máy.';
+      return 'Không thể mở micro lúc này. Hãy kiểm tra quyền micro, đóng ứng dụng khác đang dùng micro (ghi âm/gọi điện) rồi nhấn thử lại.';
     case 'network':
       return 'Lỗi kết nối dịch vụ nhận diện giọng nói. Kiểm tra kết nối Internet rồi thử lại.';
     case 'aborted':
@@ -675,17 +680,35 @@ export interface PronunciationCaptureOptions {
 
 let activePronunciationAbort: (() => void) | null = null;
 
-function pickPreferredRecordingMimeType(): string {
+function isIOSDevice(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    /iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  );
+}
+
+function pickPreferredRecordingMimeType(preferMp4: boolean): string {
   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') {
     return '';
   }
-  const candidates = [
-    'audio/webm;codecs=opus',
-    'audio/webm',
-    'audio/mp4',
-    'audio/ogg;codecs=opus',
-    'audio/ogg',
-  ];
+  const candidates = preferMp4
+    ? [
+        'audio/mp4;codecs=mp4a.40.2',
+        'audio/mp4',
+        'audio/aac',
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+      ]
+    : [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+        'audio/ogg;codecs=opus',
+        'audio/ogg',
+      ];
   for (const mime of candidates) {
     try {
       if (MediaRecorder.isTypeSupported(mime)) {
@@ -715,21 +738,94 @@ function blobToBase64(blob: Blob): Promise<string> {
   });
 }
 
+function getErrorName(err: unknown): string {
+  if (typeof err === 'object' && err !== null && 'name' in err) {
+    return String((err as { name?: unknown }).name || '');
+  }
+  return '';
+}
+
+function mapGetUserMediaError(err: unknown): {
+  code: SpeechRecognitionErrorCode;
+  messageVi: string;
+} {
+  const name = getErrorName(err);
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return {
+      code: 'not-allowed',
+      messageVi:
+        'Chưa được cấp quyền Micro. Trên iPhone: vào Cài đặt → Safari → Micro → chọn "Cho phép", sau đó tải lại trang rồi thử lại.',
+    };
+  }
+  if (
+    name === 'NotFoundError' ||
+    name === 'DevicesNotFoundError' ||
+    name === 'NotReadableError' ||
+    name === 'TrackStartError' ||
+    name === 'OverconstrainedError' ||
+    name === 'AbortError' ||
+    name === 'InvalidStateError'
+  ) {
+    return {
+      code: 'audio-capture',
+      messageVi: getSpeechErrorMessageVi('audio-capture'),
+    };
+  }
+  return {
+    code: 'audio-capture',
+    messageVi: getSpeechErrorMessageVi('audio-capture'),
+  };
+}
+
+function requestMicrophoneStream(): Promise<MediaStream> {
+  const firstAttempt = navigator.mediaDevices.getUserMedia({
+    audio: {
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+    },
+  });
+  return firstAttempt.catch((err: unknown) => {
+    const name = getErrorName(err);
+    // Permission denials cannot be resolved by loosening constraints
+    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+      throw err;
+    }
+    // Retry with minimal constraints for iOS Safari, Bluetooth/AirPods routes, or strict WebViews
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  });
+}
+
 function startMediaRecorderCapture(
   options: PronunciationCaptureOptions,
-  onReleaseGlobal?: () => void
+  onReleaseGlobal?: () => void,
+  onRecorderInitFallback?: () => PronunciationSessionController | null
 ): PronunciationSessionController {
+  const isIOS = isIOSDevice();
   let aborted = false;
   let stopped = false;
   let finished = false;
+  let sessionReleased = false;
   let stream: MediaStream | null = null;
   let recorder: MediaRecorder | null = null;
-  let audioCtx: AudioContext | null = null;
+  let vadSource: MediaStreamAudioSourceNode | null = null;
+  let vadAnalyser: AnalyserNode | null = null;
   let rafId: number | null = null;
   let maxTimer: number | null = null;
+  let stopWatchdogTimer: number | null = null;
   let abortFetchController: AbortController | null = null;
+  let fallbackController: PronunciationSessionController | null = null;
   const chunks: BlobPart[] = [];
-  const preferredMime = pickPreferredRecordingMimeType();
+  const preferredMime = pickPreferredRecordingMimeType(isIOS);
+
+  // Switch iOS 17+ AudioSession away from 'playback' BEFORE calling getUserMedia
+  beginAudioSessionRecord();
+
+  const releaseSession = () => {
+    if (sessionReleased) return;
+    sessionReleased = true;
+    endAudioSessionRecord();
+  };
 
   const cleanupMedia = () => {
     if (rafId !== null) {
@@ -739,6 +835,26 @@ function startMediaRecorderCapture(
     if (maxTimer !== null) {
       window.clearTimeout(maxTimer);
       maxTimer = null;
+    }
+    if (stopWatchdogTimer !== null) {
+      window.clearTimeout(stopWatchdogTimer);
+      stopWatchdogTimer = null;
+    }
+    if (vadSource) {
+      try {
+        vadSource.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      vadSource = null;
+    }
+    if (vadAnalyser) {
+      try {
+        vadAnalyser.disconnect();
+      } catch {
+        // Ignore disconnect errors
+      }
+      vadAnalyser = null;
     }
     if (stream) {
       stream.getTracks().forEach((track) => {
@@ -750,11 +866,7 @@ function startMediaRecorderCapture(
       });
       stream = null;
     }
-    if (audioCtx) {
-      const ctxToClose = audioCtx;
-      audioCtx = null;
-      ctxToClose.close().catch(() => undefined);
-    }
+    releaseSession();
   };
 
   const finishOnce = (cb: () => void) => {
@@ -767,6 +879,10 @@ function startMediaRecorderCapture(
   };
 
   const stopRecording = () => {
+    if (fallbackController) {
+      fallbackController.stop();
+      return;
+    }
     if (aborted || stopped || finished) return;
     stopped = true;
     if (maxTimer !== null) {
@@ -783,42 +899,46 @@ function startMediaRecorderCapture(
         recorder.stop();
       } catch {
         finishOnce(() => {
-          options.onError('unknown', getSpeechErrorMessageVi('unknown'));
+          options.onError('audio-capture', getSpeechErrorMessageVi('audio-capture'));
         });
+        return;
+      }
+      // Guard against rare iOS WebKit bug where onstop never fires after tab/route switch
+      stopWatchdogTimer = window.setTimeout(() => {
+        if (!finished && !aborted) {
+          finishOnce(() => {
+            options.onError('no-speech', getSpeechErrorMessageVi('no-speech'));
+          });
+        }
+      }, 2600);
+    } else if (!recorder) {
+      // User tapped stop before getUserMedia resolved; let cleanup happen cleanly
+      finishOnce(() => {
+        options.onError('aborted', getSpeechErrorMessageVi('aborted'));
+      });
+    }
+  };
+
+  const handleRecorderInitFailure = () => {
+    cleanupMedia();
+    if (aborted || finished) return;
+    if (onRecorderInitFallback) {
+      const next = onRecorderInitFallback();
+      if (next) {
+        fallbackController = next;
+        return;
       }
     }
+    finishOnce(() => {
+      options.onError('not-supported', getSpeechErrorMessageVi('not-supported'));
+    });
   };
 
-  const mapGetUserMediaError = (err: unknown): SpeechRecognitionErrorCode => {
-    const name =
-      typeof err === 'object' && err !== null && 'name' in err
-        ? String((err as { name?: unknown }).name || '')
-        : '';
-    if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
-      return 'not-allowed';
-    }
-    if (
-      name === 'NotFoundError' ||
-      name === 'DevicesNotFoundError' ||
-      name === 'NotReadableError' ||
-      name === 'TrackStartError'
-    ) {
-      return 'audio-capture';
-    }
-    return 'unknown';
-  };
-
-  void navigator.mediaDevices
-    .getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-      },
-    })
+  void requestMicrophoneStream()
     .then((mediaStream) => {
       if (aborted || finished) {
         mediaStream.getTracks().forEach((t) => t.stop());
+        releaseSession();
         return;
       }
 
@@ -828,10 +948,15 @@ function startMediaRecorderCapture(
           ? new MediaRecorder(mediaStream, { mimeType: preferredMime })
           : new MediaRecorder(mediaStream);
       } catch {
-        recorder = new MediaRecorder(mediaStream);
+        try {
+          recorder = new MediaRecorder(mediaStream);
+        } catch {
+          handleRecorderInitFailure();
+          return;
+        }
       }
 
-      const resolvedMime = recorder.mimeType || preferredMime || 'audio/webm';
+      const initialMime = recorder.mimeType || preferredMime || (isIOS ? 'audio/mp4' : 'audio/webm');
       const recordingStartedAt = performance.now();
       let speechDetected = false;
       let lastSpeechAt = recordingStartedAt;
@@ -853,6 +978,9 @@ function startMediaRecorderCapture(
         cleanupMedia();
         if (aborted || finished) return;
 
+        const firstChunkType = chunks[0] instanceof Blob ? chunks[0].type : '';
+        const resolvedMime =
+          recorder?.mimeType || firstChunkType || initialMime || (isIOS ? 'audio/mp4' : 'audio/webm');
         const blob = new Blob(chunks, { type: resolvedMime });
         if (blob.size < 400) {
           finishOnce(() => {
@@ -881,8 +1009,20 @@ function startMediaRecorderCapture(
             if (aborted || finished) return;
 
             if (!response.ok) {
+              let serverMessage = '';
+              try {
+                const errPayload = (await response.json()) as { error?: unknown };
+                if (typeof errPayload?.error === 'string' && errPayload.error.trim()) {
+                  serverMessage = errPayload.error.trim();
+                }
+              } catch {
+                // Ignore JSON parse errors on non-JSON responses
+              }
               finishOnce(() => {
-                options.onError('network', getSpeechErrorMessageVi('network'));
+                options.onError(
+                  'network',
+                  serverMessage || getSpeechErrorMessageVi('network')
+                );
               });
               return;
             }
@@ -902,34 +1042,28 @@ function startMediaRecorderCapture(
           })
           .catch((err: unknown) => {
             if (aborted || finished) return;
-            const isAbortErr =
-              typeof err === 'object' &&
-              err !== null &&
-              'name' in err &&
-              (err as { name?: string }).name === 'AbortError';
-            if (isAbortErr) return;
+            if (getErrorName(err) === 'AbortError') return;
             finishOnce(() => {
               options.onError('network', getSpeechErrorMessageVi('network'));
             });
           });
       };
 
-      // Voice activity detection (energy meter + automatic trailing-silence stop)
+      // Voice activity detection using the shared AudioContext (never spawns a competing
+      // AudioContext on iOS, preventing Safari's concurrent context limit / route resets).
       try {
-        const AudioCtxCtor =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-        if (AudioCtxCtor) {
-          audioCtx = new AudioCtxCtor();
-          const source = audioCtx.createMediaStreamSource(mediaStream);
-          const analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 1024;
-          source.connect(analyser);
-          const timeData = new Uint8Array(analyser.fftSize);
+        const sharedCtx = getSharedAudioContext();
+        if (sharedCtx && sharedCtx.state === 'running') {
+          vadSource = sharedCtx.createMediaStreamSource(mediaStream);
+          vadAnalyser = sharedCtx.createAnalyser();
+          vadAnalyser.fftSize = 1024;
+          vadSource.connect(vadAnalyser);
+          const analyserRef = vadAnalyser;
+          const timeData = new Uint8Array(analyserRef.fftSize);
 
           const monitorLevel = () => {
             if (aborted || stopped || finished) return;
-            analyser.getByteTimeDomainData(timeData);
+            analyserRef.getByteTimeDomainData(timeData);
             let sumSquares = 0;
             for (let i = 0; i < timeData.length; i += 1) {
               const normalized = (timeData[i] - 128) / 128;
@@ -963,9 +1097,19 @@ function startMediaRecorderCapture(
       }
 
       try {
-        recorder.start(200);
+        // Avoid timeslice on iOS so Safari/WebKit produces a single valid MP4 container on stop()
+        if (isIOS) {
+          recorder.start();
+        } else {
+          recorder.start(200);
+        }
       } catch {
-        recorder.start();
+        try {
+          recorder.start();
+        } catch {
+          handleRecorderInitFailure();
+          return;
+        }
       }
       options.onAudioStart?.();
 
@@ -981,9 +1125,9 @@ function startMediaRecorderCapture(
     })
     .catch((err) => {
       if (aborted || finished) return;
-      const code = mapGetUserMediaError(err);
+      const mapped = mapGetUserMediaError(err);
       finishOnce(() => {
-        options.onError(code, getSpeechErrorMessageVi(code));
+        options.onError(mapped.code, mapped.messageVi);
       });
     });
 
@@ -994,6 +1138,12 @@ function startMediaRecorderCapture(
     abort: () => {
       if (aborted) return;
       aborted = true;
+      if (fallbackController) {
+        const fb = fallbackController;
+        fallbackController = null;
+        fb.abort();
+        return;
+      }
       finished = true;
       try {
         abortFetchController?.abort();
@@ -1014,59 +1164,20 @@ function startMediaRecorderCapture(
   };
 }
 
-export function startPronunciationCapture(
-  options: PronunciationCaptureOptions
+function startSpeechRecognitionSession(
+  options: PronunciationCaptureOptions,
+  Ctor: BrowserSpeechRecognitionConstructor,
+  canRecord: boolean,
+  releaseGlobal: () => void,
+  allowMediaFallback: boolean
 ): PronunciationSessionController {
-  // Always abort any lingering session to avoid browser InvalidStateError
-  if (activePronunciationAbort) {
-    const prevAbort = activePronunciationAbort;
-    activePronunciationAbort = null;
-    try {
-      prevAbort();
-    } catch {
-      // Ignore cleanup errors from previous session
-    }
-  }
-
-  const Ctor = getRecognitionConstructor();
-  const canRecord = isMediaRecorderSupported();
-  const isIOS =
-    typeof navigator !== 'undefined' &&
-    (/iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
-  const isFirefox = typeof navigator !== 'undefined' && /Firefox/i.test(navigator.userAgent);
-
-  let selfAbortRef: (() => void) | null = null;
-  const releaseGlobal = () => {
-    if (activePronunciationAbort === selfAbortRef) {
-      activePronunciationAbort = null;
-    }
+  beginAudioSessionRecord();
+  let audioSessionReleased = false;
+  const releaseAudioSession = () => {
+    if (audioSessionReleased) return;
+    audioSessionReleased = true;
+    endAudioSessionRecord();
   };
-
-  // Prefer AI audio recording engine on iOS/Firefox/unsupported browsers where SpeechRecognition
-  // is missing or routinely stalls inside mobile webviews and embedded iframes.
-  if (
-    options.enginePreference === 'ai-audio' ||
-    (!Ctor && canRecord) ||
-    (isIOS && canRecord) ||
-    (isFirefox && canRecord)
-  ) {
-    if (!canRecord) {
-      options.onError('not-supported', getSpeechErrorMessageVi('not-supported'));
-      options.onEnd?.();
-      return { stop: () => undefined, abort: () => undefined };
-    }
-    const mediaCtrl = startMediaRecorderCapture(options, releaseGlobal);
-    selfAbortRef = mediaCtrl.abort;
-    activePronunciationAbort = selfAbortRef;
-    return mediaCtrl;
-  }
-
-  if (!Ctor) {
-    options.onError('not-supported', getSpeechErrorMessageVi('not-supported'));
-    options.onEnd?.();
-    return { stop: () => undefined, abort: () => undefined };
-  }
 
   const recognition = new Ctor();
   recognition.lang = options.accent;
@@ -1103,6 +1214,8 @@ export function startPronunciationCapture(
         return 'not-allowed';
       case 'service-not-allowed':
         return 'service-not-allowed';
+      case 'language-not-supported':
+        return 'not-supported';
       case 'no-speech':
         return 'no-speech';
       case 'audio-capture':
@@ -1117,7 +1230,9 @@ export function startPronunciationCapture(
   };
 
   const switchToMediaFallback = (): boolean => {
-    if (!canRecord || switchedToFallback || aborted || userStopped) return false;
+    if (!allowMediaFallback || !canRecord || switchedToFallback || aborted || userStopped) {
+      return false;
+    }
     switchedToFallback = true;
     finished = true;
     clearTimers();
@@ -1130,6 +1245,7 @@ export function startPronunciationCapture(
       // Ignore
     }
     fallbackController = startMediaRecorderCapture(options, releaseGlobal);
+    releaseAudioSession();
     return true;
   };
 
@@ -1137,6 +1253,7 @@ export function startPronunciationCapture(
     if (finished || switchedToFallback) return;
     finished = true;
     clearTimers();
+    releaseAudioSession();
     releaseGlobal();
     if (!receivedFinal && latestInterim.trim()) {
       options.onFinalResult([{ transcript: latestInterim.trim(), confidence: 0.78 }]);
@@ -1196,6 +1313,7 @@ export function startPronunciationCapture(
       receivedFinal = true;
       finished = true;
       clearTimers();
+      releaseAudioSession();
       releaseGlobal();
       options.onFinalResult(finalAlternatives);
       try {
@@ -1211,9 +1329,14 @@ export function startPronunciationCapture(
     const code = mapErrorCode(event.error || 'unknown');
 
     // Seamlessly switch to MediaRecorder + AI transcription when browser SpeechRecognition
-    // service fails due to network/sandbox restrictions.
+    // service fails due to network/sandbox restrictions or emits an unknown/capture error
+    // before capturing audio.
     if (
-      (code === 'network' || code === 'service-not-allowed' || code === 'not-supported') &&
+      (code === 'network' ||
+        code === 'service-not-allowed' ||
+        code === 'not-supported' ||
+        code === 'unknown' ||
+        (code === 'audio-capture' && !audioStarted)) &&
       switchToMediaFallback()
     ) {
       return;
@@ -1221,6 +1344,7 @@ export function startPronunciationCapture(
 
     finished = true;
     clearTimers();
+    releaseAudioSession();
     releaseGlobal();
     options.onError(code, getSpeechErrorMessageVi(code));
   };
@@ -1247,6 +1371,7 @@ export function startPronunciationCapture(
       finalizeWithoutResult();
       return;
     }
+    releaseAudioSession();
     releaseGlobal();
     options.onEnd?.();
   };
@@ -1274,13 +1399,14 @@ export function startPronunciationCapture(
     if (!switchToMediaFallback()) {
       finished = true;
       clearTimers();
+      releaseAudioSession();
       releaseGlobal();
-      options.onError('unknown', getSpeechErrorMessageVi('unknown'));
+      options.onError('audio-capture', getSpeechErrorMessageVi('audio-capture'));
       options.onEnd?.();
     }
   }
 
-  const controller: PronunciationSessionController = {
+  return {
     stop: () => {
       if (fallbackController) {
         fallbackController.stop();
@@ -1309,6 +1435,7 @@ export function startPronunciationCapture(
       }
       finished = true;
       clearTimers();
+      releaseAudioSession();
       releaseGlobal();
       try {
         recognition.abort();
@@ -1318,7 +1445,71 @@ export function startPronunciationCapture(
       options.onEnd?.();
     },
   };
+}
 
+export function startPronunciationCapture(
+  options: PronunciationCaptureOptions
+): PronunciationSessionController {
+  // Always abort any lingering session to avoid browser InvalidStateError
+  if (activePronunciationAbort) {
+    const prevAbort = activePronunciationAbort;
+    activePronunciationAbort = null;
+    try {
+      prevAbort();
+    } catch {
+      // Ignore cleanup errors from previous session
+    }
+  }
+
+  const Ctor = getRecognitionConstructor();
+  const canRecord = isMediaRecorderSupported();
+  const isIOS = isIOSDevice();
+  const isFirefox = typeof navigator !== 'undefined' && /Firefox/i.test(navigator.userAgent);
+
+  let selfAbortRef: (() => void) | null = null;
+  const releaseGlobal = () => {
+    if (activePronunciationAbort === selfAbortRef) {
+      activePronunciationAbort = null;
+    }
+  };
+
+  // Prefer AI audio recording engine on iOS/Firefox/unsupported browsers where SpeechRecognition
+  // is missing or routinely stalls inside mobile webviews and embedded iframes.
+  if (
+    options.enginePreference === 'ai-audio' ||
+    (!Ctor && canRecord) ||
+    (isIOS && canRecord) ||
+    (isFirefox && canRecord)
+  ) {
+    if (!canRecord) {
+      options.onError('not-supported', getSpeechErrorMessageVi('not-supported'));
+      options.onEnd?.();
+      return { stop: () => undefined, abort: () => undefined };
+    }
+    const mediaCtrl = startMediaRecorderCapture(
+      options,
+      releaseGlobal,
+      Ctor
+        ? () => {
+            const srCtrl = startSpeechRecognitionSession(options, Ctor, false, releaseGlobal, false);
+            selfAbortRef = srCtrl.abort;
+            activePronunciationAbort = selfAbortRef;
+            return srCtrl;
+          }
+        : undefined
+    );
+    selfAbortRef = mediaCtrl.abort;
+    activePronunciationAbort = selfAbortRef;
+    return mediaCtrl;
+  }
+
+  if (!Ctor) {
+    options.onError('not-supported', getSpeechErrorMessageVi('not-supported'));
+    options.onEnd?.();
+    return { stop: () => undefined, abort: () => undefined };
+  }
+
+  const controller = startSpeechRecognitionSession(options, Ctor, canRecord, releaseGlobal, true);
   selfAbortRef = controller.abort;
   activePronunciationAbort = selfAbortRef;
   return controller;
@@ -1497,6 +1688,8 @@ export function startContinuousSpeechCapture(options: {
         return 'not-allowed';
       case 'service-not-allowed':
         return 'service-not-allowed';
+      case 'language-not-supported':
+        return 'not-supported';
       case 'no-speech':
         return 'no-speech';
       case 'audio-capture':

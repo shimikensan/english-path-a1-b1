@@ -1969,6 +1969,10 @@ CRITICAL RULES:
     'audio/mp3',
     'audio/aac',
     'audio/x-m4a',
+    'audio/m4a',
+    'audio/x-mp4',
+    'audio/mp4a-latm',
+    'video/mp4',
   ]);
   const MAX_PRONUNCIATION_AUDIO_BASE64 = 4_500_000; // ~3.3 MB short clip
 
@@ -1984,8 +1988,15 @@ CRITICAL RULES:
         return;
       }
 
-      const rawMime = body.mimeType.split(';')[0].trim().toLowerCase();
-      const normalizedMime = rawMime === 'audio/x-m4a' ? 'audio/mp4' : rawMime;
+      const rawMime = body.mimeType.split(';')[0].trim().toLowerCase() || 'audio/mp4';
+      const normalizedMime =
+        rawMime === 'audio/x-m4a' ||
+        rawMime === 'audio/m4a' ||
+        rawMime === 'audio/x-mp4' ||
+        rawMime === 'audio/mp4a-latm' ||
+        rawMime === 'video/mp4'
+          ? 'audio/mp4'
+          : rawMime;
       if (!ALLOWED_PRONUNCIATION_AUDIO_MIMES.has(rawMime)) {
         res.status(400).json({ error: `Định dạng âm thanh chưa hỗ trợ (${rawMime || 'unknown'}).` });
         return;
