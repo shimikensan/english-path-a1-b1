@@ -226,6 +226,14 @@ export function IllustratedDialoguesPage() {
   };
 
   useEffect(() => {
+    if (!isPlayingAll || !speakingLineId) return;
+    const el = document.getElementById(`dlg-line-${speakingLineId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [isPlayingAll, speakingLineId]);
+
+  useEffect(() => {
     return () => {
       playTokenRef.current += 1;
       if (pauseTimerRef.current !== null) {
@@ -404,7 +412,7 @@ export function IllustratedDialoguesPage() {
       {/* Main Illustrated Chat Storyboard (Styled after uploaded pastel comic chat) */}
       <section className="space-y-4">
         <div
-          className={`relative overflow-hidden rounded-[28px] border-2 border-[#EED9DE] shadow-[0_14px_38px_-18px_rgba(91,58,41,0.22)] p-5 sm:p-8 lg:p-10 ${sceneTheme.canvas}`}
+          className={`relative overflow-clip rounded-[28px] border-2 border-[#EED9DE] shadow-[0_14px_38px_-18px_rgba(91,58,41,0.22)] p-5 sm:p-8 lg:p-10 ${sceneTheme.canvas}`}
         >
           {/* Decorative soft corner blobs (zero watermarks!) */}
           <div
@@ -471,7 +479,7 @@ export function IllustratedDialoguesPage() {
           {/* Desktop flanked layout: Left Character | Staggered Speech Bubbles | Right Character */}
           <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[120px_1fr_120px] gap-4 lg:gap-6 items-start">
             {/* Desktop Left Character */}
-            <div className="hidden lg:flex flex-col items-center pt-1 sticky top-6">
+            <div className="hidden lg:flex flex-col items-center pt-1 sticky top-24">
               <DialogueCharacterAvatar
                 preset={activeTopic.leftChar.avatar}
                 name={activeTopic.leftChar.name}
@@ -496,7 +504,8 @@ export function IllustratedDialoguesPage() {
                 return (
                   <div
                     key={line.id}
-                    className={`flex flex-col ${isLeft ? 'items-start' : 'items-end'}`}
+                    id={`dlg-line-${line.id}`}
+                    className={`flex flex-col scroll-mt-24 ${isLeft ? 'items-start' : 'items-end'}`}
                   >
                     <div
                       className={`relative max-w-[94%] sm:max-w-[82%] rounded-2xl px-5 py-3.5 sm:px-6 sm:py-4 transition-all ${
@@ -627,7 +636,7 @@ export function IllustratedDialoguesPage() {
             </div>
 
             {/* Desktop Right Character */}
-            <div className="hidden lg:flex flex-col items-center pt-1 sticky top-6">
+            <div className="hidden lg:flex flex-col items-center pt-1 sticky top-24">
               <DialogueCharacterAvatar
                 preset={activeTopic.rightChar.avatar}
                 name={activeTopic.rightChar.name}
