@@ -1017,6 +1017,7 @@ export type AppRoute =
   | 'vocabulary'
   | 'ipa-chart'
   | 'patterns'
+  | 'dialogues'
   | 'reading'
   | 'stories'
   | 'games'

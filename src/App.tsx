@@ -51,6 +51,7 @@ import { EnglishClubPage } from './pages/EnglishClubPage';
 import { PrivateClubsPage } from './pages/PrivateClubsPage';
 import { FeedbackPage } from './pages/FeedbackPage';
 import { LessonDetailPage } from './pages/LessonDetailPage';
+import { IllustratedDialoguesPage } from './pages/IllustratedDialoguesPage';
 import { PatternsHubPage } from './pages/PatternsHubPage';
 import { PilotHangarPage } from './pages/PilotHangarPage';
 import { PracticePage } from './pages/PracticePage';
@@ -101,6 +102,7 @@ const ROUTE_TITLES: Record<AppRoute, string> = {
   vocabulary: 'Kho từ vựng',
   'ipa-chart': 'Bảng phiên âm IPA · 44 Âm chuẩn',
   patterns: 'Mẫu câu giao tiếp',
+  dialogues: 'Hội thoại theo chủ đề (Hình ảnh)',
   reading: 'Bài viết cuộc sống · Thẻ lật song ngữ',
   stories: 'Học tiếng Anh qua truyện',
   games: 'Game học từ vựng',
@@ -139,6 +141,7 @@ const ROUTE_NAV_ORDER: readonly AppRoute[] = [
   'private-clubs',
   'vocabulary',
   'patterns',
+  'dialogues',
   'reading',
   'stories',
   'games',
@@ -625,6 +628,7 @@ function AppShell() {
             {route === 'patterns' && (
               <PatternsHubPage onOpenLesson={(id) => handleOpenLesson(id, 'patterns')} />
             )}
+            {route === 'dialogues' && <IllustratedDialoguesPage />}
             {route === 'reading' && <ReadingHubPage />}
             {route === 'stories' && <StoriesPage />}
             {route === 'games' && (

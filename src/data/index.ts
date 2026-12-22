@@ -87,6 +87,18 @@ export type {
   MotorcadeVocabTerm,
   RadioCommandCategory,
 } from './motorcadeData';
+export {
+  DIALOGUE_CATEGORIES,
+  ILLUSTRATED_DIALOGUES,
+} from './illustratedDialogues';
+export type {
+  CharacterAvatarPreset,
+  DialogueCategoryId,
+  DialogueCharacterMeta,
+  DialogueHighlightPhrase,
+  IllustratedDialogueLine,
+  IllustratedDialogueTopic,
+} from './illustratedDialogues';
 export { DEFAULT_READING_PASSAGES, READING_CATEGORIES } from './readingPassages';
 
 export const ALL_DEFAULT_LESSONS: LessonDoc[] = [

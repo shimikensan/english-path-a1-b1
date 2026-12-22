@@ -193,6 +193,12 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'vocabulary', label: 'Từ vựng', icon: BookOpen, keywords: 'tu vung flashcard vocab' },
       { id: 'patterns', label: 'Mẫu câu', icon: MessageSquareQuote, keywords: 'giao tiep mau cau' },
+      {
+        id: 'dialogues',
+        label: 'Hội thoại hình ảnh',
+        icon: MessageCircle,
+        keywords: 'hoi thoai hinh anh chu de giao tiep best friends coffee airport interview prep',
+      },
       { id: 'reading', label: 'Bài viết cuộc sống', icon: BookOpenText, keywords: 'doc hieu song ngu reading' },
       { id: 'stories', label: 'Học qua truyện', icon: Feather, keywords: 'truyen song ngu story' },
       { id: 'practice', label: 'Luyện tập', icon: Dumbbell, keywords: 'on tap practice' },
